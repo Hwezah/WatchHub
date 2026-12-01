@@ -202,6 +202,11 @@ data class Settings(
      * fixed resolution), "c:x264", "c:Unknown", "f:HLS", "f:Other"… — resolution, codec and format.
      */
     val leaveOut: List<String> = emptyList(),
+    /**
+     * How many file (link) downloads run at once (Settings → Downloads); the rest queue and start as these finish. More
+     * can be faster, but some file hosts refuse a phone pulling many at once. 1–8.
+     */
+    val simultaneousDownloads: Int = 2,
 )
 
 /** Subtitle text; [size] is one of [SUB_SIZES]' keys. The Expo build's names and values. */
@@ -282,6 +287,7 @@ object SettingsStore {
         secureDns = o.optString("secureDns"),
         hideFewSeeds = o.optBoolean("hideFewSeeds", true),
         leaveOut = o.strings("leaveOut"),
+        simultaneousDownloads = o.optInt("simultaneousDownloads", 2).coerceIn(1, 8),
     )
 
     /** Over what is stored, not instead of it: the TV and the phone each keep fields the other never reads. */
@@ -295,7 +301,7 @@ object SettingsStore {
             .put("playbackRate", next.playbackRate.toDouble()).put("playerScale", next.playerScale).put("streamWholeFile", next.wholeFile).put("themeMode", next.themeMode).put("autoSkipIntro", next.autoSkipIntro).put("navStyle", next.navStyle).put("accent", next.accent)
             .put("builtInHome", next.builtInHome).put("hiddenShelves", JSONArray(next.hiddenShelves))
             .put("dlQuality", next.dlQuality).put("dlCodec", next.dlCodec).put("dlFormat", next.dlFormat).put("dlSubs", next.dlSubs).put("dlSource", next.dlSource).put("dlDirect", next.dlDirect).put("streamQuality", next.streamQuality).put("tubeQuality", next.tubeQuality).put("plainSurfaces", next.plainSurfaces).put("aiProvider", next.aiProvider).put("aiModel", next.aiModel)
-            .put("secureDns", next.secureDns).put("hideFewSeeds", next.hideFewSeeds).put("leaveOut", JSONArray(next.leaveOut))
+            .put("secureDns", next.secureDns).put("hideFewSeeds", next.hideFewSeeds).put("leaveOut", JSONArray(next.leaveOut)).put("simultaneousDownloads", next.simultaneousDownloads)
         Kv.setGlobal("settings", o.toString())
         Kv.set(GENRES_KEY, JSONArray(next.genres).toString())
     }

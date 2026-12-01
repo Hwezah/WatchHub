@@ -1239,6 +1239,18 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
             SpreadRow {
                 listOf(1, 8, 16, 32, 64).forEach { n -> Chip(if (n == 1) "1 connection" else "$n", connections == n, onClick = { connections = n; Downloads.connections = n }) }
             }
+            // How many files download at once; the rest queue (the owner's ask: download several without a throttle).
+            var atOnce by remember { mutableStateOf(com.torrentviewer.core.SettingsStore.value.value.simultaneousDownloads) }
+            Text(
+                "How many files download at once. The rest wait their turn and start as these finish. More can be faster, " +
+                    "though some sites refuse a phone pulling many files at once.",
+                Modifier.padding(top = 14.dp, bottom = 8.dp), style = Type.meta.copy(color = Ink.faint),
+            )
+            SpreadRow {
+                listOf(1, 2, 3, 4, 6).forEach { n ->
+                    Chip("$n", atOnce == n, onClick = { atOnce = n; com.torrentviewer.core.SettingsStore.value.value.let { com.torrentviewer.core.SettingsStore.save(it.copy(simultaneousDownloads = n)) } })
+                }
+            }
             // Re-read on return from the system prompt.
             val context = LocalContext.current
             var unrestricted by remember { mutableStateOf(Downloads.unrestricted(context)) }

@@ -1292,7 +1292,8 @@ object Downloads {
                 }
                 // A season's episodes take turns: file hosts refuse (403) a phone pulling many files at once.
                 update(job.uri) { it.copy(state = DlState.RESOLVING, error = "Waiting for its turn…", speed = 0) }
-                linkSlots.withPermit { runLink(job) }
+                acquireLinkSlot()
+                try { runLink(job) } finally { releaseLinkSlot() }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } finally {
@@ -1305,8 +1306,21 @@ object Downloads {
         synchronized(lock) { links[job.uri] = run }
     }
 
-    /** Link downloads at once; the rest wait. One at a time is slow, more than two gets refused. */
-    private val linkSlots = kotlinx.coroutines.sync.Semaphore(2)
+    /**
+     * How many link downloads run at once: Settings → Downloads (default 2). A bounded poll-gate rather than a fixed
+     * semaphore, so the viewer can raise it live — the extras queue behind "Waiting for its turn…" until a slot frees.
+     * More can be faster, but some file hosts refuse a phone pulling many files at once (the owner's own warning).
+     */
+    private val activeLinks = java.util.concurrent.atomic.AtomicInteger(0)
+    private val linkSlotLock = Any()
+    private fun linkLimit() = com.torrentviewer.core.SettingsStore.value.value.simultaneousDownloads.coerceIn(1, 8)
+    private suspend fun acquireLinkSlot() {
+        while (true) {
+            synchronized(linkSlotLock) { if (activeLinks.get() < linkLimit()) { activeLinks.incrementAndGet(); return } }
+            kotlinx.coroutines.delay(250)
+        }
+    }
+    private fun releaseLinkSlot() { activeLinks.decrementAndGet() }
 
     /** A link older than this is renewed before it starts: plugin links' tokens last minutes, not hours. */
     private const val LINK_FRESH_MS = 4 * 60 * 1000L
