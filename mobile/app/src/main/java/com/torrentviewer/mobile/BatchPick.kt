@@ -94,16 +94,28 @@ fun downloadTags(quality: String?, text: String, uri: String, playlist: Boolean)
     return listOfNotNull(quality, format, codec)
 }
 
-/** The viewer's choices; null (or false) is "any". */
+/**
+ * The viewer's choices; null (or false) is "any". [quality] is a single resolution (the Search filter uses it);
+ * [qualities] is a set of resolutions for the season-batch sheet, where a batch may take several at once. When
+ * [qualities] is non-empty it decides the resolution; otherwise [quality] does.
+ */
 data class BatchFilter(
     val quality: String? = null,
     val codec: String? = null,
     val format: String? = null,
     val subsOnly: Boolean = false,
     val source: String? = null,
+    val qualities: Set<String> = emptySet(),
 ) {
-    fun accepts(t: Traits) = (quality == null || t.quality == quality) && (codec == null || t.codec == codec) &&
-        (format == null || t.format == format) && (!subsOnly || t.subs) && (source == null || t.source == source)
+    fun accepts(t: Traits): Boolean {
+        val resOk = when {
+            qualities.isNotEmpty() -> t.quality in qualities
+            quality != null -> t.quality == quality
+            else -> true
+        }
+        return resOk && (codec == null || t.codec == codec) &&
+            (format == null || t.format == format) && (!subsOnly || t.subs) && (source == null || t.source == source)
+    }
 }
 
 /** A torrent nobody seeds never finishes; a direct link has no swarm to need. */

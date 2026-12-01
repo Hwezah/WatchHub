@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -634,11 +635,10 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
                         consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
                     ): androidx.compose.ui.geometry.Offset {
                         if (revealNow) {
-                            // Down the page (the finger going up): away. Back up it, or drawn down at its top: here.
-                            // YouTube: any scroll, down the list as well, brings the bar back (the owner's choice); the
-                            // Browser keeps it away on the way down, over what's being read.
-                            if (tabNow == Tab.YOUTUBE && kotlin.math.abs(consumed.y) > 2f) pillShown = true
-                            else if (consumed.y < -2f) pillShown = false
+                            // Down the page (the finger going up, reading on): the bar slides away, over nothing. A swipe
+                            // down the screen (the page scrolled back up), or a pull-down at the top: it comes back. The
+                            // same for the Browser and YouTube now (the owner's ask: show on a swipe down, hide on a swipe up).
+                            if (consumed.y < -2f) pillShown = false
                             else if (consumed.y > 2f || available.y > 8f) pillShown = true
                         } else if (kotlin.math.abs(consumed.y) > 2f) {
                             pillShown = false
@@ -664,13 +664,11 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
                         keyboard?.hide()
                     },
                 )
-                // The page runs full screen in the Browser (the owner's choice): no nav there — except the pin pad, which
-                // lives in this bar, so it must still come up when the Browser locks. So: shown as normal off the Browser,
-                // and shown on the Browser only while the code is being asked for (the owner caught the pad not appearing).
+                // The nav now rides the scroll in the Browser too (the owner's ask: it shows on a swipe down and hides on
+                // the way down the page), the same as YouTube — pillShown already follows the Browser's scroll. A code
+                // being asked for always brings the pad up, whatever else is open; the plain nav steps aside for a sheet.
                 AnimatedVisibility(
-                    // A code being asked for always brings the pad up, whatever else is open; the plain nav steps aside
-                    // for a sheet and in the Browser.
-                    FilesLock.asking != null || (pillShown && tab != Tab.BROWSER && OpenSheets.count == 0),
+                    FilesLock.asking != null || (pillShown && OpenSheets.count == 0),
                     Modifier.align(Alignment.BottomCenter),
                     enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
                 ) { PillBar(tab, choose, haze = haze.takeIf { glass }) }
@@ -869,15 +867,15 @@ private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifie
             // Between the two rows: a thin, quiet line, short of the panel's edges (the owner's choice: 90% wide). The ＋ for
             // a copied link moved to the Library's heading (the owner's choice). A dot sits at its centre: a tap flips the
             // theme between light and dark (the owner's choice — a dot, not a switch).
-            if (i > 0) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Box(Modifier.fillMaxWidth(0.9f).height(1.dp).background(edge))
+            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth(0.9f).fillMaxHeight().background(edge))
+                // A plain accent dot on the line; its tap target overflows the 1 dp row so the gap stays exactly as it was.
                 Box(
-                    Modifier.size(24.dp).clip(CircleShape)
+                    Modifier.requiredSize(18.dp).clip(CircleShape)
                         .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {
                             val s = com.torrentviewer.core.SettingsStore.value.value
                             com.torrentviewer.core.SettingsStore.save(s.copy(themeMode = if (Ink.isDark) "light" else "dark"))
-                        }
-                        .background(face),
+                        },
                     contentAlignment = Alignment.Center,
                 ) { Box(Modifier.size(9.dp).clip(CircleShape).background(Ink.accent)) }
             }

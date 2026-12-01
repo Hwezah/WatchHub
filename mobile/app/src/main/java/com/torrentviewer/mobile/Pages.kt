@@ -1298,6 +1298,20 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
         PrefRow("Format", listOf("" to "Any", "MKV" to "MKV", "MP4" to "MP4"), settings.dlFormat) { set(settings.copy(dlFormat = it)) }
         PrefRow("Subtitles", listOf("" to "Any", "subs" to "With subs"), if (settings.dlSubs) "subs" else "") { set(settings.copy(dlSubs = it == "subs")) }
         PrefRow("Source", listOf("" to "Any", "Torrent" to "Torrent", "Link" to "Direct link"), settings.dlSource) { set(settings.copy(dlSource = it)) }
+        // Which resolutions a whole-season download takes — several at once (the owner's ask). None on: the smart per-episode pick.
+        Text("Season batch resolutions", Modifier.padding(top = 12.dp, bottom = 6.dp), style = Type.overline.copy(color = Ink.faint))
+        Text(
+            "A whole-season download starts set to these; tap several. None chosen: each episode gets your preferred resolution above, with the fall-up.",
+            Modifier.padding(bottom = 8.dp), style = Type.meta.copy(color = Ink.faint),
+        )
+        SpreadRow {
+            Chip("Any", settings.batchResolutions.isEmpty(), onClick = { set(settings.copy(batchResolutions = emptySet())) })
+            listOf("4K", "1080p", "720p", "480p").forEach { q ->
+                Chip(q, q in settings.batchResolutions, onClick = {
+                    set(settings.copy(batchResolutions = if (q in settings.batchResolutions) settings.batchResolutions - q else settings.batchResolutions + q))
+                })
+            }
+        }
         Spacer(Modifier.height(8.dp))
         ToggleSection(
             "Prefer Direct Links",

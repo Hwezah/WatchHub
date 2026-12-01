@@ -331,7 +331,8 @@ fun BatchSheet(title: Title, season: Int, say: (String) -> Unit, onDismiss: () -
     LaunchedEffect(title.imdb, season) { SeasonBatch.begin(title, season) }
     val scanned by SeasonBatch.scan.collectAsState()
     val scan = scanned?.takeIf { it.titleImdb == title.imdb && it.season == season }
-    var filter by remember(title.imdb, season) { mutableStateOf(BatchFilter()) }
+    // Seeded with the resolutions chosen in Settings → Preferred download (none = the smart per-episode pick).
+    var filter by remember(title.imdb, season) { mutableStateOf(BatchFilter(qualities = com.torrentviewer.core.SettingsStore.value.value.batchResolutions)) }
     // No filter chosen: each episode gets what Settings → Preferred download would pick for it — the preferred
     // resolution, else the next one up, then codec, format… as preferences, so every episode with anything gets
     // something. A chip tapped below is a hard choice instead: only releases with it.
@@ -377,15 +378,26 @@ fun BatchSheet(title: Title, season: Int, say: (String) -> Unit, onDismiss: () -
             val options = remember(scan, filter, external, headersGo, magnetsGo) {
                 val eps = scan.found.values.map { hits -> usableFor(prefs.usable(hits)) }
                 listOf(
-                    episodeOptions(eps, filter.copy(quality = null)) { it.quality },
+                    episodeOptions(eps, filter.copy(quality = null, qualities = emptySet())) { it.quality },
                     episodeOptions(eps, filter.copy(codec = null)) { it.codec },
                     episodeOptions(eps, filter.copy(format = null)) { it.format },
                     episodeOptions(eps, filter.copy(subsOnly = false)) { if (it.subs) "With subs" else null },
                     episodeOptions(eps, filter.copy(source = null)) { it.source },
                 )
             }
-            // Spread end to end here only (the owner's choice); every other bar row stays in plain flow.
-            FilterRow("Resolution", options[0], filter.quality, spread = true) { filter = filter.copy(quality = it) }
+            // Resolution takes several at once (the owner's ask): toggle any number; none on means Any — each episode
+            // then gets its preferred resolution with the usual fall-up. The other rows stay single-choice.
+            if (options[0].isNotEmpty() || filter.qualities.isNotEmpty()) {
+                Text("Resolution", Modifier.padding(top = 8.dp, bottom = 6.dp), style = Type.overline.copy(color = Ink.faint))
+                SpreadRow(Modifier.padding(bottom = 4.dp)) {
+                    Chip("Any", filter.qualities.isEmpty(), onClick = { filter = filter.copy(qualities = emptySet()) }, compact = true)
+                    options[0].forEach { (q, n) ->
+                        Chip("$q · $n", q in filter.qualities, onClick = {
+                            filter = filter.copy(qualities = if (q in filter.qualities) filter.qualities - q else filter.qualities + q)
+                        }, compact = true)
+                    }
+                }
+            }
             FilterRow("Codec", options[1], filter.codec, label = ::codecLabel) { filter = filter.copy(codec = it) }
             FilterRow("Format", options[2], filter.format) { filter = filter.copy(format = it) }
             FilterRow("Subtitles", options[3], if (filter.subsOnly) "With subs" else null) { filter = filter.copy(subsOnly = it != null) }
