@@ -345,6 +345,18 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
         }
     }
 
+    /**
+     * A film's one-tap Download opens the "Download file" sheet on the best savable direct link (the owner's ask: show
+     * the grab with Download-now and Add-to-queue, not just a toast that downloads in the background). Only when nothing
+     * direct is loaded yet (or there are only torrents) does it fall back to the old search-and-pick flow.
+     */
+    fun grabFilm() {
+        val prefs = downloadPrefs()
+        val savable = allowedHits((hits?.takeIf { !busy && episode == null }).orEmpty()).filter { it.direct && canSave(it) }
+        val best = preferredPick(savable, prefs) ?: savable.firstOrNull()
+        if (best != null) fileFor = best to null else askFilm = true
+    }
+
     /** An episode's ⬇: first, which downloader; then the release Settings → Preferred download picks. */
     fun downloadEpisode(ep: Episode) { askEpisode = ep }
 
@@ -596,7 +608,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         Action(L.drawable.lucide_ic_heart, if (liked) "Liked" else "Like", { SavedStore.toggle(title, "favorite") }, modifier = share, on = liked, onColor = Ink.accent)
                         // A film's one-tap download (the owner's choice), by Settings → Preferred download: the smallest reasonable
                         // file at that resolution and format, from every source, links and torrents alike ([preferredPick]).
-                        if (!title.isSeries) Action(R.drawable.ic_download, "Download", { askFilm = true }, tint = Ink.download, modifier = share)
+                        if (!title.isSeries) Action(R.drawable.ic_download, "Download", { grabFilm() }, tint = Ink.download, modifier = share)
                         // Always here: Cinemeta's trailer, else TMDB's, played in the card over the page.
                         Action(L.drawable.lucide_ic_film, "Trailer", {
                             val known = title.trailer

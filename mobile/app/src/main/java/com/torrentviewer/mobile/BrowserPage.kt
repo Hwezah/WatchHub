@@ -100,26 +100,12 @@ fun BrowserScreen() {
         // hiding it never resizes the WebView. Resizing it fed scroll events back and flickered the bottom tab bar
         // (the owner caught the two bars fighting) — now the page never moves and the two bars follow one signal in step.
         Box(Modifier.fillMaxSize().statusBarsPadding()) {
-            // The current tab's page, swapped in when the tab changes.
-            // Pulled down at the top of a page, it loads again (the owner's choice): the page sits in a frame inside the
-            // platform's pull-to-refresh, which asks the page itself whether it can still scroll up.
-            val green = Ink.download.toArgb()
-            val face = Ink.surface.toArgb()
+            // The current tab's page, swapped in when the tab changes. No pull-to-refresh: it fought the page's own
+            // scrolling (inner-scroll sites never moved, every drag became a reload) — Reload lives in the address bar
+            // instead (the owner's ask: scrolling must always work).
             AndroidView(
-                factory = { ctx ->
-                    androidx.swiperefreshlayout.widget.SwipeRefreshLayout(ctx).apply {
-                        addView(android.widget.FrameLayout(ctx).apply { tag = "page" }, android.view.ViewGroup.LayoutParams(-1, -1))
-                        setColorSchemeColors(green)
-                        setProgressBackgroundColorSchemeColor(face)
-                        setOnChildScrollUpCallback { _, _ -> Browser.tab.web?.canScrollVertically(-1) ?: false }
-                        setOnRefreshListener {
-                            Browser.reload()
-                            postDelayed({ isRefreshing = false }, 900)
-                        }
-                    }
-                },
-                update = { pull ->
-                    val frame = pull.findViewWithTag<android.widget.FrameLayout>("page") ?: return@AndroidView
+                factory = { ctx -> android.widget.FrameLayout(ctx).apply { tag = "page" } },
+                update = { frame ->
                     Browser.rebuilt // a crashed page's tab gets its new view here
                     val w = Browser.view(frame.context, Browser.tab)
                     if (w.parent !== frame) {
@@ -154,9 +140,10 @@ fun BrowserScreen() {
         ) {
             Column(Modifier.fillMaxWidth().statusBarsPadding()) {
                 Row(
-                    // One container for the whole bar, barely rounded, as Tube's; the address has no box, only its green cursor.
-                    Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 8.dp).fillMaxWidth().height(58.dp)
-                        .frosted(RoundedCornerShape(14.dp)).padding(start = 6.dp, end = 2.dp),
+                    // One flat bar across the top — no float, no rounding, no side or top margin (the owner's ask); the
+                    // address has no box, only its green cursor. The load line sits flush under it, as the updater's does.
+                    Modifier.fillMaxWidth().height(58.dp)
+                        .frosted(RoundedCornerShape(0.dp)).padding(start = 10.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     // Tabs: a squircle with how many are open.
