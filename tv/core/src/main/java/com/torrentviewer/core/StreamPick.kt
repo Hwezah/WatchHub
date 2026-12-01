@@ -18,25 +18,32 @@ fun resolutionOf(quality: String?): Int? = when {
 /** The resolution Play aims for: the one chosen, or for Auto ("") 1080p on Wi-Fi and 720p on mobile data, as YouTube does. */
 fun streamTarget(wanted: String, onMobileData: Boolean): String = wanted.ifEmpty { if (onMobileData) "720p" else "1080p" }
 
+/** Seeds enough to stream or download at a good clip: a torrent this healthy may be chosen over a heavier direct link. */
+const val FAST_SEEDS = 30
+
 /**
- * [hits] in the order Play tries them for [target] ([streamTarget]): direct links before torrents (the owner's rule —
- * a torrent has to find peers first, so Direct Play falls to one only when no link can serve the title, even if the
- * search ranked a torrent higher), then that resolution first, the nearest below it (lighter, so it streams), the
- * nearest above, those whose resolution isn't known last. Within a tier the order found is kept: the search's ranking.
+ * [hits] in the order Play tries them for [target] ([streamTarget]). Links lead, but a torrent with a strong swarm
+ * (at least [FAST_SEEDS] seeds and a known size) competes with the links instead of waiting behind them: among those,
+ * the aimed resolution first (nearest below it, then above), then the lighter file — so a light, high-seed torrent can
+ * be picked over a heavier direct link, while a weak or sizeless torrent still falls behind every link.
  */
 fun streamOrder(hits: List<Hit>, target: String): List<Hit> {
     val aim = resolutionOf(target)
-    // A stable sort: links ahead of torrents, then by tier (match, below, above, unknown) and how far off.
+    fun tier(h: Hit): Int {
+        val r = resolutionOf(h.quality)
+        return when {
+            aim == null || r == null -> 3 * 10_000
+            r == aim -> 0
+            r < aim -> 10_000 + (aim - r)
+            else -> 2 * 10_000 + (r - aim)
+        }
+    }
+    // A link, or a torrent healthy enough to stream, is in the front group; a weak or sizeless torrent is behind them.
+    fun front(h: Hit) = if (h.direct || (h.seeders >= FAST_SEEDS && h.size > 0)) 0 else 1
+    // Lighter first (less to wait on); a sizeless entry sinks to the back of its group.
+    fun weight(h: Hit) = if (h.size > 0) h.size else Long.MAX_VALUE
     return hits.sortedWith(
-        compareByDescending<Hit> { it.direct }.thenBy { h ->
-            val r = resolutionOf(h.quality)
-            when {
-                aim == null || r == null -> 3 * 10_000
-                r == aim -> 0
-                r < aim -> 10_000 + (aim - r)
-                else -> 2 * 10_000 + (r - aim)
-            }
-        },
+        compareBy<Hit> { front(it) }.thenBy { tier(it) }.thenBy { weight(it) }.thenByDescending { it.seeders },
     )
 }
 
@@ -58,12 +65,17 @@ fun sourceResolutions(hits: List<Hit>): List<String> =
  */
 fun sourceOrder(hits: List<Hit>, quality: String?): List<Hit> {
     val want = quality?.takeIf { it.isNotEmpty() }?.let(::resolutionOf)
-    return hits.filter { !it.external && (want == null || resolutionOf(it.quality) == want) }.sortedWith(
+    // Download-only links can't play, so they never belong in the player's list.
+    val ordered = hits.filter { !it.external && !downloadOnly(it) && (want == null || resolutionOf(it.quality) == want) }.sortedWith(
         compareByDescending<Hit> { it.direct }
             .thenByDescending { resolutionOf(it.quality) ?: 0 }
             .thenBy { if (it.direct && it.size <= 0) 1 else 0 }
             .thenBy { if (it.direct) it.size else -it.seeders.toLong() },
     )
+    // One of each file (the owner's rule for the player's own list): links of the same resolution and the same size (same
+    // MB) are the same file from another mirror — keep the first (the best by the order above) and drop the rest. Unlike
+    // the page, don't fold them into a count; just eliminate them. Sizeless entries and torrents stay as themselves.
+    return ordered.distinctBy { h -> if (h.direct && h.size >= 50L * 1024 * 1024) "${resolutionOf(h.quality)}:${h.size / (1024L * 1024L)}" else "id:${h.id}" }
 }
 
 /** A source that says it can only be downloaded: "[10Gbps Download Only]", "Direct Download". */

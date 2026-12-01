@@ -1339,14 +1339,15 @@ private fun SourcesPanel(watch: Watch, title: Title?, episode: Episode?, onPick:
     val shown = remember(found, quality) { com.torrentviewer.core.sourceOrder(found.distinctBy { it.id }, quality) }
     // Full width on an upright phone, 70% and off to the right on its side (the owner's choice).
     val portrait = isPortraitPhone()
-    val shape = RoundedCornerShape(16.dp)
+    // Rises from the bottom like a sheet, so only its top corners are rounded (the owner's choice).
+    val shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
     // Minimal height: the panel wraps to its content, the list capped so a long one scrolls rather than fills the screen.
     val listCap = (LocalConfiguration.current.screenHeightDp * 0.62f).dp
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume(); onDismiss() } })
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.BottomCenter) {
             Column(
-                Modifier.align(if (portrait) Alignment.Center else Alignment.CenterEnd)
+                Modifier.align(if (portrait) Alignment.BottomCenter else Alignment.BottomEnd)
                     .then(if (portrait) Modifier.fillMaxWidth() else Modifier.fillMaxWidth(0.7f))
                     // Frosted and nearly the page's own dark, as the sheets (the owner's choice).
                     .clip(shape).background(Color.Black.copy(alpha = 0.92f)).grain()

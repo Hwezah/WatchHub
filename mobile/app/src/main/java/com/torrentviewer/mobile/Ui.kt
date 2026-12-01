@@ -677,10 +677,11 @@ fun BottomSheet(
                             .padding(start = if (tight) 11.dp else 20.dp, end = if (tight) 11.dp else 14.dp, top = 14.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        // An accent bar the row's full height, before everything (the owner's choice for the sources sheets).
+                        // A big accent asterisk before the title (the owner's choice for the sources sheets), as the
+                        // mirrors list marks its links — in place of the old vertical bar.
                         if (rail != null) {
-                            Box(Modifier.fillMaxHeight().width(3.dp).clip(RoundedCornerShape(2.dp)).background(rail))
-                            Spacer(Modifier.width(12.dp))
+                            Lc(L.drawable.lucide_ic_asterisk, tint = rail, size = 28.dp)
+                            Spacer(Modifier.width(8.dp))
                         }
                         leading?.invoke()
                         // One line, never wrapped: a long title scrolls slowly across (the owner's choice). Alone in its row on

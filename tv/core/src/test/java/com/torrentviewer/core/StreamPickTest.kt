@@ -42,6 +42,27 @@ class StreamPickTest {
         assertEquals(listOf("l480", "t1080"), streamOrder(listOf(torrent1080, link480), "1080p").map { it.id })
     }
 
+    /** A light, high-seed torrent is picked over a heavier direct link of the same resolution; a weak one is not. */
+    @Test fun directPlayTakesALightHighSeedTorrentOverAHeavyLink() {
+        val mb = 1024L * 1024
+        val heavyLink = Hit("lk", "a", "https://x/lk", 0, 0, 771 * mb, "720p", "tv", Scope.EPISODE, null)
+        val lightTorrent = Hit("tl", "t", "magnet:?xt=urn:btih:tl", 106, 0, 463 * mb, "720p", "tv", Scope.EPISODE, null)
+        val weakTorrent = Hit("tw", "t", "magnet:?xt=urn:btih:tw", 4, 0, 300 * mb, "720p", "tv", Scope.EPISODE, null)
+        // The 463 MB / 106-seed torrent beats the 771 MB link; the 4-seed torrent stays behind the link.
+        assertEquals(listOf("tl", "lk", "tw"), streamOrder(listOf(heavyLink, lightTorrent, weakTorrent), "720p").map { it.id })
+    }
+
+    /** The player's list drops download-only links and keeps one of each identical-size file (no folding). */
+    @Test fun playerListDropsDownloadOnlyAndIdenticalSizes() {
+        val mb = 1024L * 1024
+        fun link(id: String, size: Long, name: String = id) = Hit(id, name, "https://x/$id", 0, 0, size, "720p", "movie", Scope.EPISODE, null)
+        val a = link("a", 463 * mb)
+        val b = link("b", 463 * mb) // same MB as a → dropped
+        val c = link("c", 463 * mb, "4u [10Gbps Download Only]") // download-only → dropped
+        val d = link("d", 550 * mb)
+        assertEquals(listOf("a", "d"), sourceOrder(listOf(a, b, c, d), "720p").map { it.id })
+    }
+
     @Test fun saysWhenItPlaysAnother() {
         assertNull(streamNote(hit("a", "720p"), "720p"))
         assertEquals("No 720p source — playing 1080p", streamNote(hit("a", "1080p"), "720p"))
