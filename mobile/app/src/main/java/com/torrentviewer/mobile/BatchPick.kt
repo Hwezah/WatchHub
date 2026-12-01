@@ -18,6 +18,13 @@ private val AV1 = Regex("(?i)(?<![a-z0-9])av1(?![a-z0-9])")
 private val SUBS = Regex("(?i)(?<![a-z0-9])(e-?subs?|m-?subs?|multi-?subs?|subbed|subs?|subtitles?|vostfr)(?![a-z0-9])")
 private val FORMAT = Regex("(?i)\\.(mkv|mp4|avi|webm|m4v|mov|ts)(?![a-z0-9])")
 
+/**
+ * A link whose name marks it an HLS stream even when the address carries no .m3u8 and the server didn't say so
+ * (PenguPlay's "720pHLS2.6Mbps", "HLSH.264"): so Leave out → HLS stream can actually filter them (the owner caught them
+ * slipping through). Only the name is read; playback still decides segment-joining by [isPlaylist].
+ */
+private val HLS_NAME = Regex("(?i)[\\dp]hls|\\bhls\\b|hls[\\dh]")
+
 /** HEVC (x265): the same picture in roughly half the bytes of x264. */
 fun isHevc(hit: Hit) = HEVC.containsMatchIn(hit.name) || HEVC.containsMatchIn(hit.release)
 
@@ -63,6 +70,8 @@ private fun readTraits(hit: Hit): Traits {
     }
     val format = when {
         hit.direct && isPlaylist(hit) -> "HLS"
+        // An HLS stream the address doesn't own up to, named as one: tag it HLS so Leave out can rule it out.
+        hit.direct && HLS_NAME.containsMatchIn(text) -> "HLS"
         else -> (FORMAT.find(text) ?: if (hit.direct) FORMAT.find(hit.uri.substringBefore('?')) else null)
             ?.groupValues?.get(1)?.uppercase() ?: UNKNOWN
     }
