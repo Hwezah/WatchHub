@@ -490,6 +490,9 @@ private fun ActiveRow(row: LiveDownload, onPause: () -> Unit, onResume: () -> Un
                 if (Downloads.canSwap(row.job) && !(row.job.link && row.state == DlState.RESOLVING && row.error?.startsWith("Waiting for its turn") != true)) {
                     Tap(onSwap, shape = CircleShape) { Lc(L.drawable.lucide_ic_shuffle, Modifier.padding(horizontal = 8.dp, vertical = 2.dp), tint = Ink.muted, size = 20.dp) }
                 }
+                // Every link's own actions (1DM-style), beside the ✕ (the owner's ask): pause/resume, force start, refresh
+                // the link, update it, copy, rename, properties, delete — whatever fits the row's state.
+                Tap(onOptions, shape = CircleShape) { Lc(L.drawable.lucide_ic_ellipsis_vertical, Modifier.padding(horizontal = 6.dp, vertical = 2.dp), tint = Ink.muted, size = 20.dp) }
                 // Inside the card's padding (the owner's choice: a notch of room from the edge).
                 Tap(onCancel, shape = CircleShape) { Lc(L.drawable.lucide_ic_x, Modifier.padding(horizontal = 8.dp, vertical = 2.dp), tint = Ink.muted, size = 22.dp) }
                 // A pack's episodes fold under the card from here (the owner's choice), right of the ✕.
