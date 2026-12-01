@@ -220,21 +220,24 @@ fun TubeScreen(watch: Watch) {
         )
     } }
 
+    // Over the video page's own window too (as the menu and save sheets), so it slides up on top of it, not behind.
     downloading?.let { v ->
-        DownloadChoice(
-            v.title,
-            onInternal = { saving = v },
-            onExternal = { to ->
-                // Another app (Grabber, Snaptube, 1DM…) is handed the video's YouTube link and does the rest.
-                val handed = ExternalDownloaders.hand(context, ExternalDownloaders.shareOf(v.url, v.title), to, "Send link to", v.url)
-                ExternalDownloaders.note(handed, many = false)?.let { watch.notes.tryEmit(it) }
-                if (handed != Handed.Failed) downloading = null
-            },
-            onDismiss = { downloading = null },
-            internalNote = "Pick a height, or MP3, M4A, Opus, FLAC or WAV. Saved in Grabber!/Video/YouTube or Grabber!/Audio.",
-            externalNote = "Grabber, Snaptube, 1DM or another app gets the video's link and saves it.",
-            probe = ExternalDownloaders.sendProbe(),
-        )
+        Above(over, { downloading = null }) {
+            DownloadChoice(
+                v.title,
+                onInternal = { saving = v },
+                onExternal = { to ->
+                    // Another app (Grabber, Snaptube, 1DM…) is handed the video's YouTube link and does the rest.
+                    val handed = ExternalDownloaders.hand(context, ExternalDownloaders.shareOf(v.url, v.title), to, "Send link to", v.url)
+                    ExternalDownloaders.note(handed, many = false)?.let { watch.notes.tryEmit(it) }
+                    if (handed != Handed.Failed) downloading = null
+                },
+                onDismiss = { downloading = null },
+                internalNote = "Pick a height, or MP3, M4A, Opus, FLAC or WAV. Saved in Grabber!/Video/YouTube or Grabber!/Audio.",
+                externalNote = "Grabber, Snaptube, 1DM or another app gets the video's link and saves it.",
+                probe = ExternalDownloaders.sendProbe(),
+            )
+        }
     }
     saving?.let { v -> Above(over, { saving = null }) { SaveSheet(v.url, v.title, v.thumb, tube = v, onDone = { saving = null }) } }
 }
