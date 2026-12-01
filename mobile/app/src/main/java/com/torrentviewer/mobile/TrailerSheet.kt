@@ -10,6 +10,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -95,6 +98,19 @@ fun TrailerSheet(youtubeId: String, title: String, onDismiss: () -> Unit) {
         DisposableEffect(Unit) { onDispose { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT } }
         BackHandler { if (full) full = false else onDismiss() }
 
+        // The same frosted glass the bottom nav can use (Settings → Appearance → Glass): the panel blurs the page behind
+        // it when glass is on, else it is the plain surface (the owner's ask).
+        val navHaze = LocalNavHaze.current
+        val glassMod: Modifier = if (navHaze != null) Modifier.hazeEffect(
+            navHaze,
+            HazeStyle(
+                backgroundColor = Ink.bg,
+                tint = HazeTint(Ink.surface.copy(alpha = if (Ink.isDark) 0.80f else 0.55f)),
+                blurRadius = 26.dp, noiseFactor = 0.06f,
+                fallbackTint = HazeTint(Ink.surface.copy(alpha = if (Ink.isDark) 0.97f else 0.92f)),
+            ),
+        ) else Modifier.background(Ink.surface)
+
         Box(
             Modifier.fillMaxSize()
                 .background(if (full) Color.Black else Color.Black.copy(alpha = 0.55f))
@@ -106,12 +122,12 @@ fun TrailerSheet(youtubeId: String, title: String, onDismiss: () -> Unit) {
                     full -> Modifier.fillMaxSize()
                     // Tablet: centred, rounded all round, a little off the edges.
                     wide -> Modifier.padding(24.dp).widthIn(max = 760.dp).fillMaxWidth()
-                        .clip(RoundedCornerShape(17.dp)).background(Ink.surface)
+                        .clip(RoundedCornerShape(17.dp)).then(glassMod)
                         .clickable(remember { MutableInteractionSource() }, indication = null) {}
                         .padding(8.dp)
                     // Phone: flush with the bottom edge, top corners rounded; thin padding inside, kept above the gesture bar.
                     else -> Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(topStart = 17.dp, topEnd = 17.dp)).background(Ink.surface)
+                        .clip(RoundedCornerShape(topStart = 17.dp, topEnd = 17.dp)).then(glassMod)
                         .clickable(remember { MutableInteractionSource() }, indication = null) {}
                         .navigationBarsPadding()
                         .padding(8.dp)

@@ -654,7 +654,10 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
             val haze = dev.chrisbanes.haze.rememberHazeState()
             val glass = NavGlass.glass && tab != Tab.BROWSER
             Box(Modifier.fillMaxSize().nestedScroll(watchScroll)) {
-                Box(Modifier.fillMaxSize().then(if (glass) Modifier.hazeSource(haze) else Modifier)) { host(body) }
+                Box(Modifier.fillMaxSize().then(if (glass) Modifier.hazeSource(haze) else Modifier)) {
+                    // The page is a haze source while glass is on, so an overlay over it (the trailer mini player) can blur it too.
+                    androidx.compose.runtime.CompositionLocalProvider(LocalNavHaze provides haze.takeIf { glass }) { host(body) }
+                }
                 // The pin row has no X (the owner's choice): a tap outside the bar puts it away — but only when the code
                 // isn't actually required (the saved-list peek); a real lock stays until the code is right, so a tap can't
                 // dismiss the pad and strand the locked page (the owner caught the Browser's pad not coming back).
@@ -997,6 +1000,12 @@ private fun Toast(watch: Watch) {
 
 /** Whether the screen reading it is the one in view: a hidden tab's Back handling stays out of the way. */
 val LocalShown = androidx.compose.runtime.compositionLocalOf { true }
+
+/**
+ * The nav bar's frosted-glass backdrop (Settings → Appearance → Glass), when it is on, so an overlay over the page —
+ * the trailer mini player — can blur the same way; null when glass is off or the page isn't a haze source.
+ */
+val LocalNavHaze = androidx.compose.runtime.compositionLocalOf<dev.chrisbanes.haze.HazeState?> { null }
 
 /** A hidden tab under the one in view: no tap or swipe reaches it. */
 private fun Modifier.blockTouches() = pointerInput(Unit) {
