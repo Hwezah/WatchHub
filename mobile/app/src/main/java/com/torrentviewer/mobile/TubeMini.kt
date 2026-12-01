@@ -2,6 +2,7 @@ package com.torrentviewer.mobile
 
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.basicMarquee
@@ -171,7 +172,10 @@ fun TubeMiniPlayer(onOpen: () -> Unit, modifier: Modifier = Modifier) {
                 }
                 // The video's own shape: no bars above or below it.
                 .fillMaxWidth().aspectRatio(ratio.coerceIn(0.5f, 3f))
-                .shadow(14.dp, shape).clip(shape).background(Color.Black)
+                // Lifted off the page: a deeper drop shadow, plus a hairline rim so it still reads apart on the dark theme
+                // where a black shadow all but vanishes (the owner's ask: it should stand off the content).
+                .shadow(22.dp, shape, spotColor = Color.Black, ambientColor = Color.Black)
+                .clip(shape).background(Color.Black).border(1.dp, Color.White.copy(alpha = 0.14f), shape)
                 .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { shownAt = System.currentTimeMillis() },
         ) {
             Artwork(v.thumb, v.title, Modifier.fillMaxSize())

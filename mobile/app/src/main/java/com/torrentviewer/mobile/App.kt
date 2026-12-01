@@ -579,7 +579,12 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
     // Any other way the tab changes (a link, a notification): the same.
     LaunchedEffect(tab) { focus.clearFocus(force = true) }
     // Settings → Lock → Immediately: going to another tab or page locks it again (the owner's choice).
-    LaunchedEffect(tab, pages.size) { FilesLock.left(tab) }
+    LaunchedEffect(tab, pages.size) {
+        // A code asked for a tab we've since moved away from (by a route other than the tab bar — a deep link, Back, the
+        // mini-player) is stale: put the pad away so it doesn't linger in the nav over Home (the owner caught it).
+        if (FilesLock.asking != null && FilesLock.asking != tab) FilesLock.dismiss()
+        FilesLock.left(tab)
+    }
     // Incognito stays unseen outside the app too (the owner's choice): while an incognito tab is on screen, the window
     // is marked secure — no screenshots, and the recents preview shows blank. Cleared the moment you leave it.
     val secret = tab == Tab.BROWSER && pages.isEmpty() && Browser.tab.incognito
@@ -862,8 +867,20 @@ private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifie
         if (FilesLock.asking != null) CodeRow(onOpen = onTab)
         tabs().chunked(4).forEachIndexed { i, row ->
             // Between the two rows: a thin, quiet line, short of the panel's edges (the owner's choice: 90% wide). The ＋ for
-            // a copied link moved to the Library's heading (the owner's choice).
-            if (i > 0) Box(Modifier.fillMaxWidth(0.9f).height(1.dp).background(edge))
+            // a copied link moved to the Library's heading (the owner's choice). A dot sits at its centre: a tap flips the
+            // theme between light and dark (the owner's choice — a dot, not a switch).
+            if (i > 0) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth(0.9f).height(1.dp).background(edge))
+                Box(
+                    Modifier.size(24.dp).clip(CircleShape)
+                        .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {
+                            val s = com.torrentviewer.core.SettingsStore.value.value
+                            com.torrentviewer.core.SettingsStore.save(s.copy(themeMode = if (Ink.isDark) "light" else "dark"))
+                        }
+                        .background(face),
+                    contentAlignment = Alignment.Center,
+                ) { Box(Modifier.size(9.dp).clip(CircleShape).background(Ink.accent)) }
+            }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 row.forEach { t ->
                     val on = t == tab

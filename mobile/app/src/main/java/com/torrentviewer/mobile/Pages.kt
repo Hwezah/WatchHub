@@ -1057,7 +1057,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                         current = ""
                         watch.notes.tryEmit("PIN removed")
                     } else watch.notes.tryEmit(if (current.length < 4) "Enter the current PIN to remove it" else "That's not the PIN")
-                }, Modifier.padding(top = 10.dp).fillMaxWidth(), icon = L.drawable.lucide_ic_lock_open)
+                }, Modifier.padding(top = 10.dp).fillMaxWidth(), icon = L.drawable.lucide_ic_lock_open, tall = true)
             }
         }
 
@@ -1715,7 +1715,7 @@ fun StremioSection(me: Profile, onLater: (() -> Unit)? = null) {
             }
             else -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // The card's heading already says Stremio, and a dialog is narrow: "Not now" was cut to "Not …".
-                Button(if (onLater != null) "Sign in" else "Sign in to Stremio", ::connect, Modifier.weight(1f), icon = L.drawable.lucide_ic_link, primary = true)
+                Button(if (onLater != null) "Sign in" else "Sign in to Stremio", ::connect, Modifier.weight(1f), icon = L.drawable.lucide_ic_link, primary = true, tall = true)
                 onLater?.let { Button("Not now", it, Modifier.weight(1f)) }
             }
         }
