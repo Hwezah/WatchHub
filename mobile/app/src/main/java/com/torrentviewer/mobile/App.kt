@@ -416,6 +416,8 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
             if (raw.startsWith("http", ignoreCase = true)) {
                 if (Media.looksLikeSite(raw)) PageGrab.grab(raw)
                 else {
+                    // Shared in to download: the page opens even behind the lock, so grabbing is never blocked (the owner's ask).
+                    FilesLock.allowShareOnce()
                     Browser.newTab()
                     Browser.go(raw)
                     clearPages()
@@ -518,7 +520,8 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
                                         // The page stays where it is under the lock, only covered: taken off the screen and
                                         // put back on unlock, a WebView came back blank (the owner caught it).
                                         BrowserScreen()
-                                        if (FilesLock.needed()) LockedPage(Tab.BROWSER, "The Browser")
+                                        // A link Shared in to grab shows through the lock ([FilesLock.shareBypass]); anything else waits for the code.
+                                        if (FilesLock.needed() && !FilesLock.shareBypass) LockedPage(Tab.BROWSER, "The Browser")
                                     }
                                 }
                             }
@@ -619,6 +622,9 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
             val tabNow by androidx.compose.runtime.rememberUpdatedState(tab)
             LaunchedEffect(Unit) {
                 launch { androidx.compose.runtime.snapshotFlow { Browser.goingUp }.drop(1).collect { if (tabNow == Tab.BROWSER) pillShown = true } }
+                // YouTube follows its feed the same way the Browser follows its page (its nested scroll didn't drive the bar).
+                launch { androidx.compose.runtime.snapshotFlow { FeedScroll.up }.drop(1).collect { if (tabNow == Tab.YOUTUBE) pillShown = true } }
+                launch { androidx.compose.runtime.snapshotFlow { FeedScroll.down }.drop(1).collect { if (tabNow == Tab.YOUTUBE) pillShown = false } }
                 androidx.compose.runtime.snapshotFlow { Browser.goingDown }.drop(1).collect { if (tabNow == Tab.BROWSER && Browser.url.isNotBlank()) pillShown = false }
             }
             // Hidden only while a page is actually moving (either way, a fling included); back as soon as it rests.
@@ -1008,6 +1014,16 @@ val LocalShown = androidx.compose.runtime.compositionLocalOf { true }
  * the trailer mini player — can blur the same way; null when glass is off or the page isn't a haze source.
  */
 val LocalNavHaze = androidx.compose.runtime.compositionLocalOf<dev.chrisbanes.haze.HazeState?> { null }
+
+/**
+ * The YouTube feed's scroll, bumped each way as it moves, so the floating nav follows it exactly as the Browser's own
+ * [Browser.goingUp]/[Browser.goingDown] signal does — the shell collects these to show the bar on a swipe down the
+ * screen and hide it on the way down the page (the owner's ask: YouTube must behave like the Browser).
+ */
+object FeedScroll {
+    var up by androidx.compose.runtime.mutableIntStateOf(0)
+    var down by androidx.compose.runtime.mutableIntStateOf(0)
+}
 
 /** A hidden tab under the one in view: no tap or swipe reaches it. */
 private fun Modifier.blockTouches() = pointerInput(Unit) {

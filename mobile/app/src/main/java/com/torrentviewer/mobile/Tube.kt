@@ -362,6 +362,24 @@ object Tube {
         }
     }
 
+    /**
+     * Every video in a playlist, read page after page up to [cap] (so a thousand-video playlist never runs away), for a
+     * batch download or a bulk Save to Watch Later. Returns the playlist's name and its videos in order.
+     */
+    suspend fun playlistAll(url: String, cap: Int = 200): Pair<String, List<TubeVideo>> = withContext(Dispatchers.IO) {
+        ready()
+        val info = PlaylistInfo.getInfo(yt, url)
+        val out = ArrayList<TubeVideo>()
+        out += split(info.relatedItems).first
+        var page = info.nextPage
+        while (page != null && out.size < cap) {
+            val more = PlaylistInfo.getMoreItems(yt, url, page)
+            out += split(more.items).first
+            page = more.nextPage
+        }
+        info.name.orEmpty() to out.take(cap)
+    }
+
     /* -------------------------------------------------------------- kept on the phone */
 
     private const val SUBS = "tubeSubscriptions"
@@ -438,6 +456,16 @@ object Tube {
     fun toggleLater(v: TubeVideo) {
         _later.value = if (inLater(v.id)) _later.value.filter { it.id != v.id } else listOf(v) + _later.value
         Kv.set(LATER, tubeVideosJson(_later.value))
+    }
+
+    /** A whole playlist added to Watch Later at once, in order, skipping any already there; the number newly added. */
+    fun saveAllLater(videos: List<TubeVideo>): Int {
+        val have = _later.value.map { it.id }.toSet()
+        val add = videos.filter { it.id !in have }
+        if (add.isEmpty()) return 0
+        _later.value = add + _later.value
+        Kv.set(LATER, tubeVideosJson(_later.value))
+        return add.size
     }
 
     /** Where a video was left (seconds), so it carries on there; 0 from the start. */

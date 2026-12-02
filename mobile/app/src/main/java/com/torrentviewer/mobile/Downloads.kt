@@ -1043,10 +1043,10 @@ object Downloads {
     const val TUBE_AUDIO = "youtube-audio"
 
     /** [v] downloaded at [height] (720 when null), or its sound alone ([audio]). Asked again, it's the same download. */
-    fun addTube(v: com.torrentviewer.core.TubeVideo, height: Int?, audio: Boolean) = add(
+    fun addTube(v: com.torrentviewer.core.TubeVideo, height: Int?, audio: Boolean, queue: Boolean = false) = add(
         DownloadJob(
             uri = v.url + if (audio) "#audio" else "#${height ?: 720}p", title = v.title, titleName = v.title, poster = v.thumb,
-            kind = if (audio) TUBE_AUDIO else TUBE_KIND, link = true, quality = if (audio) "audio" else "${height ?: 720}p",
+            kind = if (audio) TUBE_AUDIO else TUBE_KIND, link = true, quality = if (audio) "audio" else "${height ?: 720}p", paused = queue,
         ),
     )
 
@@ -1120,10 +1120,10 @@ object Downloads {
     private const val GRAB = "#grab="
 
     /** [page] saved in [format] ([SaveFormat.code]) by yt-dlp, with the page's [headers] (a site's Referer and cookies). */
-    fun addMedia(page: String, format: String, title: String, poster: String?, headers: Map<String, String> = emptyMap()) = add(
+    fun addMedia(page: String, format: String, title: String, poster: String?, headers: Map<String, String> = emptyMap(), queue: Boolean = false) = add(
         DownloadJob(
             uri = page + GRAB + format, title = title, titleName = title, poster = poster,
-            kind = if (format.startsWith("a:")) MEDIA_AUDIO else MEDIA_KIND, link = true, quality = format, headers = headers,
+            kind = if (format.startsWith("a:")) MEDIA_AUDIO else MEDIA_KIND, link = true, quality = format, headers = headers, paused = queue,
         ),
     )
 

@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -122,6 +123,8 @@ fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, header: (@Composable ()
     /** Open, and not locked since: the lock timing out or (Immediately) another page shuts it again. */
     val savedShown = showSaved  // the whole page is behind the lock now
     var deleting by remember { mutableStateOf<Finished?>(null) }
+    /** A saved file's ⋮ tapped: its every action ([FinishedOptionsSheet]). */
+    var finishedOptions by remember { mutableStateOf<Finished?>(null) }
     var binOpen by remember { mutableStateOf(false) }
     val binItems by Downloads.bin.collectAsState()
     /** A film's or episode's ⓘ tapped: its story. */
@@ -223,9 +226,9 @@ fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, header: (@Composable ()
                     leftIcon = R.drawable.ic_trash_x, leftTint = Ink.danger,
                     backing = DL_CARD, inset = 8.dp,
                 ) {
-                    FinishedRow(f, f.label, poster = true, { play(f) }, { deleting = f }, onStory = storyOf(f) { story = it })
+                    FinishedRow(f, f.label, poster = true, { play(f) }, { deleting = f }, onStory = storyOf(f) { story = it }, onOptions = { finishedOptions = f })
                 }
-            } else ShowGroup(group.sortedBy { it.label }, play, onStory = { story = it }) { deleting = it }
+            } else ShowGroup(group.sortedBy { it.label }, play, onStory = { story = it }, onOptions = { finishedOptions = it }) { deleting = it }
         }
     }
 
@@ -298,6 +301,17 @@ fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, header: (@Composable ()
             onDismiss = { deleting = null },
         )
     }
+    finishedOptions?.let { f ->
+        FinishedOptionsSheet(
+            f,
+            onPlay = {
+                val from = f.imdb?.let { Title(it, f.kind ?: "movie", f.label.substringBefore(" · "), poster = f.poster) }
+                watch.playFile(f.path, f.label, from, f.poster)
+            },
+            onDelete = { deleting = f },
+            onDismiss = { finishedOptions = null },
+        )
+    }
     if (binOpen) BinSheet { binOpen = false }
 }
 
@@ -318,7 +332,7 @@ private fun FilmBadge(icon: Int = L.drawable.lucide_ic_film) {
 
 /** A saved file: a card of its own ([card]), or a plain line inside its show's card. */
 @Composable
-private fun FinishedRow(f: Finished, name: String, poster: Boolean, onPlay: () -> Unit, onDelete: () -> Unit, onStory: (() -> Unit)? = null) {
+private fun FinishedRow(f: Finished, name: String, poster: Boolean, onPlay: () -> Unit, onDelete: () -> Unit, onStory: (() -> Unit)? = null, onOptions: (() -> Unit)? = null) {
     val card = poster
     Tap(onPlay, Modifier.fillMaxWidth().padding(bottom = 8.dp), if (card) DL_CARD else RoundedCornerShape(5.dp), onLongClick = onDelete) {
         Row(
@@ -333,14 +347,72 @@ private fun FinishedRow(f: Finished, name: String, poster: Boolean, onPlay: () -
             // A film's or an episode's story (not YouTube's or the Browser's files): its ⓘ, before Play.
             if (onStory != null) Tap(onStory, shape = CircleShape) { Lc(L.drawable.lucide_ic_info, Modifier.padding(8.dp), tint = Ink.muted, size = 20.dp) }
             Lc(L.drawable.lucide_ic_play, Modifier.padding(start = 4.dp), tint = Ink.text, size = 20.dp)
-            Tap(onDelete, shape = CircleShape) { Lc(L.drawable.lucide_ic_trash_2, Modifier.padding(10.dp), tint = Ink.muted, size = 20.dp) }
+            // Its every choice (share, open elsewhere, properties, delete) behind one ⋮, as a running download has — only
+            // where a caller wired it ([onOptions]); otherwise the plain delete below is all the row offers.
+            if (onOptions != null) Tap(onOptions, shape = CircleShape) { Lc(L.drawable.lucide_ic_ellipsis_vertical, Modifier.padding(8.dp), tint = Ink.muted, size = 20.dp) }
+            else Tap(onDelete, shape = CircleShape) { Lc(L.drawable.lucide_ic_trash_2, Modifier.padding(10.dp), tint = Ink.muted, size = 20.dp) }
+        }
+    }
+}
+
+/**
+ * A finished download's actions (the owner's ask, as a running download has): play it, open or share the file, its
+ * properties, delete. A saved file holds no original link, so there is no Copy link or Redownload here.
+ */
+@Composable
+fun FinishedOptionsSheet(f: Finished, onPlay: () -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var props by remember { mutableStateOf(false) }
+    if (props) return FinishedPropertiesSheet(f, onDismiss)
+    fun say(text: String) = android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()
+    val options = buildList {
+        add(Option("play", "Play", icon = L.drawable.lucide_ic_play))
+        add(Option("open", "Open in another app", "VLC, MX Player, a gallery…", icon = L.drawable.lucide_ic_external_link))
+        add(Option("share", "Share file", icon = L.drawable.lucide_ic_share_2))
+        add(Option("props", "Properties", "Name, size, folder, when", icon = L.drawable.lucide_ic_info))
+        add(Option("delete", "Delete…", icon = L.drawable.lucide_ic_trash_2, iconTint = Ink.danger))
+    }
+    Sheet(f.label, options, null, onPick = { pick ->
+        when (pick) {
+            "play" -> onPlay()
+            "open" -> runCatching {
+                val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.files", f.file)
+                val type = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.file.extension.lowercase()) ?: "video/*"
+                val view = android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(uri, type).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                context.startActivity(android.content.Intent.createChooser(view, f.file.name).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.onFailure { say("No app here opens ${f.file.extension.uppercase().ifBlank { "this file" }}.") }
+            "share" -> shareFile(context, f.file, f.label)
+            "props" -> { props = true; return@Sheet }
+            "delete" -> onDelete()
+        }
+        onDismiss()
+    }, onDismiss = onDismiss)
+}
+
+/** What a saved file is: its name, size, when it finished, the folder it's in, and the title it came from. */
+@Composable
+private fun FinishedPropertiesSheet(f: Finished, onDismiss: () -> Unit) {
+    val lines = listOfNotNull(
+        "Name" to f.file.name,
+        "Size" to bytes(f.size),
+        "Saved" to ago(f.at),
+        "Folder" to (f.file.parent ?: f.path),
+        f.titleName?.let { "Title" to it },
+        f.kind?.let { "Kind" to it },
+    )
+    BottomSheet("Properties", onDismiss) {
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
+            lines.forEach { (k, v) ->
+                Text(k, Modifier.padding(top = 8.dp), style = Type.overline.copy(color = Ink.faint))
+                Text(v, style = Type.meta.copy(color = Ink.text), maxLines = 4)
+            }
         }
     }
 }
 
 /** A show's downloaded episodes under one card, folded until tapped. */
 @Composable
-private fun ShowGroup(episodes: List<Finished>, onPlay: (Finished) -> Unit, onStory: (Finished) -> Unit = {}, onDelete: (Finished) -> Unit) {
+private fun ShowGroup(episodes: List<Finished>, onPlay: (Finished) -> Unit, onStory: (Finished) -> Unit = {}, onOptions: (Finished) -> Unit = {}, onDelete: (Finished) -> Unit) {
     val first = episodes.first()
     var open by rememberSaveable(first.imdb ?: first.label) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(DL_CARD).frosted(DL_CARD, CARD_FACE).padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)) {
@@ -356,7 +428,7 @@ private fun ShowGroup(episodes: List<Finished>, onPlay: (Finished) -> Unit, onSt
             }
         }
         if (open) Column(Modifier.padding(top = 8.dp)) {
-            episodes.forEach { f -> FinishedRow(f, f.label.substringAfter(" · "), poster = false, { onPlay(f) }, { onDelete(f) }, onStory = storyOf(f, onStory)) }
+            episodes.forEach { f -> FinishedRow(f, f.label.substringAfter(" · "), poster = false, { onPlay(f) }, { onDelete(f) }, onStory = storyOf(f, onStory), onOptions = { onOptions(f) }) }
         }
     }
 }

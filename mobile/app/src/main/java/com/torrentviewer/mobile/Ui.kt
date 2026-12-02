@@ -489,8 +489,11 @@ fun <T> Sheet(
     onDismiss: () -> Unit,
     empty: String? = null,
     busy: Boolean = false,
+    /** A row (a toggle, a note) pinned above the options, inside the sheet — stays put as the options scroll. */
+    header: (@Composable () -> Unit)? = null,
 ) {
     BottomSheet(title, onDismiss, tight = true) {
+        header?.invoke()
         when {
             busy && options.isEmpty() -> Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) { Spinner(size = 40.dp) }
             options.isEmpty() -> EmptyNote(empty ?: "Nothing to choose from.", Modifier.padding(horizontal = 11.dp, vertical = 12.dp))

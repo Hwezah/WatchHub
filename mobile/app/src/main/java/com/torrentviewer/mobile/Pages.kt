@@ -44,6 +44,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items as lazyItems
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -278,54 +282,41 @@ private val DECADES = listOf(2020 to "2020s", 2010 to "2010s", 2000 to "2000s", 
 
 private fun decadeOf(t: Title) = t.year?.take(4)?.toIntOrNull()?.let { if (it < 1990) 0 else it / 10 * 10 }
 
-/** Which filter's list is up. */
-private enum class Picking { KIND, GENRE, DECADE, RATING, SORT, ORDER }
-
-/** How releases are ordered: the ranking (seeds, then fit), or by size. */
-private enum class HitOrder(val label: String) { BEST("Best match"), SMALLEST("Smallest"), BIGGEST("Biggest"), SEEDS("Most seeds") }
-
-/** A stream worth listing in search: anything but a trailer or sample (a known size under [MIN_EPISODE_BYTES]). */
-private fun notJunk(h: Hit) = h.size == 0L || h.size >= MIN_EPISODE_BYTES
-
 /**
- * Results arrive as the letters do; the Torrents switch searches release names instead.
- * Filters narrow either list — film or series, genre, decade and order for titles; quality
- * and size for releases. A genre with nothing typed browses that genre's shelf.
+ * Search is a place to discover, not just a box. With nothing typed it browses: two sideways rails, Trending Films and
+ * Popular Series, under any recent searches. Type two letters and those rails become the results — films in one row,
+ * series in the next. A description ("the one where a man relives the same day") goes to the viewer's AI, whose guesses
+ * ride above as their own rail. No filters and no release search here (the owner's choice): a title's own page is where
+ * releases are found; this page is for finding the title.
  */
 @Composable
 fun SearchScreen(watch: Watch, onOpen: (Title) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
-    // Off again whenever kids mode changes, so a kids profile never lands on the torrent list.
-    var torrents by rememberSaveable(Kids.on) { mutableStateOf(false) }
     var results by remember { mutableStateOf<List<Title>?>(null) }
-    var hits by remember { mutableStateOf<List<Hit>?>(null) }
     var busy by remember { mutableStateOf(false) }
     var recents by remember { mutableStateOf(Searches.load()) }
-    // Filters: null is "any".
-    var kind by rememberSaveable { mutableStateOf<String?>(null) }
-    var genre by rememberSaveable { mutableStateOf<String?>(null) }
-    var decade by rememberSaveable { mutableStateOf<Int?>(null) }
-    var atLeast by rememberSaveable { mutableStateOf<Int?>(null) }
-    var sort by rememberSaveable { mutableStateOf(Sort.POPULAR) }
-    /** The Streams filters, as the season sheet's: resolution, codec, format, subtitles, source. */
-    var streamFilter by remember { mutableStateOf(BatchFilter()) }
-    var order by rememberSaveable { mutableStateOf(HitOrder.BEST) }
-    var picking by remember { mutableStateOf<Picking?>(null) }
-    val filtered = !torrents && (kind != null || genre != null || decade != null || atLeast != null || sort != Sort.POPULAR) || torrents && (streamFilter != BatchFilter() || order != HitOrder.BEST)
-    /** Going by rating: browse the best of the genre, or of everything, not only what's popular this week. */
-    val byRating = sort == Sort.RATING || atLeast != null
-    // AI search: a description ("the one where a man relives the same day") also goes to the viewer's AI, whose
-    // guesses show above the usual results. Only with a service and key set (Settings → AI Search), never for kids.
+    // The browse rails, fetched once (and again when kids mode flips, so a kids profile never keeps grown-up shelves).
+    // A cached shelf shows at once; otherwise it fills when the fetch lands.
+    var trendingFilms by remember { mutableStateOf<List<Title>?>(null) }
+    var popularSeries by remember { mutableStateOf<List<Title>?>(null) }
+    LaunchedEffect(Kids.on) {
+        trendingFilms = null
+        popularSeries = null
+        trendingFilms = Kids.only(Meta.peekCatalog("movie", null) ?: Meta.catalog("movie", null))
+        popularSeries = Kids.only(Meta.peekCatalog("tv", null) ?: Meta.catalog("tv", null))
+    }
+    // AI search: a description also goes to the viewer's AI, whose guesses show above the usual results. Only with a
+    // service and key set (Settings → AI Search), never for kids.
     val aiReady by com.torrentviewer.core.AiSearch.ready.collectAsState()
     var aiTitles by remember { mutableStateOf<List<Title>?>(null) }
     var aiBusy by remember { mutableStateOf(false) }
     var aiNote by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(query, torrents, aiReady) {
+    LaunchedEffect(query, aiReady) {
         val q = query.trim()
         aiTitles = null
         aiNote = null
         aiBusy = false
-        if (torrents || Kids.on || !aiReady || !com.torrentviewer.core.looksLikeDescription(q) || com.torrentviewer.core.episodeAsked(q) != null) return@LaunchedEffect
+        if (Kids.on || !aiReady || !com.torrentviewer.core.looksLikeDescription(q) || com.torrentviewer.core.episodeAsked(q) != null) return@LaunchedEffect
         // Longer than the title search's pause: a description is still being typed, and each ask costs the viewer.
         delay(900)
         aiBusy = true
@@ -334,113 +325,42 @@ fun SearchScreen(watch: Watch, onOpen: (Title) -> Unit) {
             .onFailure { e -> if (e !is kotlinx.coroutines.CancellationException) aiNote = e.message ?: "AI search failed" }
         aiBusy = false
     }
-    val aiShown = !torrents && (aiBusy || aiNote != null || !aiTitles.isNullOrEmpty())
+    val aiShown = aiBusy || aiNote != null || !aiTitles.isNullOrEmpty()
 
-    LaunchedEffect(query, torrents, genre, kind, byRating) {
+    LaunchedEffect(query) {
         val q = query.trim()
         if (q.length < 2) {
-            hits = null
-            // Nothing typed, a genre picked: that genre's shelf, films and series together unless one is chosen.
-            val g = if (byRating) TOP_SHELF + genre.orEmpty() else genre
-            results = if (!torrents && g != null) {
-                busy = true
-                coroutineScope {
-                    Kids.only(listOf("movie", "tv").filter { kind == null || it == kind }.map { k -> async { Meta.catalog(k, g) } }.flatMap { it.await() }.distinctBy { it.imdb })
-                }
-            } else null
+            results = null
             busy = false
             return@LaunchedEffect
         }
         delay(400)
         busy = true
-        // A kids profile has no torrent search (a release name can't be vetted) and sees family titles only.
-        if (torrents && !Kids.on) {
-            // As a title page asks: the CloudStream plugins and the addons together (the addons alone found far fewer).
-            val link = com.torrentviewer.core.linkHit(q)
-            hits = if (link != null) listOf(link) else com.torrentviewer.core.typedTarget(q)?.let { (found, episode) ->
-                // A series' episode needs the show's episode list, as the plugins look the episode up in it.
-                val title = if (episode != null) Meta.title(found.imdb, found.kind) ?: found else found
-                val ep = episode?.let { (s, e) -> title.episodes.find { it.season == s && it.episode == e } }
-                val addons: suspend (com.torrentviewer.core.OnHits) -> List<Hit> = { fromAddons ->
-                    if (episode != null) com.torrentviewer.core.searchEpisode(title, episode.first, episode.second, fromAddons)
-                    else searchStreams(title.title, title.imdb, title.year?.take(4), type = title.type, onHits = fromAddons)
-                }
-                try {
-                    // An episode the show's list doesn't have (yet): the addons alone, rather than the plugins searching films.
-                    if (episode != null && ep == null) addons { hits = it }
-                    else com.torrentviewer.mobile.cs.CsStreams.withPlugins(title, ep, { hits = it }, addons = addons)
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    hits.orEmpty()
-                }
-            }.orEmpty()
-        } else {
-            // Forgiving: spelling, "the", numbers, a year after the name; a second round with parts of it when nothing
-            // close came back. Results show as soon as the first round is in.
-            results = Kids.only(Meta.searchEverywhere(q) { first -> if (first.isNotEmpty()) results = Kids.only(first) })
-        }
+        // Forgiving: spelling, "the", numbers, a year after the name; a second round with parts of it when nothing
+        // close came back. Results show as soon as the first round is in.
+        results = Kids.only(Meta.searchEverywhere(q) { first -> if (first.isNotEmpty()) results = Kids.only(first) })
         busy = false
     }
-    val browsing = query.trim().length < 2
-    val titles = results?.let { list ->
-        sortTitles(
-            list.filter { t ->
-                (kind == null || t.kind == kind) && (decade == null || decadeOf(t) == decade) &&
-                    atLeast.let { it == null || (t.imdbScore ?: 0.0) >= it } &&
-                    // A genre's own shelf is that genre already; a search result says so in its genres.
-                    (genre == null || browsing || genre in t.genres)
-            },
-            sort,
-        )
-    }
-    // Torrents under MIN_SEEDS are left out here too (Settings → Streaming), unless shown by hand for this search.
-    val hideFew = com.torrentviewer.core.SettingsStore.value.collectAsState().value.hideFewSeeds
-    val cachedIds by TorBox.cached.collectAsState()
-    var showFew by remember(query) { mutableStateOf(false) }
-    val leaveOut = com.torrentviewer.core.SettingsStore.value.collectAsState().value.leaveOut
-    // Worked out when something it depends on changes, not on every redraw: hundreds of releases, several regexes each.
-    val (releases, hiddenFew) = remember<Pair<List<Hit>?, Int>>(hits, streamFilter, order, hideFew, showFew, cachedIds, leaveOut) {
-        val list = hits ?: return@remember null to 0
-        val cached = cachedIds.mapTo(HashSet()) { it.lowercase() }
-        val matching = list.filter { allowed(it, leaveOut, cached) && notJunk(it) && streamFilter.accepts(traitsOf(it)) }.distinctBy { it.id }
-        val q = if (hideFew && !showFew) matching.filterNot { fewSeeds(it, cached) } else matching
-        when (order) {
-            HitOrder.BEST -> q
-            HitOrder.BIGGEST -> q.sortedByDescending { it.size }
-            // An unknown size isn't the smallest.
-            HitOrder.SMALLEST -> q.sortedWith(compareBy<Hit> { if (it.size > 0) 0 else 1 }.thenBy { it.size })
-            HitOrder.SEEDS -> q.sortedByDescending { it.seeders }
-        } to (matching.size - q.size)
-    }
-
-    // The results' heading: in the search header, or under the AI's suggestions when they show.
     val typed = query.trim()
-    val heading = when {
-        torrents && releases != null -> if (releases.isEmpty()) if (busy) "Searching…" else if (hits!!.isNotEmpty()) "No releases match the filters" else "No releases for “$typed”" else "${releases.size} releases" + if (busy) "  ·  finding more…" else ""
-        !torrents && titles != null -> when {
-            titles.isNotEmpty() -> if (browsing) genre ?: "Top results" else "Top results"
-            results!!.isNotEmpty() -> "Nothing matches the filters"
-            else -> "Nothing found for “$typed”"
-        }
-        else -> null
-    }
+    val browsing = typed.length < 2
+    // The results, split the owner's way: films in one rail, series in the next.
+    val films = results?.filter { it.kind == "movie" }
+    val series = results?.filter { it.kind != "movie" }
+    val nothingFound = results != null && results!!.isEmpty()
 
-    LazyVerticalGrid(
-        POSTER,
-        state = rememberLazyGridState(),
+    LazyColumn(
+        state = rememberLazyListState(),
         modifier = Modifier.fillMaxSize().imePadding(),
-        contentPadding = PaddingValues(start = EDGE, end = EDGE, bottom = NAV_CLEARANCE),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(top = 0.dp, bottom = NAV_CLEARANCE),
+        verticalArrangement = Arrangement.spacedBy(22.dp),
     ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Column {
+        item(key = "head") {
+            Column(Modifier.padding(horizontal = EDGE)) {
                 Heading("Search")
                 Field(
                     query,
                     { query = it },
-                    if (torrents) "A film, a show (+ s01e03), or a link" else "Movies, shows, anime",
+                    "Movies, shows, anime",
                     Modifier.fillMaxWidth(),
                     leading = L.drawable.lucide_ic_search,
                     onSubmit = { recents = Searches.remember(query) },
@@ -451,132 +371,91 @@ fun SearchScreen(watch: Watch, onOpen: (Title) -> Unit) {
                         }
                     },
                 )
-                // One chip per filter, red while it narrows anything.
-                // The search's two modes, as the row's first chip: titles, or (red, with ✕) releases from every addon.
-                // A kids profile searches titles only.
-                SpreadRow(Modifier.padding(top = 12.dp)) {
-                    if (!Kids.on) Chip(
-                        "Streams", torrents,
-                        onClick = { if (torrents) { torrents = false; hits = null } else { torrents = true; results = null } },
-                        icon = L.drawable.lucide_ic_layers, trailing = if (torrents) L.drawable.lucide_ic_x else null,
-                    )
-                    if (!torrents) {
-                        Chip(when (kind) { "movie" -> "Films"; "tv" -> "Series"; else -> "Films & series" }, kind != null, onClick = { picking = Picking.KIND })
-                        Chip(genre ?: "Any genre", genre != null, onClick = { picking = Picking.GENRE })
-                        Chip(DECADES.find { it.first == decade }?.second ?: "Any year", decade != null, onClick = { picking = Picking.DECADE })
-                        Chip(atLeast?.let { "IMDb $it+" } ?: "Any rating", atLeast != null, onClick = { picking = Picking.RATING })
-                        Chip(if (sort == Sort.POPULAR) "Best match" else sort.label, sort != Sort.POPULAR, onClick = { picking = Picking.SORT })
-                    } else {
-                        HitOrder.entries.forEach { o -> Chip(o.label, order == o, onClick = { order = o }) }
-                    }
-                    if (filtered) Chip("Clear", false, icon = L.drawable.lucide_ic_x, onClick = {
-                        kind = null; genre = null; decade = null; atLeast = null; sort = Sort.POPULAR; streamFilter = BatchFilter(); order = HitOrder.BEST
-                    })
-                }
-                // The Streams filters, from what this search found: each row offers what the others leave possible.
-                val found = hits.orEmpty()
-                if (torrents && found.isNotEmpty()) {
-                    val f = streamFilter
-                    FilterRow("Resolution", filterOptions(found, f.copy(quality = null), ::notJunk) { it.quality }, f.quality) { streamFilter = f.copy(quality = it) }
-                    FilterRow("Codec", filterOptions(found, f.copy(codec = null), ::notJunk) { it.codec }, f.codec) { streamFilter = f.copy(codec = it) }
-                    FilterRow("Format", filterOptions(found, f.copy(format = null), ::notJunk) { it.format }, f.format) { streamFilter = f.copy(format = it) }
-                    FilterRow(
-                        "Subtitles", filterOptions(found, f.copy(subsOnly = false), ::notJunk) { if (it.subs) "With subs" else null },
-                        if (f.subsOnly) "With subs" else null,
-                    ) { streamFilter = f.copy(subsOnly = it != null) }
-                    FilterRow("Source", filterOptions(found, f.copy(source = null), ::notJunk) { it.source }, f.source, label = { if (it == "Link") "Direct link" else it }) {
-                        streamFilter = f.copy(source = it)
-                    }
-                }
                 // What AI search can do, said once where a search starts: centred on an upright phone.
-                if (!torrents && !Kids.on && query.isBlank()) {
+                if (!Kids.on && query.isBlank()) {
                     val portrait = isPortraitPhone()
                     PathText(
                         "Can't remember the name? Describe it — “a man relives the same day over and over” — and AI suggests titles." +
                             if (aiReady) "" else " Set it up in Settings → AI Search.",
-                        Modifier.fillMaxWidth().padding(top = 18.dp, start = if (portrait) 12.dp else 0.dp, end = if (portrait) 12.dp else 0.dp),
+                        Modifier.fillMaxWidth().padding(top = 16.dp, start = if (portrait) 12.dp else 0.dp, end = if (portrait) 12.dp else 0.dp),
                         style = Type.meta.copy(color = Ink.faint),
                         textAlign = if (portrait) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
                     )
                 }
-                if (recents.isNotEmpty() && results == null && hits == null) {
-                    Row(Modifier.padding(top = 26.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Recent searches", Modifier.weight(1f), style = Type.title.copy(fontWeight = FontWeight.Bold))
-                        Tap({ recents = Searches.clear() }, shape = PILL) { Text("Clear", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = Type.meta) }
-                    }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        recents.forEach { r -> Chip(r, false, onClick = { query = r }, icon = L.drawable.lucide_ic_history) }
-                    }
+            }
+        }
+        // Recent searches, only while browsing (they'd be noise over results).
+        if (browsing && recents.isNotEmpty()) item(key = "recents") {
+            Column(Modifier.padding(horizontal = EDGE)) {
+                Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Recent searches", Modifier.weight(1f), style = Type.title.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold))
+                    Tap({ recents = Searches.clear() }, shape = PILL) { Text("Clear", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = Type.meta) }
                 }
-                if (!aiShown) heading?.let { Text(it, Modifier.fillMaxWidth().padding(top = 24.dp), style = headingStyle(it, isPortraitPhone())) }
-                // Centred on an upright phone, as the hint above it.
-                else Row(
-                    Modifier.fillMaxWidth().padding(top = 24.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = if (isPortraitPhone()) Arrangement.Center else Arrangement.Start,
-                ) {
-                    Lc(L.drawable.lucide_ic_sparkles, tint = Ink.accent, size = 20.dp)
-                    Text("  AI Suggestions", style = Type.title.copy(fontWeight = FontWeight.Bold))
-                    if (aiBusy) Spinner(Modifier.padding(start = 10.dp), size = 18.dp)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    recents.forEach { r -> Chip(r, false, onClick = { query = r }, icon = L.drawable.lucide_ic_history) }
                 }
             }
         }
-        if (aiShown) {
-            aiNote?.let { note ->
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    PathText(
-                        note, Modifier.fillMaxWidth().padding(bottom = 8.dp), style = Type.meta.copy(color = Ink.muted),
-                        textAlign = if (isPortraitPhone()) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
-                    )
-                }
-            }
-            items(aiTitles.orEmpty(), key = { "ai-" + it.imdb }) { t ->
-                PosterCard(t, {
-                    recents = Searches.remember(query)
-                    onOpen(t)
-                }, sub = subOf(t))
-            }
-            // "Nothing found" says nothing while the AI is still answering, or once it has found something.
-            val quiet = !torrents && titles.isNullOrEmpty() && (aiBusy || !aiTitles.isNullOrEmpty())
-            if (!quiet) heading?.let { h -> item(span = { GridItemSpan(maxLineSpan) }) { Text(h, Modifier.fillMaxWidth().padding(top = 16.dp), style = headingStyle(h, isPortraitPhone())) } }
-        }
-        if (torrents) {
-            if (hiddenFew > 0) item(span = { GridItemSpan(maxLineSpan) }) {
-                Box(Modifier.fillMaxWidth().padding(bottom = 8.dp), contentAlignment = if (isPortraitPhone()) Alignment.Center else Alignment.CenterStart) {
-                    Text(
-                        "$hiddenFew torrent${if (hiddenFew == 1) "" else "s"} under $MIN_SEEDS seeds hidden · Show",
-                        Modifier.clip(RoundedCornerShape(4.dp)).clickable { showFew = true }.padding(horizontal = 6.dp, vertical = 4.dp),
-                        style = Type.meta.copy(color = Ink.muted, fontWeight = FontWeight.SemiBold),
-                    )
-                }
-            }
-            items(releases.orEmpty(), key = { it.id }, span = { GridItemSpan(maxLineSpan) }) { hit ->
-                Source(hit, onDownload = {
-                    Downloads.add(downloadJob(hit, null))
-                    watch.notes.tryEmit("Downloading ${hit.name} — see Downloads")
-                }) {
-                    recents = Searches.remember(query)
-                    watch.stream(hit, null)
-                }
-            }
+
+        if (browsing) {
+            // Discovery: two rails to wander, as the home page's shelves.
+            item(key = "browse-films") { SearchRail("Trending Films", trendingFilms, onOpen) }
+            item(key = "browse-series") { SearchRail("Popular Series", popularSeries, onOpen) }
         } else {
-            items(titles.orEmpty(), key = { it.imdb }) { t ->
-                PosterCard(t, {
-                    if (!browsing) recents = Searches.remember(query)
-                    onOpen(t)
-                }, sub = subOf(t))
+            // The AI's guesses, where it was asked, as their own rail above the plain results.
+            if (!Kids.on && aiShown) item(key = "ai") {
+                Column {
+                    Row(Modifier.padding(start = EDGE, end = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Lc(L.drawable.lucide_ic_sparkles, tint = Ink.accent, size = 18.dp)
+                        Text("  AI Suggestions", Modifier.weight(1f), style = Type.title.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold))
+                        if (aiBusy) Spinner(size = 18.dp)
+                    }
+                    aiNote?.let { note ->
+                        PathText(note, Modifier.fillMaxWidth().padding(start = EDGE, end = EDGE, bottom = 8.dp), style = Type.meta.copy(color = Ink.muted))
+                    }
+                    if (!aiTitles.isNullOrEmpty()) RailRow(aiTitles!!, onOpen)
+                }
+            }
+            if (nothingFound && !aiShown) item(key = "empty") {
+                Text(
+                    "Nothing found for “$typed”",
+                    Modifier.fillMaxWidth().padding(horizontal = EDGE),
+                    style = headingStyle("Nothing found for “$typed”", isPortraitPhone()),
+                )
+            } else {
+                item(key = "films") { SearchRail("Films", films, onOpen, hideWhenEmpty = true) }
+                item(key = "series") { SearchRail("Series", series, onOpen, hideWhenEmpty = true) }
             }
         }
     }
+}
 
-    picking?.let { which ->
-        val close = { picking = null }
-        when (which) {
-            Picking.KIND -> Sheet("Show", listOf(Option<String?>(null, "Films & series"), Option("movie", "Films"), Option("tv", "Series")), kind, { kind = it; close() }, close)
-            Picking.GENRE -> Sheet("Genre", listOf(Option<String?>(null, "Any genre")) + GENRES.map { Option<String?>(it, it) }, genre, { genre = it; close() }, close)
-            Picking.DECADE -> Sheet("Year", listOf(Option<Int?>(null, "Any year")) + DECADES.map { (y, label) -> Option<Int?>(y, label) }, decade, { decade = it; close() }, close)
-            Picking.RATING -> Sheet("IMDb rating", listOf(Option<Int?>(null, "Any rating")) + listOf(6, 7, 8, 9).map { Option<Int?>(it, "IMDb $it+") }, atLeast, { atLeast = it; close() }, close)
-            Picking.SORT -> Sheet("Order", Sort.entries.map { Option(it, if (it == Sort.POPULAR) "Best match" else it.label) }, sort, { sort = it; close() }, close)
-            Picking.ORDER -> Sheet("Order", HitOrder.entries.map { Option(it, it.label) }, order, { order = it; close() }, close)
+/**
+ * One titled rail on the Search page: the heading, then a sideways row of posters. While the titles are still null it
+ * shows gently pulsing placeholders; an empty result ([hideWhenEmpty]) drops the rail entirely so a films-only or
+ * series-only search shows just the one row.
+ */
+@Composable
+private fun SearchRail(heading: String, titles: List<Title>?, onOpen: (Title) -> Unit, hideWhenEmpty: Boolean = false) {
+    if (hideWhenEmpty && titles != null && titles.isEmpty()) return
+    Column {
+        Text(heading, Modifier.padding(start = EDGE, end = EDGE, bottom = 10.dp), style = Type.title.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold))
+        if (titles == null) {
+            Row(Modifier.padding(start = EDGE), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                repeat(4) { CardPlaceholder(Modifier.width(posterWidth())) }
+            }
+        } else {
+            RailRow(titles, onOpen)
+        }
+    }
+}
+
+/** The sideways row of posters a [SearchRail] is built from, its own scroll remembered as the list is rebuilt. */
+@Composable
+private fun RailRow(titles: List<Title>, onOpen: (Title) -> Unit) {
+    LazyRow(state = rememberLazyListState(), contentPadding = PaddingValues(horizontal = EDGE), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        lazyItems(titles, key = { it.imdb }) { t ->
+            PosterCard(t, { onOpen(t) }, Modifier.width(posterWidth()), sub = subOf(t))
         }
     }
 }
@@ -1289,7 +1168,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                 "Season downloads pick the same way for each episode. Nothing under 25 MB (trailers, samples) is ever picked.",
             Modifier.padding(bottom = 18.dp), style = Type.meta.copy(color = Ink.faint),
         )
-        PrefRow("Resolution", listOf("" to "Any", "4K" to "4K", "1080p" to "1080p", "720p" to "720p", "480p" to "480p"), settings.dlQuality) { set(settings.copy(dlQuality = it)) }
+        PrefRow("Resolution", listOf("" to "Any", "4K" to "4K", "1080p" to "1080p", "720p" to "720p", "480p" to "480p", "360p" to "360p", "240p" to "240p"), settings.dlQuality) { set(settings.copy(dlQuality = it)) }
         PrefRow("Codec", listOf("" to "Any", "x265" to "x265 (HEVC)", "x264" to "x264 (AVC)", "AV1" to "AV1"), settings.dlCodec) { set(settings.copy(dlCodec = it)) }
         PrefRow("Format", listOf("" to "Any", "MKV" to "MKV", "MP4" to "MP4"), settings.dlFormat) { set(settings.copy(dlFormat = it)) }
         PrefRow("Subtitles", listOf("" to "Any", "subs" to "With subs"), if (settings.dlSubs) "subs" else "") { set(settings.copy(dlSubs = it == "subs")) }
@@ -1302,7 +1181,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
         )
         SpreadRow {
             Chip("Any", settings.batchResolutions.isEmpty(), onClick = { set(settings.copy(batchResolutions = emptySet())) })
-            listOf("4K", "1080p", "720p", "480p").forEach { q ->
+            listOf("4K", "1080p", "720p", "480p", "360p", "240p").forEach { q ->
                 Chip(q, q in settings.batchResolutions, onClick = {
                     set(settings.copy(batchResolutions = if (q in settings.batchResolutions) settings.batchResolutions - q else settings.batchResolutions + q))
                 })

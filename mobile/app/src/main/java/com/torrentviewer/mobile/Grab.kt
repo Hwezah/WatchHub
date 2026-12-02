@@ -35,6 +35,10 @@ fun SaveSheet(page: String, title: String, poster: String?, headers: Map<String,
     }
     val list = heights
     val grabber = remember { Media.hasGrabber(context) }
+    // Queue it instead of starting at once (the owner's ask): the download joins the list paused, waiting for its ▶,
+    // so several can be lined up and started together within the simultaneous-downloads limit. Not for Send to Grabber,
+    // which hands off to another app.
+    var queue by remember { mutableStateOf(false) }
     val options = buildList {
         if (list != null) {
             if (tube == null) add(Option("v:0", "Best Quality", "Video · MP4", icon = L.drawable.lucide_ic_film))
@@ -54,15 +58,25 @@ fun SaveSheet(page: String, title: String, poster: String?, headers: Map<String,
         onPick = { code ->
             when {
                 code == "grabber" -> Media.sendToGrabber(context, page, title)
-                code == "tube:audio" && tube != null -> Downloads.addTube(tube, null, audio = true)
-                code.startsWith("tube:") && tube != null -> Downloads.addTube(tube, code.removePrefix("tube:").toIntOrNull(), audio = false)
-                else -> Downloads.addMedia(page, code, title, poster, headers)
+                code == "tube:audio" && tube != null -> Downloads.addTube(tube, null, audio = true, queue = queue)
+                code.startsWith("tube:") && tube != null -> Downloads.addTube(tube, code.removePrefix("tube:").toIntOrNull(), audio = false, queue = queue)
+                else -> Downloads.addMedia(page, code, title, poster, headers, queue = queue)
             }
             onDone()
         },
         onDismiss = onDone,
         busy = list == null,
         empty = failed ?: "Nothing to save on this page.",
+        // Only when there's something to download: no point queuing nothing.
+        header = if (list.isNullOrEmpty()) null else {
+            {
+                SheetToggle(
+                    "Add to queue", queue, { queue = it },
+                    icon = L.drawable.lucide_ic_list_plus,
+                    hint = "Line it up paused instead of starting now — begin it from Downloads",
+                )
+            }
+        },
     )
 }
 

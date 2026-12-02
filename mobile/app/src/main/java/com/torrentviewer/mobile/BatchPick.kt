@@ -413,7 +413,7 @@ fun deadTorrent(hit: Hit, cached: Set<String> = emptySet()) = !hit.direct && !hi
 
 /** What Settings → Streaming offers to leave out: a heading, then each choice's key and label. */
 val LEAVE_OUT = listOf(
-    "Resolution" to listOf("4K", "1440p", "1080p", "720p", "480p", "360p", "CAM").map { "q:$it" to it } + ("q:Auto" to "Auto / variable"),
+    "Resolution" to listOf("4K", "1440p", "1080p", "720p", "480p", "360p", "240p", "CAM").map { "q:$it" to it } + ("q:Auto" to "Auto / variable"),
     "Codec" to listOf("c:x265" to "x265 (HEVC)", "c:x264" to "x264 (AVC)", "c:AV1" to "AV1", "c:$UNKNOWN" to "Not stated"),
     "Format" to listOf("f:MKV" to "MKV", "f:MP4" to "MP4", "f:HLS" to "HLS stream", "f:Other" to "Other / not stated"),
 )

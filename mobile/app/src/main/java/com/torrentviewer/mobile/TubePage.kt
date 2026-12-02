@@ -48,6 +48,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -153,7 +154,19 @@ fun TubeScreen(watch: Watch) {
     }
     val playlist: (String, String) -> Unit = { url, name -> routes.add(TubeRoute.Playlist(url, name)) }
 
-    Box(Modifier.fillMaxSize().background(Ink.bg).grain()) {
+    // The feed's scroll drives the floating nav the same way the Browser's does ([FeedScroll]): a swipe down the screen
+    // brings it back, reading on down the page hides it (the owner's ask: YouTube must behave like the Browser).
+    val feedScroll = remember {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
+            ): androidx.compose.ui.geometry.Offset {
+                if (consumed.y > 2f || available.y > 8f) FeedScroll.up++ else if (consumed.y < -2f) FeedScroll.down++
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+        }
+    }
+    Box(Modifier.fillMaxSize().nestedScroll(feedScroll).background(Ink.bg).grain()) {
         when (val route = routes.lastOrNull()) {
             null -> Column(Modifier.fillMaxSize()) {
                 TubeHeader(typed, { typed = it }, onSubmit = { query = typed.trim(); hints = emptyList() }, onLogin = { routes.add(TubeRoute.You) })
@@ -605,9 +618,9 @@ private fun LinkRow(link: TubeLink, onOpen: () -> Unit) {
 
 /** A page's top: ← and its name. */
 @Composable
-private fun BackBar(title: String, onBack: () -> Unit, trailing: @Composable () -> Unit = {}) {
+private fun BackBar(title: String, onBack: () -> Unit, trailing: (@Composable () -> Unit)? = null) {
     // The app's titled-page top: centred on an upright phone, as every other page with a back button.
-    BackTitle(title, onBack, Modifier.statusBarsPadding().padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 8.dp), trailing = null)
+    BackTitle(title, onBack, Modifier.statusBarsPadding().padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 8.dp), trailing = trailing)
 }
 
 /**
@@ -731,10 +744,64 @@ private fun SubscribeButton(ch: TubeChannel, on: Boolean, modifier: Modifier = M
 @Composable
 private fun PlaylistPage(url: String, name: String, onOpen: (TubeVideo) -> Unit, onMenu: (TubeVideo) -> Unit, onChannel: (String, String) -> Unit, onBack: () -> Unit) {
     var title by remember(url) { mutableStateOf(name) }
+    var batch by remember(url) { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        BackBar(title, onBack)
+        BackBar(title, onBack, trailing = {
+            // The whole playlist at once: download every video, or save them all to Watch Later ([PlaylistBatchSheet]).
+            Tap({ batch = true }, Modifier.size(42.dp), CircleShape) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Lc(L.drawable.lucide_ic_list_plus, tint = Ink.text, size = 22.dp) }
+            }
+        })
         Paged(url, { Tube.playlist(url).let { (n, page) -> if (n.isNotBlank()) title = n; page } }, "This playlist is empty.", onOpen, onMenu, onChannel, onPlaylist = { _, _ -> }, small = true)
     }
+    if (batch) PlaylistBatchSheet(url, title) { batch = false }
+}
+
+/**
+ * The whole playlist at once: it reads every video (up to a cap), then offers to download them all at a chosen height
+ * or as audio — each queued paused so they begin together within the simultaneous-downloads limit — or to add the lot
+ * to Watch Later. YouTube's own playlists can't be changed from here (that needs a Google sign-in NewPipe doesn't do),
+ * so "add to playlist" means the app's own Watch Later (the owner's ask).
+ */
+@Composable
+private fun PlaylistBatchSheet(url: String, name: String, onDismiss: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var videos by remember(url) { mutableStateOf<List<TubeVideo>?>(null) }
+    var error by remember(url) { mutableStateOf<String?>(null) }
+    LaunchedEffect(url) {
+        runCatching { Tube.playlistAll(url) }.onSuccess { videos = it.second }.onFailure { error = tubeError(it) }
+    }
+    val list = videos
+    fun say(text: String) = android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()
+    val options = buildList {
+        if (!list.isNullOrEmpty()) {
+            add(Option("v:1080", "Download all · 1080p", "${list.size} videos, queued", icon = L.drawable.lucide_ic_film))
+            add(Option("v:720", "Download all · 720p", "${list.size} videos, queued", icon = L.drawable.lucide_ic_film))
+            add(Option("a", "Download all · Audio (M4A)", "${list.size} tracks, queued", icon = L.drawable.lucide_ic_music, iconTint = Ink.download))
+            add(Option("later", "Add all to Watch Later", "Keep the playlist in the app", icon = L.drawable.lucide_ic_clock))
+        }
+    }
+    Sheet(
+        title = name.ifBlank { "Playlist" }.take(60),
+        options = options,
+        selected = null,
+        onPick = { code ->
+            val vids = list.orEmpty()
+            when (code) {
+                "later" -> { val n = Tube.saveAllLater(vids); say(if (n == 0) "Already in Watch Later" else "Added $n to Watch Later") }
+                "a" -> { vids.forEach { Downloads.addTube(it, null, audio = true, queue = true) }; say("Queued ${vids.size} in Downloads") }
+                else -> {
+                    val h = code.removePrefix("v:").toIntOrNull()
+                    vids.forEach { Downloads.addTube(it, h, audio = false, queue = true) }
+                    say("Queued ${vids.size} in Downloads")
+                }
+            }
+            onDismiss()
+        },
+        onDismiss = onDismiss,
+        busy = list == null && error == null,
+        empty = error ?: "This playlist is empty.",
+    )
 }
 
 /* ---------------------------------------------------------------------- saving */

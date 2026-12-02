@@ -60,6 +60,18 @@ object FilesLock {
     /** The tab the code is being asked for, its row open over the tab bar; null when none. */
     var asking by mutableStateOf<Tab?>(null)
 
+    /**
+     * A link another app Shared to WatchHub is opening the Browser to grab it: that page shows without the code (the
+     * owner's ask — sharing a link to download must never be stopped by the lock). It lasts only while the Browser is in
+     * front; moving to any other tab, or the app going to the background, clears it, so the lock is back at once and the
+     * saved downloads stay behind the code. Only the one shared page is exposed, not an unlock.
+     */
+    var shareBypass by mutableStateOf(false)
+        private set
+
+    /** A Shared link is about to open the Browser: let that page through the lock until the Browser is left. */
+    fun allowShareOnce() { shareBypass = true }
+
     /** What opens once the code is right, beside [asking]'s tab: the "On this phone" list. */
     var then: (() -> Unit)? = null
 
@@ -106,6 +118,8 @@ object FilesLock {
 
     /** Another page or tab: locked again at once when the timeout is [IMMEDIATELY] (the owner's choice). */
     fun left(tab: Tab? = null) {
+        // Away from the Browser: a Shared link's bypass ends, so the lock is back (the saved list never rode in on it).
+        if (tab != Tab.BROWSER) shareBypass = false
         // The tab the code was just typed for, opening: that's arriving, not leaving.
         if (tab != null && tab == arriving) { arriving = null; return }
         arriving = null
@@ -126,6 +140,7 @@ object FilesLock {
     /** The app sent to the background: locked again, unless a few minutes were chosen (the clock decides those). */
     fun backgrounded() {
         if (timeout <= 0) unlocked = false
+        shareBypass = false
         asking = null
         then = null
     }
