@@ -25,6 +25,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
@@ -202,16 +203,23 @@ fun CodeRow(onOpen: (Tab) -> Unit) {
     var byPassword by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-    // The dial pad up at once, every time it's asked for (the owner caught it often not coming): focus alone, at the
-    // row's first frame, came before the field was placed and left the keyboard down. So it's asked for a few times over
-    // the next third of a second — once the field has attached, focus takes and the keyboard is asked for outright — so
-    // it comes up whether the lock was automatic or the prompt was tapped.
+    /** Whether the code field has actually taken focus: until it has, requesting the keyboard does nothing. */
+    var focused by remember { mutableStateOf(false) }
+    // The dial pad up at once, every time it's asked for (the owner caught it often not coming): focus alone, at the row's
+    // first frame, came before the field was placed and left the keyboard down — and the sheet's slide-in can outlast a
+    // fixed handful of tries, so a few misses left the pad down for good. Now it keeps asking (every 80 ms, up to ~2.5 s)
+    // until the field reports it has focus, then shows the keyboard once more — so the pad comes up whether the lock was
+    // automatic or the prompt was tapped, however slow the frame.
     LaunchedEffect(byPassword, FilesLock.asks) {
-        repeat(6) {
-            kotlinx.coroutines.delay(70)
+        focused = false
+        var tries = 0
+        while (!focused && tries < 30) {
+            kotlinx.coroutines.delay(80)
             runCatching { focus.requestFocus() }
             runCatching { keyboard?.show() }
+            tries++
         }
+        runCatching { keyboard?.show() }
     }
     // No strip behind it (the owner's choice): the lock, the field and the shield sit on the page itself.
     Row(
@@ -224,7 +232,7 @@ fun CodeRow(onOpen: (Tab) -> Unit) {
             if (typed.isEmpty()) Text(if (byPassword) "Auth Password" else "Auth Pin", style = Type.label.copy(color = Ink.faint), textAlign = TextAlign.Center, maxLines = 1)
             if (byPassword) BasicTextField(
                 typed, { typed = it.replace("\n", "") },
-                Modifier.focusRequester(focus),
+                Modifier.focusRequester(focus).onFocusChanged { focused = it.isFocused },
                 textStyle = TextStyle(color = Ink.text, fontSize = 16.sp, textAlign = TextAlign.Center),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = {
@@ -247,7 +255,7 @@ fun CodeRow(onOpen: (Tab) -> Unit) {
                         }
                     }
                 },
-                Modifier.focusRequester(focus),
+                Modifier.focusRequester(focus).onFocusChanged { focused = it.isFocused },
                 textStyle = TextStyle(color = Ink.text, fontSize = 22.sp, letterSpacing = 16.sp, textAlign = TextAlign.Center),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 visualTransformation = PasswordVisualTransformation('*'),

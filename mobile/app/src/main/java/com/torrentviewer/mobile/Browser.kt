@@ -569,11 +569,14 @@ object Browser {
         return if (m >= 60) "${m / 60} h ${m % 60} min" else if (m > 0) "$m min" else "${sec.toInt()} s"
     }
 
-    private fun replace(t0: BTab, url: String, rows: List<Sniffed>) = main.post {
+    private fun replace(t0: BTab, url: String, rows: List<Sniffed>, replaced: Set<String> = emptySet()) = main.post {
         // Gone meanwhile (another page opened, the list cleared): nothing is put back.
         val at = t0.found.indexOfFirst { it.url == url }
         if (at < 0) return@post
-        t0.found.removeAll { it.url == url || it.url in t0.children }
+        // Only this stream's own row and the variants it's replacing ([replaced]) come out — never every child in the
+        // tab, which wiped an earlier master's quality rows when a page carried a second HLS stream (the owner caught
+        // bare "Best Quality" rows with no 1080p/720p under them).
+        t0.found.removeAll { it.url == url || it.url in replaced }
         t0.found.addAll(at.coerceAtMost(t0.found.size), rows)
     }
 
@@ -591,8 +594,15 @@ object Browser {
         val text = fetchText(s.url, headers) ?: return
         val durationOf = { body: String -> Regex("""#EXTINF:\s*([\d.]+)""").findAll(body).sumOf { it.groupValues[1].toDoubleOrNull() ?: 0.0 } }
         if (!isMasterPlaylist(text)) {
+            // A single media playlist states neither a resolution nor a size, so show the length and a rough size from a
+            // segment (the owner's ask: HLS rows felt bare with no size beside the plain videos').
             val sec = durationOf(text)
-            if (sec > 0) replace(t0, s.url, listOf(s.copy(detail = "One quality · " + lengthOf(sec))))
+            val size = estimateHlsSize(text, s.url, headers)
+            val detail = listOfNotNull(
+                if (sec > 0) "One quality · " + lengthOf(sec) else "One quality",
+                size?.let { "~" + com.torrentviewer.core.bytes(it) },
+            ).joinToString(" · ")
+            replace(t0, s.url, listOf(s.copy(detail = detail)))
             return
         }
         val master = parseMaster(text, s.url)
@@ -610,7 +620,23 @@ object Browser {
                 val size = if (sec > 0 && v.bandwidth > 0) "~" + com.torrentviewer.core.bytes((v.bandwidth * sec / 8).toLong()) else null
                 Sniffed(v.uri, "$label · HLS", s.page, s.title, s.headers, listOfNotNull(if (sec > 0) lengthOf(sec) else null, size, if (pictureOnly) "picture only — use Grab for sound" else null).joinToString(" · "))
             }
-        replace(t0, s.url, rows)
+        // Replace this master and the bare rows for its own variants only, so another HLS stream's rows stay put.
+        replace(t0, s.url, rows, variants.mapTo(HashSet()) { it.uri })
+    }
+
+    /**
+     * A single-quality HLS playlist's rough total size: the first segment's size (a HEAD) times how many segments it
+     * lists — enough to show "~900 MB" beside the length. Null when it can't be told: byte-range segments (sub-ranges of
+     * one file, not whole segments), or a HEAD that gives no length.
+     */
+    private fun estimateHlsSize(playlist: String, playlistUrl: String, headers: Map<String, String>): Long? {
+        if (playlist.contains("#EXT-X-BYTERANGE", ignoreCase = true)) return null
+        val segments = playlist.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.toList()
+        val first = segments.firstOrNull() ?: return null
+        val count = Regex("""#EXTINF""").findAll(playlist).count().coerceAtLeast(segments.size)
+        val abs = runCatching { java.net.URI(playlistUrl).resolve(first).toString() }.getOrDefault(first)
+        val one = sizeOf(abs, headers)
+        return if (one > 0 && count > 0) one * count else null
     }
 
     /** A video file's size; a small one is said to be a preview clip (a thumbnail's hover video), not the film. */
