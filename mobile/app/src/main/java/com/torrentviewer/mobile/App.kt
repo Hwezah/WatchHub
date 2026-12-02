@@ -667,11 +667,11 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
                         keyboard?.hide()
                     },
                 )
-                // The nav now rides the scroll in the Browser too (the owner's ask: it shows on a swipe down and hides on
-                // the way down the page), the same as YouTube — pillShown already follows the Browser's scroll. A code
-                // being asked for always brings the pad up, whatever else is open; the plain nav steps aside for a sheet.
+                // The nav rides the scroll in the Browser too (the owner's ask: it shows on a swipe down and hides on the
+                // way down the page), the same as YouTube — pillShown already follows the Browser's scroll. The code pad is
+                // its own sheet now (not a row in this bar), so the nav just steps aside for it like any other sheet.
                 AnimatedVisibility(
-                    FilesLock.asking != null || (pillShown && OpenSheets.count == 0),
+                    pillShown && OpenSheets.count == 0,
                     Modifier.align(Alignment.BottomCenter),
                     enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
                 ) { PillBar(tab, choose, haze = haze.takeIf { glass }) }
@@ -692,7 +692,9 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
         if (AddLink.open) AddLinkSheet { AddLink.open = false }
         // A link Shared to WatchHub, or copied and opened here: its grab sheet, over everything, straight to the formats.
         PageGrab.page?.let { url -> if (!Kids.on) SaveSheet(url, PageGrab.name.take(70), null, onDone = { PageGrab.clear() }) else PageGrab.clear() }
-        if (FilesLock.asking != null && (isWide() || SettingsStore.value.value.navStyle != "pill")) {
+        // The code pad is always its own sheet now (the owner's choice: no pin row in the bottom nav). The locked page's
+        // green "Tap to unlock" brings it up; dismissing it just returns to that page, so a real lock is never stranded.
+        if (FilesLock.asking != null) {
             BottomSheet("Code", onDismiss = { FilesLock.asking = null }) { CodeRow(onOpen = choose) }
         }
 
@@ -864,8 +866,8 @@ private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifie
         verticalArrangement = Arrangement.spacedBy(7.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // The code for Library or Files, asked for in a row of its own on top (the owner's design).
-        if (FilesLock.asking != null) CodeRow(onOpen = onTab)
+        // No code row in the nav any more (the owner's choice): the pad is its own sheet, opened from the locked page's
+        // green "Tap to unlock".
         tabs().chunked(4).forEachIndexed { i, row ->
             // Between the two rows: a thin, quiet line, short of the panel's edges (the owner's choice: 90% wide). The ＋ for
             // a copied link moved to the Library's heading (the owner's choice). A dot sits at its centre: a tap flips the

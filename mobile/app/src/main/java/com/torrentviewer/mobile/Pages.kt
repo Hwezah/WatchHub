@@ -647,14 +647,10 @@ fun LibraryScreen(watch: Watch, me: Profile, onOpen: (Title) -> Unit, onDownload
     // Leaving Downloads for the Wishlist locks it again, as leaving the tab does (the owner's choice).
     LaunchedEffect(section) { if (section != LibrarySection.DOWNLOADS) FilesLock.relock() }
     if (section == LibrarySection.DOWNLOADS && FilesLock.needed()) {
-        // Behind the code (Settings → Lock): asked for straight away, and again from the button if dismissed — but only
-        // while the Library is the page on screen. The tabs stay composed behind each other, so asking regardless popped
-        // the pin pad (and its keyboard) over every other tab each time the lock closed again (the owner caught it).
+        // Behind the code (Settings → Lock): the green lock waits for a tap, then the code sheet comes up (no pad pops up
+        // by itself). Leaving Downloads puts any open pad away, so it never strays over another tab.
         val shown = LocalShown.current
-        LaunchedEffect(shown) {
-            if (shown) FilesLock.ask(Tab.LIBRARY) {}
-            else if (FilesLock.asking == Tab.LIBRARY) FilesLock.dismiss()
-        }
+        LaunchedEffect(shown) { if (!shown && FilesLock.asking == Tab.LIBRARY) FilesLock.dismiss() }
         // The same lock as everywhere (the owner's design): in the middle of the screen, the whole page a tap to unlock;
         // the heading and the Wishlist tab above it still answer.
         Box(Modifier.fillMaxSize()) {

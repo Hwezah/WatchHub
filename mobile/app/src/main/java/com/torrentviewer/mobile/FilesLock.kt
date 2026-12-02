@@ -397,10 +397,9 @@ private fun Modifier.composedTap(onTap: () -> Unit): Modifier = this.then(
 @Composable
 fun LockedPage(tab: Tab, what: String) {
     val shown = LocalShown.current
-    LaunchedEffect(shown) {
-        if (shown) FilesLock.ask(tab) {}
-        else if (FilesLock.asking == tab) FilesLock.dismiss()
-    }
+    // The pad no longer pops up by itself (the owner's choice): the green lock waits for a tap, then the code sheet comes
+    // up. Leaving the page still puts any open pad away.
+    LaunchedEffect(shown) { if (!shown && FilesLock.asking == tab) FilesLock.dismiss() }
     // Opaque over the page under it, and taking every touch: nothing of the locked page shows or answers.
     Box(
         Modifier.fillMaxSize().background(Ink.bg)
