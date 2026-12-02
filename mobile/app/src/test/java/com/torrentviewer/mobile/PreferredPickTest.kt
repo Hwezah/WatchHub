@@ -18,6 +18,13 @@ class PreferredPickTest {
 
     private val defaults = DownloadPrefs()
 
+    /** The owner's rule: the lightest MKV in the 720p–1080p band, so a lighter AV1 1080p is taken over a heavier 720p x265. */
+    @Test fun lighter1080pBeatsHeavier720pInTheBand() {
+        val x265at720 = hit("E01.720p.x265.mkv", "720p", 700 * mb)
+        val av1at1080 = hit("E01.1080p.AV1.mkv", "1080p", 500 * mb)
+        assertEquals("E01.1080p.AV1.mkv", preferredPick(listOf(x265at720, av1at1080), defaults)!!.name)
+    }
+
     @Test fun lightest720pX265MkvByDefault() {
         val hits = listOf(
             hit("E03.2160p.x265.mkv", "4K", 4500 * mb),
@@ -59,7 +66,11 @@ class PreferredPickTest {
         assertEquals(0, resolutionDistance("720p", "720p"))
         assertEquals(10_240, resolutionDistance("480p", "720p"))
         assertEquals(360, resolutionDistance("1080p", "720p"))
-        assertEquals(0, resolutionDistance("4K", ""))
+        // The smart default ("" wanted): 720p and 1080p are the band (both 0); 4K and 480p sit outside it.
+        assertEquals(0, resolutionDistance("720p", ""))
+        assertEquals(0, resolutionDistance("1080p", ""))
+        assertEquals(1080, resolutionDistance("4K", ""))
+        assertEquals(2240, resolutionDistance("480p", ""))
     }
 
     /**
@@ -104,7 +115,7 @@ class PreferredPickTest {
 
     /** The lightest wins; among the near-lightest, the well-seeded swarm. */
     @Test fun lightestThenWellSeeded() {
-        val thin = hit("E01.720p.x265.mkv", "720p", 400 * mb, seeders = 12)
+        val thin = hit("E01.720p.x265.mkv", "720p", 400 * mb, seeders = 25)
         val busy = hit("E01.720p.x264.mkv", "720p", 575 * mb, seeders = 41)
         assertEquals(thin, preferredPick(listOf(thin, busy), defaults))
         val busyLight = busy.copy(size = 420 * mb)
@@ -123,9 +134,9 @@ class PreferredPickTest {
         assertEquals(false, goodEnough(listOf(torrent), defaults))
         // Only the HLS link: not MKV, keep asking.
         assertEquals(false, goodEnough(listOf(torrent, hls), prefs))
-        // A 720p MKV link is the end of it; a 1080p one isn't.
+        // A 720p MKV link is the end of it; so is a 1080p one now, since the default band is 720p–1080p.
         assertEquals(true, goodEnough(listOf(torrent, mkv), prefs))
-        assertEquals(false, goodEnough(listOf(mkv.copy(quality = "1080p")), defaults))
+        assertEquals(true, goodEnough(listOf(mkv.copy(quality = "1080p")), defaults.copy(direct = true)))
     }
 
     /** Torrents under 10 seeds are never picked when they're hidden from the lists — unless TorBox has them cached. */

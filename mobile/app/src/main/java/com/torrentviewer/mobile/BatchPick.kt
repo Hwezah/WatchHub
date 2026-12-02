@@ -210,7 +210,7 @@ fun <K> batchPlan(byEpisode: Map<K, List<Hit>>, filter: BatchFilter): Map<K, Hit
 
 /** One-tap Download's preferences (Settings → Preferred download). Empty strings, and false, are "any". */
 data class DownloadPrefs(
-    val quality: String = "720p", val codec: String = "x265", val format: String = "MKV", val subs: Boolean = false, val source: String = "",
+    val quality: String = "", val codec: String = "x265", val format: String = "MKV", val subs: Boolean = false, val source: String = "",
     /** Direct links before torrents, unless much heavier ([preferableLinks]). */
     val direct: Boolean = false,
     /** Torrents under [MIN_SEEDS] never picked ([fewSeeds]), as the lists hide them — except those [cached] on TorBox. */
@@ -230,9 +230,20 @@ data class DownloadPrefs(
  * next — and only then the nearest below; unknown last. With no preference every resolution is equal.
  */
 fun resolutionDistance(quality: String?, wanted: String): Int {
-    if (wanted.isEmpty()) return 0
+    val h = heightOf(quality)
+    // No resolution set in Settings (the owner's default): the lightest file in the 720p–1080p sweet spot. 720 and 1080
+    // rank equal (distance 0), so the lightest — an AV1 1080p can beat a heavier x265 720p — wins between them; outside
+    // the band the nearer to it the better (1440, then 4K above; 480, then 360 below), unknown last.
+    if (wanted.isEmpty()) {
+        if (h == null) return 100_000
+        return when {
+            h in 720..1080 -> 0
+            h > 1080 -> h - 1080       // 1440 → 360, 2160 → 1080 (above the band)
+            else -> (720 - h) + 2000   // 480 → 2240, 360 → 2360 (below the band, after everything above it)
+        }
+    }
     val w = heightOf(wanted) ?: return 0
-    val h = heightOf(quality) ?: return 100_000
+    if (h == null) return 100_000
     return if (h >= w) h - w else 10_000 + (w - h)
 }
 
@@ -396,8 +407,9 @@ fun describePick(hit: Hit): String {
     ).joinToString(" · ")
 }
 
-/** Fewer seeds than this and a torrent rarely finishes: hidden from the lists (a tap shows them) and never picked, by default. */
-const val MIN_SEEDS = 10
+/** Fewer seeds than this and a torrent downloads too slowly to bother with: hidden from the lists (a tap shows them)
+ *  and never picked, by default. Raised to 20 (the owner's ask: a 10-seed base was slow). */
+const val MIN_SEEDS = 20
 
 /**
  * A torrent with too few seeds to bother with: not a direct link or another app's, and not cached on TorBox
@@ -408,7 +420,7 @@ fun fewSeeds(hit: Hit, cached: Set<String> = emptySet()) = !hit.direct && !hit.e
 /** Fewer seeds than this and a torrent is ruled out altogether: never listed, never picked, whatever the settings. */
 const val DEAD_SEEDS = 5
 
-/** A torrent under [DEAD_SEEDS] (and not cached on TorBox): gone from every list and pick. Those from 5 to 9 are only [fewSeeds]. */
+/** A torrent under [DEAD_SEEDS] (and not cached on TorBox): gone from every list and pick. Those from 5 to [MIN_SEEDS]-1 are only [fewSeeds]. */
 fun deadTorrent(hit: Hit, cached: Set<String> = emptySet()) = !hit.direct && !hit.external && hit.seeders < DEAD_SEEDS && hit.id.lowercase() !in cached
 
 /** What Settings → Streaming offers to leave out: a heading, then each choice's key and label. */

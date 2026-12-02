@@ -10,10 +10,10 @@ import org.junit.Test
 class FewSeedsTest {
     private fun torrent(seeders: Int, id: String = "abc") = Hit(id, "Show.S01E01.720p", "magnet:?xt=urn:btih:$id", seeders, 0, 0, "720p", "tv", Scope.EPISODE, null)
 
-    @Test fun underTenSeedsIsLeftOut() {
+    @Test fun underTwentySeedsIsLeftOut() {
         assertTrue(fewSeeds(torrent(0)))
-        assertTrue(fewSeeds(torrent(9)))
-        assertFalse(fewSeeds(torrent(10)))
+        assertTrue(fewSeeds(torrent(19)))
+        assertFalse(fewSeeds(torrent(20)))
     }
 
     @Test fun cachedOnTorBoxOrADirectLinkIsKept() {
@@ -22,7 +22,7 @@ class FewSeedsTest {
         assertFalse(fewSeeds(link))
     }
 
-    /** Under 5 seeds a torrent is gone everywhere; 5 to 9 is only hidden; TorBox's cached ones and links never are. */
+    /** Under 5 seeds a torrent is gone everywhere; 5 to 19 is only hidden; TorBox's cached ones and links never are. */
     @Test fun underFiveIsRuledOut() {
         assertTrue(deadTorrent(torrent(4)))
         assertFalse(deadTorrent(torrent(5)))

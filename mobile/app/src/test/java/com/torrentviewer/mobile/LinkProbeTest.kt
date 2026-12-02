@@ -63,7 +63,9 @@ class LinkProbeTest {
     @Test fun onTargetIsThePreferredResolutionAndFormat() {
         val p = DownloadPrefs()
         assertTrue(onTarget(listOf(link("Show 720p x265 .mkv", 400L shl 20, "720p")), p))
-        assertEquals(false, onTarget(listOf(link("Show 1080p x265 .mkv", 3L shl 30, "1080p")), p))
+        // 1080p is in the default 720p–1080p band, so it's on target too; 480p is below it.
+        assertTrue(onTarget(listOf(link("Show 1080p x265 .mkv", 3L shl 30, "1080p")), p))
+        assertEquals(false, onTarget(listOf(link("Show 480p x265 .mkv", 300L shl 20, "480p")), p))
         assertEquals(false, onTarget(emptyList(), p))
     }
 
