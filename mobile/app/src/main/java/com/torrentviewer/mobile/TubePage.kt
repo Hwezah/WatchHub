@@ -202,8 +202,12 @@ fun TubeScreen(watch: Watch) {
         }
     }
 
+    // The video page's Up Next list drives the app nav the same way the feed does — wrapped in the same [feedScroll] so
+    // pulling it down brings the nav back and reading on hides it. Before, the page sat outside the feed's scroll, so no
+    // amount of scrolling could bring the nav back and it stayed stuck hidden (the owner caught it).
     playing.lastOrNull()?.let { v ->
         androidx.compose.runtime.key(v.id + playing.size) {
+          Box(Modifier.fillMaxSize().nestedScroll(feedScroll)) {
             WatchPage(
                 v,
                 // Dropped down: into the mini player (Settings → YouTube), or closed; a related video back to the one before.
@@ -217,6 +221,7 @@ fun TubeScreen(watch: Watch) {
                 resumed = v.id == resumedId && playing.size == 1,
                 onMenu = { menu = it },
             )
+          }
         }
     }
 
