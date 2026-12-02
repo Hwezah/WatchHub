@@ -1694,7 +1694,11 @@ fun AddonsScreen(watch: Watch) {
         var query by rememberSaveable { mutableStateOf("") }
         var type by rememberSaveable { mutableStateOf<String?>(null) }
         val types = addons.flatMap { a -> a.resources.flatMap { it.types } + a.catalogs.map { it.type } }.distinct()
-        Field(query, { query = it }, "Search installed addons", Modifier.fillMaxWidth(), leading = L.drawable.lucide_ic_search)
+        Field(
+            query, { query = it }, "Search installed addons", Modifier.fillMaxWidth(), leading = L.drawable.lucide_ic_search,
+            // The same shape as the main Search field (both a fixed 50.dp pill): a clear-✕ so it reads as one input, not a shorter one.
+            trailing = { if (query.isNotEmpty()) Tap({ query = "" }, shape = CircleShape) { Lc(L.drawable.lucide_ic_x, Modifier.padding(4.dp), tint = Ink.muted, size = 24.dp) } },
+        )
         Row(Modifier.padding(top = 12.dp, bottom = 14.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("All · ${addons.size}", type == null, onClick = { type = null })
             types.forEach { t -> Chip(com.torrentviewer.core.typeLabel(t), type == t, onClick = { type = t }) }
