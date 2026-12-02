@@ -616,8 +616,21 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
             // nothing to cover: there it shows. Everywhere else, as before: away while moving, back once at rest.
             val reveal = tab == Tab.BROWSER || tab == Tab.YOUTUBE
             val revealNow by androidx.compose.runtime.rememberUpdatedState(reveal)
-            LaunchedEffect(tab) { pillShown = !reveal || (tab == Tab.BROWSER && Browser.url.isBlank()) }
-            LaunchedEffect(Browser.url) { if (tab == Tab.BROWSER) pillShown = Browser.url.isBlank() }
+            // Both reveal tabs enter with the nav showing, so there's always a way off them — the owner caught a black or
+            // not-yet-painted Browser page, and YouTube with or without content, stranding them with no bar and nothing to
+            // scroll to bring it back. The nav then hides as they read down into content and comes back on the way up.
+            LaunchedEffect(tab) {
+                pillShown = when (tab) {
+                    Tab.BROWSER -> Browser.url.isBlank() || !Browser.painted
+                    Tab.YOUTUBE -> true
+                    else -> true
+                }
+            }
+            // While a Browser page is blank, still loading, or a dead black page that never painted, keep the nav up; once
+            // it paints, let it slide away so the page is read full-height.
+            LaunchedEffect(Browser.url, Browser.painted, Browser.loading) {
+                if (tab == Tab.BROWSER) pillShown = Browser.url.isBlank() || Browser.loading || !Browser.painted
+            }
             // The page's way, read outside composition: read here, each step of a page's scroll recomposed the whole shell.
             val tabNow by androidx.compose.runtime.rememberUpdatedState(tab)
             LaunchedEffect(Unit) {
@@ -625,7 +638,7 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
                 // YouTube follows its feed the same way the Browser follows its page (its nested scroll didn't drive the bar).
                 launch { androidx.compose.runtime.snapshotFlow { FeedScroll.up }.drop(1).collect { if (tabNow == Tab.YOUTUBE) pillShown = true } }
                 launch { androidx.compose.runtime.snapshotFlow { FeedScroll.down }.drop(1).collect { if (tabNow == Tab.YOUTUBE) pillShown = false } }
-                androidx.compose.runtime.snapshotFlow { Browser.goingDown }.drop(1).collect { if (tabNow == Tab.BROWSER && Browser.url.isNotBlank()) pillShown = false }
+                androidx.compose.runtime.snapshotFlow { Browser.goingDown }.drop(1).collect { if (tabNow == Tab.BROWSER && Browser.url.isNotBlank() && Browser.painted) pillShown = false }
             }
             // Hidden only while a page is actually moving (either way, a fling included); back as soon as it rests.
             // A page with nothing to scroll never moves, so the bar never leaves.

@@ -45,6 +45,9 @@ class BTab(val id: Long, val incognito: Boolean = false) {
     var progress by mutableIntStateOf(0)
     var canBack by mutableStateOf(false)
     var canForward by mutableStateOf(false)
+    /** Whether the page has actually painted something (onPageCommitVisible): false while it's blank, loading or a dead
+     *  black page, so the shell can bring its nav back rather than strand the viewer with nothing on screen and no bar. */
+    var painted by mutableStateOf(false)
     var blocked by mutableIntStateOf(0)
     val found = mutableStateListOf<Sniffed>()
     /** A stream's quality playlists already listed under it as "1080p", so they aren't listed again bare. */
@@ -101,6 +104,8 @@ object Browser {
     val loading: Boolean get() = tab.loading
     val progress: Int get() = tab.progress
     val canBack: Boolean get() = tab.canBack
+    /** Whether the current tab has a page visibly painted: false means blank, loading or a dead black page. */
+    val painted: Boolean get() = tab.painted
     val found get() = tab.found
 
     /** Count up as a page scrolls down or up: the app's floating tab bar hides and comes back with them. */
@@ -809,6 +814,7 @@ object Browser {
                 if (u != t.url) { t.found.clear(); t.children.clear() }
                 t.url = u
                 t.loading = true
+                t.painted = false
                 t.blocked = 0
                 t.stopped = null
                 nav(t, view)
@@ -816,6 +822,8 @@ object Browser {
 
             // Leftover ad boxes hidden as soon as the page shows, and again when it's done.
             override fun onPageCommitVisible(view: WebView, url: String) {
+                // The page has actually put pixels on screen now: the shell may let its nav slide away as it's read.
+                t.painted = true
                 if (blockAds) runCatching { view.evaluateJavascript(AdBlock.HIDE_SCRIPT, null) }
             }
 
