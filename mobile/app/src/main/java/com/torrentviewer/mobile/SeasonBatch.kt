@@ -127,6 +127,11 @@ object SeasonBatch {
      * the slower sites; any other waits for every site, since MoviesMod's files come late through StreamPlay.
      */
     private fun confirmed(hits: List<Hit>, prefs: DownloadPrefs): Boolean {
+        // With specific batch resolutions chosen (Settings → Preferred download), the search must not stop early on a
+        // pick at some other resolution — the slow sites' releases at the chosen resolution would never be collected, so
+        // the batch's filter came up empty (the owner caught 480p showing 0 while a quick 720p ended the scan). Keep
+        // asking until the search itself finishes; the filter then has the chosen-resolution releases to pick from.
+        if (com.torrentviewer.core.SettingsStore.value.value.batchResolutions.isNotEmpty()) return false
         val pick = seasonPick(hits, prefs) ?: return false
         // Light too: a 1 GB 720p from a quick site stopped the scan before the slow sites' 300 MB ones came in.
         val light = (LIGHT_EPISODE_BYTES * if (pick.kind == "movie") 2.5 else 1.0).toLong()
