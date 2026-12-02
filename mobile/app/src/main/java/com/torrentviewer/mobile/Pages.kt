@@ -391,8 +391,10 @@ fun SearchScreen(watch: Watch, onOpen: (Title) -> Unit) {
                     Text("Recent searches", Modifier.weight(1f), style = Type.title.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold))
                     Tap({ recents = Searches.clear() }, shape = PILL) { Text("Clear", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = Type.meta) }
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    recents.forEach { r -> Chip(r, false, onClick = { query = r }, icon = L.drawable.lucide_ic_history) }
+                // Not bunched to the left: each wrapped row stretches its chips to fill the full width,
+                // so the recents read as a justified mosaic (the owner's choice) rather than a ragged column.
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    recents.forEach { r -> Chip(r, false, onClick = { query = r }, modifier = Modifier.weight(1f), icon = L.drawable.lucide_ic_history) }
                 }
             }
         }
