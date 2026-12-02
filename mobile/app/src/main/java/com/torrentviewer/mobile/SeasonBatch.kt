@@ -396,9 +396,11 @@ fun BatchSheet(title: Title, season: Int, say: (String) -> Unit, onDismiss: () -
             // none of them, with "· 0", so a 480p set in Settings never looks like it reverted to 720p (the owner caught it).
             if (options[0].isNotEmpty() || filter.qualities.isNotEmpty()) {
                 Text("Resolution", Modifier.padding(top = 8.dp, bottom = 6.dp), style = Type.overline.copy(color = Ink.faint))
-                val foundQs = options[0].map { it.first }.toSet()
-                val resChips = (options[0] + filter.qualities.filter { it !in foundQs }.map { it to 0 })
-                    .sortedByDescending { com.torrentviewer.core.resolutionOf(it.first) ?: 0 }
+                val foundMap = options[0].toMap()
+                // Chosen resolutions: only those chips, with their found count (the owner's ask — hide the rest). None
+                // chosen (Any): every resolution found, to pick from.
+                val resChips = if (filter.qualities.isEmpty()) options[0]
+                    else filter.qualities.map { it to (foundMap[it] ?: 0) }.sortedByDescending { com.torrentviewer.core.resolutionOf(it.first) ?: 0 }
                 SpreadRow(Modifier.padding(bottom = 4.dp)) {
                     Chip("Any", filter.qualities.isEmpty(), onClick = { filter = filter.copy(qualities = emptySet()) }, compact = true)
                     resChips.forEach { (q, n) ->
