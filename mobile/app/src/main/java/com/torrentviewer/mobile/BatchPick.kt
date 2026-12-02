@@ -135,7 +135,8 @@ fun batchCandidates(hits: List<Hit>, quality: String): List<Hit> = batchCandidat
  * the smallest known size (an unknown size after every known one), then the bigger swarm.
  */
 /** Torrents with at least this many seeds normally download quickly: picks prefer them to thinner swarms. */
-const val GOOD_SEEDS = 20
+/** Well-seeded enough to download fast — above the [MIN_SEEDS] base, so it still tells files apart among near-size ones. */
+const val GOOD_SEEDS = 40
 
 /** Quick to download: a direct link, or a torrent with [GOOD_SEEDS] or more. */
 fun quick(hit: Hit) = hit.direct || hit.seeders >= GOOD_SEEDS

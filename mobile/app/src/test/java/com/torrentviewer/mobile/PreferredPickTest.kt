@@ -158,8 +158,8 @@ class PreferredPickTest {
         assertEquals(mod, preferredPick(listOf(other, mod), defaults))
         assertEquals(true, trustedSource(link("HDHub4u 720p", "720p", 0, "https://h.x/1")))
         assertEquals(true, trustedSource(link("x", "720p", 0, "https://h.x/2").copy(addon = "MoviesDrive")))
-        // Not at the cost of the resolution.
-        assertEquals(other, preferredPick(listOf(other, mod.copy(quality = "1080p")), defaults))
+        // Not at the cost of the resolution: a trusted site out of the 720p–1080p band loses to an in-band one.
+        assertEquals(other, preferredPick(listOf(other, mod.copy(quality = "480p")), defaults))
     }
 
     /** The trusted sites in the owner's order — MoviesMod, then MoviesDrive, then HDHub — among files of about the same size. */
