@@ -21,7 +21,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -406,11 +407,21 @@ fun LockPrompt(said: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** A whole area that asks for the code when tapped anywhere, with no ripple or fill. */
-fun Modifier.tapToUnlock(tab: Tab): Modifier = composedTap { FilesLock.ask(tab) {} }
-
-private fun Modifier.composedTap(onTap: () -> Unit): Modifier = this.then(
-    Modifier.pointerInput(Unit) { detectTapGestures { onTap() } },
+/**
+ * A whole area that asks for the code the moment it's touched, then swallows the rest of the gesture so the page under
+ * the lock never answers. One handler, firing on the down — a separate blanket-consume handler over this one used to
+ * eat the events before a tap detector saw them, so most taps never opened the pad (~2 in 10, the owner caught it).
+ * [requireUnconsumed] true so a button drawn on top of the overlay (the Library's heading, its Wishlist tab) still wins
+ * its own taps rather than opening the pad too.
+ */
+fun Modifier.tapToUnlock(tab: Tab): Modifier = this.then(
+    Modifier.pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = true).also { it.consume() }
+            FilesLock.ask(tab) {}
+            do { val e = awaitPointerEvent(); e.changes.forEach { it.consume() } } while (e.changes.any { it.pressed })
+        }
+    },
 )
 
 /**
@@ -423,11 +434,10 @@ fun LockedPage(tab: Tab, what: String) {
     // The pad no longer pops up by itself (the owner's choice): the green lock waits for a tap, then the code sheet comes
     // up. Leaving the page still puts any open pad away.
     LaunchedEffect(shown) { if (!shown && FilesLock.asking == tab) FilesLock.dismiss() }
-    // Opaque over the page under it, and taking every touch: nothing of the locked page shows or answers.
+    // Opaque over the page under it; [tapToUnlock] both opens the pad and swallows the gesture, so nothing of the locked
+    // page shows or answers (the separate blanket-consume that used to do this ate the taps before they could unlock).
     Box(
-        Modifier.fillMaxSize().background(Ink.bg)
-            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }
-            .tapToUnlock(tab),
+        Modifier.fillMaxSize().background(Ink.bg).tapToUnlock(tab),
         contentAlignment = Alignment.Center,
     ) { LockPrompt("$what is locked.") }
 }
