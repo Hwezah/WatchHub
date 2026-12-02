@@ -206,6 +206,15 @@ object Browser {
     /** Where the finger was when the page last said which way it's going. */
     private var dragFrom = 0f
 
+    /**
+     * Pull-to-refresh, back by the owner's ask: how far (0..1+) the page has been dragged down from its very top, so the
+     * UI can show a pulling spinner; at 1 on release the page reloads. Only from the top and only while the page itself
+     * can't scroll up, so it never fights a page's own scrolling — a long, deliberate pull, not a flick.
+     */
+    var pullProgress by androidx.compose.runtime.mutableFloatStateOf(0f)
+    /** Where a top-of-page pull began (screen y), or -1 when there's no pull in progress. */
+    private var pullFrom = -1f
+
     /** The one file the page was just asked for, so [BlobSaver] takes nothing a page sends it unasked. */
     @Volatile private var pending: String? = null
 
@@ -731,6 +740,9 @@ object Browser {
             loadWithOverviewMode = true
             useWideViewPort = true
         }
+        // White while a page is blank or still painting, not the app's black behind it — so a slow or empty page reads as
+        // "loading", not a broken black screen (the owner's ask). The page's own background paints over it once it's in.
+        w.setBackgroundColor(android.graphics.Color.WHITE)
         darken(w.settings)
         // The shield (ad slots stripped, ads skipped) before any of the page's own scripts, where the WebView allows.
         if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
@@ -920,12 +932,27 @@ object Browser {
             }
             // Which way the finger goes, for a page that can't scroll any further (at its top, or too short): drawn
             // down far enough is "going up"; up, "going down".
+            val density = w.resources.displayMetrics.density
+            // Pull-to-refresh only when the page is pinned at its top (so it never steals a page's own scroll): the pull
+            // starts only if the WebView can't scroll up, and ends the moment it can (an inner area took over).
+            val pullSpan = 150 * density
             when (e.actionMasked) {
-                android.view.MotionEvent.ACTION_DOWN -> dragFrom = e.y
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    dragFrom = e.y
+                    pullFrom = if (w.scrollY == 0 && !w.canScrollVertically(-1)) e.y else -1f
+                }
                 android.view.MotionEvent.ACTION_MOVE -> {
                     val dy = e.y - dragFrom
-                    val step = 24 * w.resources.displayMetrics.density
+                    val step = 24 * density
                     if (dy > step) { goingUp++; dragFrom = e.y } else if (dy < -step) { goingDown++; dragFrom = e.y }
+                    if (pullFrom >= 0 && w.scrollY == 0 && !w.canScrollVertically(-1)) {
+                        pullProgress = ((e.y - pullFrom) / pullSpan).coerceIn(0f, 1.4f)
+                    } else if (pullFrom >= 0) { pullFrom = -1f; pullProgress = 0f }
+                }
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    if (pullFrom >= 0 && pullProgress >= 1f) reload()
+                    pullFrom = -1f
+                    pullProgress = 0f
                 }
             }
             false

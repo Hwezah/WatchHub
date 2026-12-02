@@ -130,6 +130,22 @@ fun BrowserScreen() {
             }
         }
 
+        // Pull-to-refresh: a ring that eases down and fills as the page is drawn down from its top; released past the
+        // line it reloads (the owner's ask to bring it back). Driven by [Browser.pullProgress] from the page's own touch,
+        // since the WebView takes the touches itself.
+        val pull = Browser.pullProgress
+        if (pull > 0.02f) Box(
+            Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = (60 + 26 * pull.coerceAtMost(1.4f)).dp)
+                .size(34.dp).clip(CircleShape).frosted(CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            androidx.compose.material3.CircularProgressIndicator(
+                progress = { pull.coerceIn(0.05f, 1f) },
+                modifier = Modifier.size(21.dp), color = Ink.accent, strokeWidth = 2.dp,
+                trackColor = Color.White.copy(alpha = 0.25f),
+            )
+        }
+
         // The top chrome over the page — the address bar, its load line, a stopped-jump note — aligned to the top and
         // slid up out of the way as the page is read down, back on the way up, in step with the bottom bar.
         AnimatedVisibility(
@@ -160,7 +176,13 @@ fun BrowserScreen() {
                     BareInput(
                         input, { input = it }, "Search or type an address", Modifier.weight(1f).padding(horizontal = 4.dp),
                         keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, onFocus = { typing = it },
-                        onSubmit = { Browser.go(input); focus.clearFocus() },
+                        // Go on the keyboard: a changed address opens it; the same address (or a blank box with a page up)
+                        // reloads, so Go always refreshes — and reload revives a dead page rather than leaving it black.
+                        onSubmit = {
+                            val t = input.trim()
+                            if (t.isNotEmpty() && t != Browser.url) Browser.go(t) else Browser.reload()
+                            focus.clearFocus()
+                        },
                     )
                     // The clear X, bigger in every box (the owner's choice).
                     if (input.isNotEmpty()) BarIcon(L.drawable.lucide_ic_x, 24.dp) { input = "" }
@@ -178,8 +200,10 @@ fun BrowserScreen() {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Lc(L.drawable.lucide_ic_ellipsis_vertical, tint = Ink.text, size = 22.dp) }
                     }
                 }
-                Box(Modifier.fillMaxWidth().height(2.dp)) {
-                    if (Browser.loading) Box(Modifier.fillMaxWidth(Browser.progress / 100f).height(2.dp).background(Ink.accent))
+                // A thin loading strip flush under the bar: the page's progress in the accent on a faint white track, so
+                // there's always a clear sign a page is still coming (the owner's ask). A sliver stays until it's done.
+                if (Browser.loading) Box(Modifier.fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = 0.14f))) {
+                    Box(Modifier.fillMaxWidth((Browser.progress / 100f).coerceIn(0.04f, 1f)).height(3.dp).background(Ink.accent))
                 }
                 // A jump to another site was stopped: say where, with a way through.
                 Browser.tab.stopped?.let { to ->
