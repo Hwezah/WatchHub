@@ -84,7 +84,7 @@ class BTab(val id: Long, val incognito: Boolean = false) {
 data class Place(val url: String, val title: String, val time: Long)
 
 /** Something to download that the page offered or a link pointed at: the Browser's sheet asks how. */
-data class Offer(val url: String, val title: String, val headers: Map<String, String>, val direct: Boolean, val kind: String)
+data class Offer(val url: String, val title: String, val headers: Map<String, String>, val direct: Boolean, val kind: String, val page: String = "")
 
 /**
  * The Browser tab — the Grabber app's browser (same owner), ported: tabs, each a WebView kept for the app's life (a
@@ -677,14 +677,14 @@ object Browser {
 
     /** A find, or a link to a file, offered for download. */
     fun offer(s: Sniffed, t0: BTab = tab) {
-        offer = Offer(s.url, s.title.ifBlank { s.url.substringBefore('?').substringAfterLast('/') }, headersFor(s, t0), direct = true, kind = s.kind)
+        offer = Offer(s.url, s.title.ifBlank { s.url.substringBefore('?').substringAfterLast('/') }, headersFor(s, t0), direct = true, kind = s.kind, page = s.page.ifBlank { t0.url })
     }
 
     /** The page itself offered to yt-dlp ("Grab this page's video"). */
     fun offerPage() {
         val t = tab
         if (t.url.isBlank()) return
-        offer = Offer(t.url, t.title.ifBlank { t.url }, headersFor(Sniffed(t.url, "Page", t.url, t.title), t).filterKeys { it != "Referer" }, direct = false, kind = "Page")
+        offer = Offer(t.url, t.title.ifBlank { t.url }, headersFor(Sniffed(t.url, "Page", t.url, t.title), t).filterKeys { it != "Referer" }, direct = false, kind = "Page", page = t.url)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -969,7 +969,7 @@ object Browser {
                 return@setDownloadListener
             }
             val s = Sniffed(url, kindOf(name) ?: "File", t.url, name)
-            offer = Offer(url, name, headersFor(s, t) + ("User-Agent" to ua), direct = true, kind = s.kind)
+            offer = Offer(url, name, headersFor(s, t) + ("User-Agent" to ua), direct = true, kind = s.kind, page = t.url)
         }
         t.web = w
     }

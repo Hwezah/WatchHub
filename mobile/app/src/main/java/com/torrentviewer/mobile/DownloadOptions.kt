@@ -44,7 +44,10 @@ fun DownloadOptionsSheet(row: LiveDownload, onCancel: () -> Unit, onSwap: () -> 
     /** Which of its own sheets is up instead of the list: "rename", "update", "props". */
     var inner by remember { mutableStateOf<String?>(null) }
     fun say(text: String) = android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()
-    val page = job.headers.entries.firstOrNull { it.key.equals("referer", true) }?.value?.takeIf { it.startsWith("http", true) }
+    // The exact page it was grabbed from (1DM-style) — the Referer is often the site root or an embed, so it's only a
+    // fallback for downloads saved before the page was kept.
+    val page = job.sourcePage?.takeIf { it.startsWith("http", true) }
+        ?: job.headers.entries.firstOrNull { it.key.equals("referer", true) }?.value?.takeIf { it.startsWith("http", true) }
     when (inner) {
         "rename" -> return RenameDownloadSheet(job.label, onSave = { Downloads.rename(job.uri, it); onDismiss() }, onDismiss = onDismiss)
         "update" -> return UpdateLinkSheet(row, onDismiss)

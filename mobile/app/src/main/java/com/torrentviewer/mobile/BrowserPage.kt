@@ -364,7 +364,7 @@ fun BrowserScreen() {
                 selected = null,
                 onPick = {
                     when (it) {
-                        "here" -> { Downloads.addWeb(o.url, o.title, o.headers, hls); Browser.offer = null }
+                        "here" -> { Downloads.addWeb(o.url, o.title, o.headers, hls, page = o.page); Browser.offer = null }
                         "formats" -> Browser.offer = o.copy(direct = false)
                         "grabber" -> { Media.sendToGrabber(context, o.url, o.title); Browser.offer = null }
                         "copy" -> {

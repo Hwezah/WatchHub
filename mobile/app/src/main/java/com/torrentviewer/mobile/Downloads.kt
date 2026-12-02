@@ -116,6 +116,9 @@ data class DownloadJob(
     val size: Long = 0,
     /** Sources turned down by hand ("Different Source"): their addresses and [rejectKey]s, never picked again for this download. */
     val rejected: List<String> = emptyList(),
+    /** The exact web page this was grabbed from in the Browser (not the Referer, which is often the site root or an embed):
+     *  "Refresh link in the Browser" opens this, so the viewer lands back on the very video, as 1DM does. */
+    val sourcePage: String? = null,
 ) {
     val label get() = titleName ?: title
 
@@ -128,7 +131,7 @@ data class DownloadJob(
         .put("skipped", JSONArray(skipped))
         .put("link", link).put("playlist", playlist).put("quality", quality).put("wanted", wanted)
         .put("source", source).put("linkName", linkName).put("epSeason", epSeason).put("epNumber", epNumber).put("refreshes", refreshes).put("fetchedAt", fetchedAt).put("size", size)
-        .put("rejected", JSONArray(rejected))
+        .put("rejected", JSONArray(rejected)).put("sourcePage", sourcePage)
         .put("headers", JSONObject().also { o -> headers.forEach { (k, v) -> o.put(k, v) } })
 
     companion object {
@@ -163,6 +166,7 @@ data class DownloadJob(
                 fetchedAt = o.optLong("fetchedAt"),
                 size = o.optLong("size"),
                 rejected = o.optJSONArray("rejected")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty(),
+                sourcePage = o.str("sourcePage"),
             )
         }
     }
@@ -1096,8 +1100,8 @@ object Downloads {
     const val WEB_KIND = "web"
 
     /** [url] (a file, or an HLS stream when [hls]) downloaded with the page's [headers]. */
-    fun addWeb(url: String, title: String, headers: Map<String, String>, hls: Boolean) = add(
-        DownloadJob(uri = url, title = title, titleName = title, kind = WEB_KIND, link = true, headers = headers, playlist = hls),
+    fun addWeb(url: String, title: String, headers: Map<String, String>, hls: Boolean, page: String? = null) = add(
+        DownloadJob(uri = url, title = title, titleName = title, kind = WEB_KIND, link = true, headers = headers, playlist = hls, sourcePage = page?.takeIf { it.startsWith("http", true) }),
     )
 
     /** A file a web page made (no link to fetch), written to its Grabber! folder and listed. The folder's name. */
@@ -1124,6 +1128,8 @@ object Downloads {
         DownloadJob(
             uri = page + GRAB + format, title = title, titleName = title, poster = poster,
             kind = if (format.startsWith("a:")) MEDIA_AUDIO else MEDIA_KIND, link = true, quality = format, headers = headers, paused = queue,
+            // yt-dlp grabs from the page itself, so the page is exactly where "Refresh link in the Browser" should return.
+            sourcePage = page.takeIf { it.startsWith("http", true) },
         ),
     )
 
