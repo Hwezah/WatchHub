@@ -12,6 +12,9 @@ class QualityTest {
         assertEquals("720p", quality("Movies4u HubCloud [Pixeldrain] WEB-DL H264 720p"))
         assertEquals("480p", quality("Show.S01E01.480p.WEB"))
         assertEquals("360p", quality("Vidlink 360p"))
+        assertEquals("240p", quality("Vidlink 240p"))
+        assertEquals("240p", quality("Low.Quality.144p.WEB"))
+        // "360p" and "240p" are their own labels now, not lumped together.
         assertEquals("1440p", quality("Film.1440p.WEB"))
         assertEquals("CAM", quality("Film.2025.1080p.HDCAM.x264"))
         assertNull(quality("Vidy [Miami]"))

@@ -253,7 +253,8 @@ private val Q1440 = Regex("""(?<![a-z0-9])(1440p|2k)(?![a-z0-9])""", RegexOption
 private val Q1080 = Regex("""(?<![a-z0-9])1080[pi](?![a-z0-9])""", RegexOption.IGNORE_CASE)
 private val Q720 = Regex("""(?<![a-z0-9])720p(?![a-z0-9])""", RegexOption.IGNORE_CASE)
 private val Q480 = Regex("""(?<![a-z0-9])(480p|540p|576p)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
-private val Q360 = Regex("""(?<![a-z0-9])(360p|240p)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val Q360 = Regex("""(?<![a-z0-9])360p(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val Q240 = Regex("""(?<![a-z0-9])(240p|144p)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
 private val QCAM = Regex("""(?<![a-z0-9])(cam|camrip|hdcam|hdts|telesync|telecine|hdtc)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
 
 /**
@@ -268,6 +269,7 @@ fun quality(name: String): String? = when {
     Q720.containsMatchIn(name) -> "720p"
     Q480.containsMatchIn(name) -> "480p"
     Q360.containsMatchIn(name) -> "360p"
+    Q240.containsMatchIn(name) -> "240p"
     else -> null
 }
 
