@@ -385,14 +385,19 @@ fun BatchSheet(title: Title, season: Int, say: (String) -> Unit, onDismiss: () -
                     episodeOptions(eps, filter.copy(source = null)) { it.source },
                 )
             }
-            // Resolution takes several at once (the owner's ask): toggle any number; none on means Any — each episode
-            // then gets its preferred resolution with the usual fall-up. The other rows stay single-choice.
+            // Resolution takes several at once (the owner's ask): toggle any number; none on means Any. The batch then
+            // takes only episodes with a release at a chosen resolution (a hard filter, seeded from Settings → Preferred
+            // download). The chosen resolutions are always shown and ticked — plus any found — even when this season has
+            // none of them, with "· 0", so a 480p set in Settings never looks like it reverted to 720p (the owner caught it).
             if (options[0].isNotEmpty() || filter.qualities.isNotEmpty()) {
                 Text("Resolution", Modifier.padding(top = 8.dp, bottom = 6.dp), style = Type.overline.copy(color = Ink.faint))
+                val foundQs = options[0].map { it.first }.toSet()
+                val resChips = (options[0] + filter.qualities.filter { it !in foundQs }.map { it to 0 })
+                    .sortedByDescending { com.torrentviewer.core.resolutionOf(it.first) ?: 0 }
                 SpreadRow(Modifier.padding(bottom = 4.dp)) {
                     Chip("Any", filter.qualities.isEmpty(), onClick = { filter = filter.copy(qualities = emptySet()) }, compact = true)
-                    options[0].forEach { (q, n) ->
-                        Chip("$q · $n", q in filter.qualities, onClick = {
+                    resChips.forEach { (q, n) ->
+                        Chip(if (n > 0) "$q · $n" else "$q · 0", q in filter.qualities, onClick = {
                             filter = filter.copy(qualities = if (q in filter.qualities) filter.qualities - q else filter.qualities + q)
                         }, compact = true)
                     }
