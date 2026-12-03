@@ -524,7 +524,7 @@ private fun Hero(pager: PagerState, titles: List<Title>, onOpen: (Title) -> Unit
     // Clean line, upright: the facts and buttons sit under the picture, so the hero grows by their room and the
     // picture keeps its full height (the owner's choice: a tall poster area).
     val height = if (wide) (LocalConfiguration.current.screenHeightDp * 0.82f).dp
-    else (LocalConfiguration.current.screenWidthDp * 1.02f).dp + if (HeaderEdge.fade) 0.dp else 158.dp
+    else (LocalConfiguration.current.screenWidthDp * 1.09f).dp + if (HeaderEdge.fade) 0.dp else 158.dp
     Box(Modifier.fillMaxWidth().height(height)) {
         HorizontalPager(pager, Modifier.fillMaxSize(), key = { titles.getOrNull(it)?.imdb ?: it }) { page ->
             val start = titles.getOrNull(page) ?: return@HorizontalPager
@@ -569,8 +569,9 @@ private fun Hero(pager: PagerState, titles: List<Title>, onOpen: (Title) -> Unit
                             Box(Modifier.widthIn(max = 280.dp), contentAlignment = Alignment.Center) {
                                 TitleMark(t, maxHeight = 84.dp, style = Type.display.copy(textAlign = TextAlign.Center), centred = true)
                             }
-                            // The carousel's dots on the poster, under the logo (the owner's choice).
-                            if (count > 1) Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            // The carousel's dots on the poster, under the logo (the owner's choice). Off on a portrait
+                            // phone, where they read as clutter and the swipe is plain enough without them (the owner's ask).
+                            if (count > 1 && !isPortraitPhone()) Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 repeat(count) { i ->
                                     Box(Modifier.size(if (i == pager.currentPage) 16.dp else 6.dp, 4.dp).clip(CircleShape).background(if (i == pager.currentPage) Color.White else Color.White.copy(alpha = 0.45f)))
                                 }
@@ -597,8 +598,9 @@ private fun Hero(pager: PagerState, titles: List<Title>, onOpen: (Title) -> Unit
                 }
             }
         }
-        // The clean layout carries its dots on the poster (above); the fade and wide ones keep them at the foot.
-        if (count > 1 && (wide || HeaderEdge.fade)) Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        // The clean layout carries its dots on the poster (above); the fade and wide ones keep them at the foot — but
+        // not on a portrait phone, where the owner asked for no dots in the header.
+        if (count > 1 && (wide || HeaderEdge.fade) && !isPortraitPhone()) Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             repeat(count) { i ->
                 Box(Modifier.size(if (i == pager.currentPage) 16.dp else 6.dp, 4.dp).clip(CircleShape).background(if (i == pager.currentPage) Ink.text else Ink.faint))
             }
