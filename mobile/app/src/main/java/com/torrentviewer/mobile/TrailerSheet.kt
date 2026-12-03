@@ -60,11 +60,24 @@ import com.torrentviewer.core.Lc
 import com.torrentviewer.core.Type
 import com.composables.icons.lucide.R as L
 
+/** The frame a trailer plays in. */
+private const val FRAME = 16f / 9f
+
 /**
- * How far the picture is scaled inside its 16:9 frame: as published; a little, for 2:1 trailers;
- * enough to take off the bars a 2.39:1 ("scope") trailer has burned into the picture, at the cost of its sides.
+ * How far a video of aspect ratio [r] must be scaled to fill the 16:9 frame edge to edge — cropping the bars off a
+ * trailer that isn't 16:9 (scope 2.39, or a 4:3 pillar-boxed one), at the cost of its far sides. Capped so a very odd
+ * ratio can't zoom the picture to nothing.
  */
-private val ZOOMS = listOf(1f to "Fit", 1.125f to "Fill", 1.34f to "Crop bars")
+private fun coverScale(r: Float): Float = (if (r.isFinite() && r in 0.2f..6f) (if (r > FRAME) r / FRAME else FRAME / r) else 1f).coerceIn(1f, 1.7f)
+
+/** A way to fit the picture in the frame: [fill] crops the bars off from the real aspect ratio, [mult] zooms further. */
+private data class Zoom(val label: String, val mult: Float, val fill: Boolean)
+
+/**
+ * No black bars by default: "Fill" crops a non-16:9 trailer to the frame, worked out from its own aspect ratio. "Fit"
+ * shows it as published (any bars with it); "Zoom" crops in further, for bars burned into a 16:9 master's own picture.
+ */
+private val ZOOMS = listOf(Zoom("Fill", 1f, true), Zoom("Fit", 1f, false), Zoom("Zoom", 1.22f, true))
 
 
 /**
@@ -154,14 +167,14 @@ fun TrailerSheet(youtubeId: String, title: String, onDismiss: () -> Unit) {
                     (if (full) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))).background(Color.Black),
                     contentAlignment = Alignment.TopEnd,
                 ) {
-                    TrailerPlayer(youtubeId, ZOOMS[zoom].first)
+                    TrailerPlayer(youtubeId, ZOOMS[zoom])
                     if (full) Row(Modifier.padding(12.dp)) {
                         Round(L.drawable.lucide_ic_zoom_in, dark = true) { zoom = (zoom + 1) % ZOOMS.size }
                         Round(L.drawable.lucide_ic_minimize, dark = true) { full = false }
                     }
                 }
                 if (!full && zoom != 0) Text(
-                    "Zoom: ${ZOOMS[zoom].second}", Modifier.padding(start = 10.dp, top = 6.dp),
+                    "Zoom: ${ZOOMS[zoom].label}", Modifier.padding(start = 10.dp, top = 6.dp),
                     style = Type.meta.copy(color = Ink.faint),
                 )
             }
@@ -182,13 +195,21 @@ private fun Round(icon: Int, dark: Boolean = false, onClick: () -> Unit) {
  * The zoom, as a style on the embed's own <video>: scaled from its centre inside the player, which clips it.
  * Re-applied whenever the page (re)loads, since the player builds its video element late.
  */
-private fun zoomScript(zoom: Float) = """
-(function(z){var d=document;var s=d.getElementById('wh-zoom');if(!s){s=d.createElement('style');s.id='wh-zoom';(d.head||d.documentElement).appendChild(s);}
+private fun zoomScript(z: Zoom) = """
+(function(mult,fill){
+var d=document;window.__whZoom={mult:mult,fill:fill};
+function apply(){
+var z=window.__whZoom||{mult:1,fill:true};
+var s=d.getElementById('wh-zoom');if(!s){s=d.createElement('style');s.id='wh-zoom';(d.head||d.documentElement).appendChild(s);}
+var v=d.querySelector('video');var cover=1;
+if(z.fill&&v&&v.videoWidth&&v.videoHeight){var r=v.videoWidth/v.videoHeight;var f=16/9;cover=r>f?(r/f):(f/r);if(cover>1.7)cover=1.7;if(cover<1)cover=1;}
+var zz=(z.mult*cover);
 s.textContent='html,body{background:#000!important;margin:0!important;overflow:hidden!important}'+
-'video{transform:scale('+z+')!important;transform-origin:center center!important;transition:transform .25s ease}'+
+'video{transform:scale('+zz+')!important;transform-origin:center center!important;transition:transform .25s ease}'+
 '.ytp-chrome-top,.ytp-watermark,.ytp-youtube-button,.ytp-impression-link,.ytp-pause-overlay,.ytp-share-button,.ytp-watch-later-button,'+
 '.ytp-cards-button,.ytp-cards-teaser,.ytp-ce-element,.ytp-endscreen-content,.ytp-fullscreen-button,.ytp-overflow-button,.ytp-subtitles-button,'+
-'.ytp-remote-button,.ytp-size-button,.ytp-miniplayer-button,.ytp-paid-content-overlay,.ytp-title,.ytp-show-cards-title{display:none!important}';})($zoom);
+'.ytp-remote-button,.ytp-size-button,.ytp-miniplayer-button,.ytp-paid-content-overlay,.ytp-title,.ytp-show-cards-title{display:none!important}';}
+if(!window.__whZoomTick){window.__whZoomTick=setInterval(apply,500);}apply();})(${z.mult}, ${z.fill});
 """.trimIndent()
 
 /**
@@ -265,7 +286,7 @@ internal class ExoPlayback(private val player: androidx.media3.exoplayer.ExoPlay
  * of its ways tried in turn if one won't play — and YouTube's embed page only when none will.
  */
 @Composable
-private fun TrailerPlayer(id: String, zoom: Float) {
+private fun TrailerPlayer(id: String, zoom: Zoom) {
     var ways by remember(id) { mutableStateOf<List<TrailerStream>?>(null) }
     var web by remember(id) { mutableStateOf(false) }
     LaunchedEffect(id) {
@@ -306,7 +327,7 @@ private fun Waiting(id: String) {
  */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-private fun NativeTrailer(ways: List<TrailerStream>, zoom: Float, onGiveUp: () -> Unit) {
+private fun NativeTrailer(ways: List<TrailerStream>, zoom: Zoom, onGiveUp: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val player = remember {
         androidx.media3.exoplayer.ExoPlayer.Builder(ctx).build().apply {
@@ -353,12 +374,15 @@ private fun NativeTrailer(ways: List<TrailerStream>, zoom: Float, onGiveUp: () -
             player.release()
         }
     }
+    // Fill the frame with no bars by default: the picture keeps its own shape, scaled from its centre until the shorter
+    // side reaches the frame's edge (the bars cropped), then clipped. "Fit" turns that off to show it as published.
+    val scale = if (zoom.fill) coverScale(ratio) * zoom.mult else zoom.mult
     Box(Modifier.fillMaxSize().background(Color.Black).clipToBounds(), contentAlignment = Alignment.Center) {
         AndroidView(
             factory = { c -> android.view.TextureView(c).also { player.setVideoTextureView(it) } },
             modifier = Modifier.aspectRatio(ratio).graphicsLayer {
-                scaleX = zoom
-                scaleY = zoom
+                scaleX = scale
+                scaleY = scale
             },
         )
         if (playing) TrailerControls(remember(player) { ExoPlayback(player) })
@@ -464,7 +488,7 @@ private fun ThinBar(value: Float, length: Float, onDrag: (Float) -> Unit, onDone
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun YouTubeView(id: String, zoom: Float) {
+private fun YouTubeView(id: String, zoom: Zoom) {
     var web by remember { mutableStateOf<WebView?>(null) }
     /** The player's page has arrived: until then a spinner, and after a while a way out. */
     var loaded by remember(id) { mutableStateOf(false) }
