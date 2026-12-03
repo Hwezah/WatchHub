@@ -397,17 +397,17 @@ fun BatchSheet(title: Title, season: Int, say: (String) -> Unit, onDismiss: () -
             if (options[0].isNotEmpty() || filter.qualities.isNotEmpty()) {
                 Text("Resolution", Modifier.padding(top = 8.dp, bottom = 6.dp), style = Type.overline.copy(color = Ink.faint))
                 val foundMap = options[0].toMap()
-                // Chosen resolutions: only those chips, with their found count (the owner's ask — hide the rest). None
+                // Chosen resolutions: only those, with their found count (the owner's ask — hide the rest). None
                 // chosen (Any): every resolution found, to pick from.
                 val resChips = if (filter.qualities.isEmpty()) options[0]
                     else filter.qualities.map { it to (foundMap[it] ?: 0) }.sortedByDescending { com.torrentviewer.core.resolutionOf(it.first) ?: 0 }
-                SpreadRow(Modifier.padding(bottom = 4.dp)) {
-                    Chip("Any", filter.qualities.isEmpty(), onClick = { filter = filter.copy(qualities = emptySet()) }, compact = true)
-                    resChips.forEach { (q, n) ->
-                        Chip(if (n > 0) "$q · $n" else "$q · 0", q in filter.qualities, onClick = {
-                            filter = filter.copy(qualities = if (q in filter.qualities) filter.qualities - q else filter.qualities + q)
-                        }, compact = true)
-                    }
+                // Pipe-split words, like the filters below — not pills — but several can be on at once (the owner's ask).
+                BarToggles(
+                    listOf("Any") + resChips.map { (q, n) -> if (n > 0) "$q · $n" else "$q · 0" },
+                    on = { i -> if (i == 0) filter.qualities.isEmpty() else resChips[i - 1].first in filter.qualities },
+                ) { i ->
+                    filter = if (i == 0) filter.copy(qualities = emptySet())
+                    else resChips[i - 1].first.let { q -> filter.copy(qualities = if (q in filter.qualities) filter.qualities - q else filter.qualities + q) }
                 }
             }
             FilterRow("Codec", options[1], filter.codec, label = ::codecLabel) { filter = filter.copy(codec = it) }
