@@ -18,6 +18,9 @@ import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -1481,6 +1484,8 @@ private fun EpisodeRow(ep: Episode, fallback: String?, here: Boolean, seen: Doub
                     if (watched) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(18.dp).clip(CircleShape).background(Ink.good), contentAlignment = Alignment.Center) {
                         Lc(L.drawable.lucide_ic_check, tint = Color.White, size = 12.dp)
                     }
+                    // The one playing: a graphic-equalizer dancing over a dark scrim, in place of a "Now playing" label (the owner's choice).
+                    if (here) Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.42f)), contentAlignment = Alignment.Center) { EqBars(Ink.accent) }
                 }
                 Column(Modifier.padding(start = 12.dp).weight(1f)) {
                     Text(
@@ -1506,7 +1511,23 @@ private fun EpisodeRow(ep: Episode, fallback: String?, here: Boolean, seen: Doub
                 Lc(L.drawable.lucide_ic_check, tint = Ink.good, size = 13.dp)
                 Text(" Watched", style = Type.meta.copy(color = Ink.good, fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
             }
-            if (here) Text("Now playing", Modifier.padding(top = 3.dp), style = Type.meta.copy(color = Ink.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
+        }
+    }
+}
+
+/** Four little bars bouncing like a graphic equalizer: the mark on the episode that's playing, centred on its thumbnail. */
+@Composable
+private fun EqBars(color: Color) {
+    val t = rememberInfiniteTransition(label = "eq")
+    Row(Modifier.height(18.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        // Different periods so the bars drift out of step and keep dancing, never a synchronised bounce.
+        listOf(520, 700, 440, 620).forEachIndexed { i, ms ->
+            val h by t.animateFloat(
+                initialValue = 0.28f, targetValue = 1f,
+                animationSpec = infiniteRepeatable(tween(ms, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+                label = "bar$i",
+            )
+            Box(Modifier.width(4.dp).fillMaxHeight(h).clip(RoundedCornerShape(2.dp)).background(color))
         }
     }
 }
