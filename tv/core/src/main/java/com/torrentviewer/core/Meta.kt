@@ -126,8 +126,16 @@ object Meta {
     /** 300 of the most popular: past that a genre has nothing left rated high enough to rank. */
     private const val TOP_PAGES = 6
 
-    /** A day: charts move slowly and ratings slower. */
+    /** A day: a title's own entry and the viewer's "For You" set move faster than the browse shelves. */
     private const val TTL = 24 * 60 * 60 * 1000L
+
+    /**
+     * A week, for the browse pages — catalogues, genres and their filtered variants (each its own cache key), and the
+     * Family set. Their lists move slowly, a chart alone is megabytes of JSON to parse, and the owner would rather a
+     * shelf open from disk at once than refetch it every day. A stale copy is still served if a refresh fails, and
+     * pull-to-refresh or a new launch past the week brings the latest.
+     */
+    private const val BROWSE_TTL = 7 * 24 * 60 * 60 * 1000L
     /** Bumped whenever Title gains a field, so old snapshots are never read back. */
     private const val STORE = "meta:tv7:"
 
@@ -138,7 +146,7 @@ object Meta {
      * thread past the memory: callers are on it, and a chart alone parses megabytes of JSON, which
      * on the TV held pages still and left a third of the frames late.
      */
-    private suspend fun <T> remember(key: String, read: (String) -> T, write: (T) -> String, fetch: suspend () -> T): T {
+    private suspend fun <T> remember(key: String, read: (String) -> T, write: (T) -> String, ttl: Long = TTL, fetch: suspend () -> T): T {
         @Suppress("UNCHECKED_CAST")
         (memory[key] as T?)?.let { return it }
         return withContext(Dispatchers.Default) {
@@ -147,7 +155,7 @@ object Meta {
                 runCatching {
                     val o = JSONObject(raw)
                     val value = read(o.getString("value"))
-                    if (System.currentTimeMillis() - o.getLong("at") < TTL) {
+                    if (System.currentTimeMillis() - o.getLong("at") < ttl) {
                         memory[key] = value as Any
                         return@withContext value
                     }
@@ -174,7 +182,7 @@ object Meta {
 
     /** A [genre] starting [ADDON_SHELF] is one of the viewer's addons' catalogues, by [Addons.shelves]' key. */
     suspend fun catalog(kind: String, genre: String? = null): List<Title> = runCatching {
-        remember("shelf:$kind:${genre.orEmpty()}", ::titlesFrom, ::titlesJson) {
+        remember("shelf:$kind:${genre.orEmpty()}", ::titlesFrom, ::titlesJson, BROWSE_TTL) {
             if (genre?.startsWith(ADDON_SHELF) == true) {
                 val (addon, list) = Addons.shelf(genre) ?: error("addon gone")
                 // An addon that builds its lists on request (AIOMetadata, Xperience) can take a while on the first ask:
@@ -385,7 +393,7 @@ object Meta {
      * Cached a day like the shelves, as ids only.
      */
     suspend fun familyIds(): Set<String> = runCatching {
-        remember("family-ids", { raw -> JSONArray(raw).let { a -> (0 until a.length()).map(a::getString).toSet() } }, { JSONArray(it.toList()).toString() }) {
+        remember("family-ids", { raw -> JSONArray(raw).let { a -> (0 until a.length()).map(a::getString).toSet() } }, { JSONArray(it.toList()).toString() }, BROWSE_TTL) {
             coroutineScope {
                 // Fifty to a page; a page that fails just leaves its titles out.
                 val pages = (0 until 20).map { "movie" to it * 50 } + (0 until 10).map { "series" to it * 50 }
