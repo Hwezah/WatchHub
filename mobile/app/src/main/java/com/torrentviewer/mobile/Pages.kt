@@ -960,18 +960,14 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                 "fills, the parts you've already watched are dropped to make room for what's ahead, so a long film never fills your " +
                 "storage. Auto sizes it to the free space and keeps a few GB spare. It doesn't limit downloads, which are kept in full.",
         ) {
-            PillRow {
-                CACHE_CAPS.forEach { mb -> Chip(cacheCapLabel(mb), settings.cacheCapMb == mb, onClick = { set(settings.copy(cacheCapMb = mb)) }) }
-            }
+            PipeChoices(CACHE_CAPS.map { it.toString() to cacheCapLabel(it) }, settings.cacheCapMb.toString()) { set(settings.copy(cacheCapMb = it.toInt())) }
         }
 
         Section("Buffer before playing", "Larger starts slower but is steadier on a weak swarm.",
             info = "How much of a torrent to gather before playback starts. A larger buffer takes a little longer to begin but is steadier " +
                 "on a weak or slow swarm, so it's less likely to pause and rebuffer. A smaller one starts faster on a healthy swarm.",
         ) {
-            PillRow {
-                listOf(1, 4, 8, 16).forEach { mb -> Chip("$mb MB", settings.prepareMb == mb, onClick = { set(settings.copy(prepareMb = mb)) }) }
-            }
+            PipeChoices(listOf(1, 4, 8, 16).map { it.toString() to "$it MB" }, settings.prepareMb.toString()) { set(settings.copy(prepareMb = it.toInt())) }
         }
 
         // Left out everywhere: tapped ones (red) never show, and a download never picks them.
@@ -1075,9 +1071,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                 "shows from the next line of dialogue; on VLC — used only when a file needs it — it shows from the next video you open.",
         ) {
             val style = settings.subtitles
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SUB_SIZES.keys.forEach { s -> Chip(s.replaceFirstChar(Char::uppercase), style.size == s, onClick = { set(settings.copy(subtitles = style.copy(size = s))) }) }
-            }
+            PipeChoices(SUB_SIZES.keys.map { it to it.replaceFirstChar(Char::uppercase) }, style.size) { set(settings.copy(subtitles = style.copy(size = it))) }
         }
         ToggleSection("Yellow subtitles", "Off for white.", settings.subtitles.yellow, info = "Shows subtitles in yellow instead of white. Yellow can be easier to read over bright or pale scenes; off keeps them white.") { set(settings.copy(subtitles = settings.subtitles.copy(yellow = it))) }
         ToggleSection("Box behind subtitles", "A dark band behind the words, for bright scenes.", settings.subtitles.box, info = "Puts a dark band behind the subtitle text so it stays readable over bright backgrounds. Off shows the words with no background.") { set(settings.copy(subtitles = settings.subtitles.copy(box = it))) }
@@ -1186,8 +1180,8 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                     "if a site slows down or refuses, try fewer. Torrents aren't affected.",
                 Modifier.padding(top = 14.dp, bottom = 8.dp), style = Type.meta.copy(color = Ink.faint),
             )
-            SpreadRow {
-                listOf(1, 8, 16, 32, 64).forEach { n -> Chip(if (n == 1) "1 connection" else "$n", connections == n, onClick = { connections = n; Downloads.connections = n }) }
+            PipeChoices(listOf(1, 8, 16, 32, 64).map { it.toString() to if (it == 1) "1 connection" else "$it" }, connections.toString()) { sel ->
+                val n = sel.toInt(); connections = n; Downloads.connections = n
             }
             // How many files download at once; the rest queue (the owner's ask: download several without a throttle).
             var atOnce by remember { mutableStateOf(com.torrentviewer.core.SettingsStore.value.value.simultaneousDownloads) }
@@ -1196,10 +1190,9 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                     "though some sites refuse a phone pulling many files at once.",
                 Modifier.padding(top = 14.dp, bottom = 8.dp), style = Type.meta.copy(color = Ink.faint),
             )
-            SpreadRow {
-                listOf(1, 2, 3, 4, 6).forEach { n ->
-                    Chip("$n", atOnce == n, onClick = { atOnce = n; com.torrentviewer.core.SettingsStore.value.value.let { com.torrentviewer.core.SettingsStore.save(it.copy(simultaneousDownloads = n)) } })
-                }
+            PipeChoices(listOf(1, 2, 3, 4, 6).map { it.toString() to "$it" }, atOnce.toString()) { sel ->
+                val n = sel.toInt(); atOnce = n
+                com.torrentviewer.core.SettingsStore.value.value.let { com.torrentviewer.core.SettingsStore.save(it.copy(simultaneousDownloads = n)) }
             }
             // Re-read on return from the system prompt.
             val context = LocalContext.current
@@ -1221,15 +1214,12 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                         if (Downloads.busy || watch.phase != Phase.IDLE) " Switchable once nothing is downloading or playing." else "",
                     Modifier.padding(top = 14.dp, bottom = 8.dp), style = Type.meta.copy(color = Ink.faint),
                 )
-                SpreadRow {
-                    listOf(false to "Phone", true to "SD card").forEach { (card, label) ->
-                        Chip(label, sdCard == card, onClick = {
-                            if (Downloads.busy || watch.phase != Phase.IDLE) watch.notes.tryEmit("Finish or stop downloads and playback first.")
-                            else {
-                                sdCard = card
-                                Downloads.sdCard = card
-                            }
-                        })
+                PipeChoices(listOf("phone" to "Phone", "sd" to "SD card"), if (sdCard) "sd" else "phone") { sel ->
+                    val card = sel == "sd"
+                    if (Downloads.busy || watch.phase != Phase.IDLE) watch.notes.tryEmit("Finish or stop downloads and playback first.")
+                    else {
+                        sdCard = card
+                        Downloads.sdCard = card
                     }
                 }
             }
@@ -1244,11 +1234,11 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
             Modifier.padding(bottom = 18.dp), style = Type.meta.copy(color = Ink.faint),
         )
         PipeRow(
-            "Download resolution", listOf("" to "Auto · lightest 720p/1080p", "4K" to "4K", "1080p" to "1080p", "720p" to "720p", "480p" to "480p", "360p" to "360p", "240p" to "240p", "144p" to "144p"), settings.dlQuality,
+            "Download resolution", listOf("4K" to "4K", "1080p" to "1080p", "720p" to "720p", "480p" to "480p", "360p" to "360p", "240p" to "240p"), settings.dlQuality,
             info = "The resolution the one-tap Download button grabs on films and episodes, and the one each episode gets in a season download. " +
                 "It is separate from the Streaming resolution (Settings → Playback), so you can stream high and keep lighter files on the phone.\n\n" +
-                "WatchHub looks for a release at this resolution; if none is found it takes the next one up. Auto keeps the download light — the " +
-                "smallest reasonable 720p or 1080p. Only resolutions you allow under Resolutions below are ever picked.",
+                "WatchHub looks for a release at this resolution; if none is found it takes the next one up. Only resolutions you allow under " +
+                "Resolutions below are ever picked.",
         ) { set(settings.copy(dlQuality = it)) }
         PipeRow(
             "Codec", listOf("" to "Any", "x265" to "x265 (HEVC)", "x264" to "x264 (AVC)", "AV1" to "AV1"), settings.dlCodec,
@@ -1420,9 +1410,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                     "directly. Pick whichever you prefer for privacy or results.",
             ) {
                 var engine by remember { mutableStateOf(Browser.engine) }
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Browser.ENGINES.forEach { (name, _) -> Chip(name, engine == name, onClick = { engine = name; Browser.engine = name }) }
-                }
+                PipeChoices(Browser.ENGINES.map { it.first to it.first }, engine) { engine = it; Browser.engine = it }
             }
             Section("Pages", "How pages behave in the Browser tab.",
                 info = "Per-page behaviour for the Browser tab. Block Ads drops requests to ad and tracker networks. Dark Pages recolours " +
@@ -2115,12 +2103,9 @@ private fun PillRow(modifier: Modifier = Modifier, content: @Composable androidx
 /** One preference: its name (and an optional ⓘ), then a chip per value, the chosen one lit. */
 @Composable
 private fun PrefRow(name: String, options: List<Pair<String, String>>, chosen: String, info: String? = null, onPick: (String) -> Unit) {
-    SettingTitle(name, info, Modifier.padding(bottom = 8.dp))
-    // Packed from the left and scrolling sideways, never spread end to end: a short row (Format, Source) sits in line
-    // like the long ones (Resolution, Codec) instead of its few pills drifting apart across the width (the owner's ask).
-    PillRow(Modifier.padding(bottom = 20.dp)) {
-        options.forEach { (value, label) -> Chip(label, chosen == value, onClick = { onPick(value) }) }
-    }
+    // Pipe-separated words, like every other chooser in Settings (the owner's ask: no pills anywhere).
+    SettingTitle(name, info, Modifier.padding(bottom = 10.dp))
+    Box(Modifier.padding(bottom = 20.dp)) { PipeChoices(options, chosen, onPick) }
 }
 
 /**

@@ -187,8 +187,9 @@ data class Settings(
      * The phone's one-tap Download: what it prefers, in order, before the lightest file. "" is any.
      * Preferences, not filters — the nearest match is always taken.
      */
-    /** "" is the smart default: the lightest file in the 720p–1080p band (an MKV, for embedded subs and audio). */
-    val dlQuality: String = "",
+    /** The resolution one-tap and season downloads aim for; 1080p by default. The nearest found is taken when there's
+     *  none at it. (There is no "Auto" any more — the chooser lists 4K down to 240p.) */
+    val dlQuality: String = "1080p",
     val dlCodec: String = "x265",
     val dlFormat: String = "MKV",
     val dlSubs: Boolean = false,
@@ -291,7 +292,8 @@ object SettingsStore {
         accent = o.optString("accent").takeIf { n -> ACCENT_SHADES.any { it.first == n } } ?: "Red",
         builtInHome = o.optBoolean("builtInHome", true),
         hiddenShelves = o.strings("hiddenShelves"),
-        dlQuality = if (o.has("dlQuality")) o.optString("dlQuality") else "",
+        // An older empty value meant the old "Auto"; migrate it to the 1080p default now that Auto is gone.
+        dlQuality = (if (o.has("dlQuality")) o.optString("dlQuality") else "1080p").ifEmpty { "1080p" },
         dlCodec = if (o.has("dlCodec")) o.optString("dlCodec") else "x265",
         dlFormat = if (o.has("dlFormat")) o.optString("dlFormat") else "MKV",
         dlSubs = o.optBoolean("dlSubs"),
