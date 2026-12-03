@@ -357,6 +357,7 @@ fun BrowserScreen() {
                 title = o.title.take(70),
                 options = listOfNotNull(
                     if (o.kind == "Stream (DASH)") null else Option("here", "Download Here", if (hls) "Joined into one video · Grabber!/Browser/Video" else "To Grabber! in this app", icon = R.drawable.ic_download, iconTint = Ink.download),
+                    if (o.kind == "Stream (DASH)") null else Option("queue", "Add to Queue", "Line it up — won't start until you say", icon = L.drawable.lucide_ic_list_plus),
                     if (o.kind == "Video" || hls || o.kind == "Stream (DASH)") Option("formats", "More Formats", "MP3, M4A, Opus… or another height", icon = L.drawable.lucide_ic_music) else null,
                     if (grabber) Option("grabber", "Send to Grabber", "The Grabber app downloads it", icon = L.drawable.lucide_ic_external_link) else null,
                     Option("copy", "Copy Link", icon = L.drawable.lucide_ic_copy),
@@ -365,6 +366,7 @@ fun BrowserScreen() {
                 onPick = {
                     when (it) {
                         "here" -> { Downloads.addWeb(o.url, o.title, o.headers, hls, page = o.page); Browser.offer = null }
+                        "queue" -> { Downloads.addWeb(o.url, o.title, o.headers, hls, page = o.page, queue = true); Browser.offer = null }
                         "formats" -> Browser.offer = o.copy(direct = false)
                         "grabber" -> { Media.sendToGrabber(context, o.url, o.title); Browser.offer = null }
                         "copy" -> {

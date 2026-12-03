@@ -1100,8 +1100,8 @@ object Downloads {
     const val WEB_KIND = "web"
 
     /** [url] (a file, or an HLS stream when [hls]) downloaded with the page's [headers]. */
-    fun addWeb(url: String, title: String, headers: Map<String, String>, hls: Boolean, page: String? = null) = add(
-        DownloadJob(uri = url, title = title, titleName = title, kind = WEB_KIND, link = true, headers = headers, playlist = hls, sourcePage = page?.takeIf { it.startsWith("http", true) }),
+    fun addWeb(url: String, title: String, headers: Map<String, String>, hls: Boolean, page: String? = null, queue: Boolean = false) = add(
+        DownloadJob(uri = url, title = title, titleName = title, kind = WEB_KIND, link = true, headers = headers, playlist = hls, paused = queue, sourcePage = page?.takeIf { it.startsWith("http", true) }),
     )
 
     /** A file a web page made (no link to fetch), written to its Grabber! folder and listed. The folder's name. */
