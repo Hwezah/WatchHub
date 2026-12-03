@@ -104,6 +104,18 @@ object Kv {
     fun globalKeys(): Set<String> = prefs.all.keys
 
     /**
+     * Every stored key and its string value across every profile and the device-wide ones: the whole library in one
+     * map, for a full backup. Non-string entries (the one-time migration flag) are left out; the big catalogue caches
+     * live as files, not here, so they aren't in it. Reads the persisted store even in a guest session.
+     */
+    fun allEntries(): Map<String, String> = prefs.all.entries.mapNotNull { (k, v) -> (v as? String)?.let { k to it } }
+
+    /** Writes [entries] back into the persisted store as they are: a full restore. Existing keys are overwritten, others kept. */
+    fun putAll(entries: Map<String, String>) {
+        prefs.edit().apply { entries.forEach { (k, v) -> putString(k, v) } }.apply()
+    }
+
+    /**
      * One-time copy of the React Native build's AsyncStorage (SQLite "RKStorage"),
      * so an in-place upgrade keeps profiles, history and lists. Its cached
      * catalogues are skipped — they refetch.

@@ -1494,26 +1494,35 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
         }
 
         if (page == "Backup") Panel {
-        Section("Your library", "History, resume points, lists, settings, searches and intro marks as one file. Downloads are not in it — they are files on this phone.") {
+        Section(
+            "Everything",
+            "Every profile, your settings, addons, CloudStream repos and plugins, YouTube sign-in, My List, history and " +
+                "resume points, searches, home genres and intro marks — all in one file. Left out: your downloads (files on " +
+                "this phone) and your API/debrid keys (kept in the phone's secure keystore, so re-enter those once).",
+        ) {
             val context = LocalContext.current
             val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
                 uri ?: return@rememberLauncherForActivityResult
-                runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(Backup.export().toByteArray()) } }
+                runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(Backup.exportAll().toByteArray()) } }
                     .onSuccess { watch.notes.tryEmit("Backup saved") }
                     .onFailure { watch.notes.tryEmit("Couldn't write the backup: ${it.message}") }
             }
             val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 uri ?: return@rememberLauncherForActivityResult
                 runCatching {
-                    // A backup is kilobytes; anything far larger is not one.
+                    // A full backup is still well under a megabyte; cap the read so a wrong pick can't fill memory.
                     val text = context.contentResolver.openInputStream(uri)?.use { String(it.readNBytesCompat(8 shl 20)) } ?: error("Couldn't read that file")
-                    Backup.restore(text)
-                }.onSuccess { watch.notes.tryEmit("Restored $it parts of the library") }
+                    val n = Backup.restore(text)
+                    // These stores live in the phone app, not in core, so reload them here too; the rest reloaded in restore().
+                    runCatching { com.torrentviewer.mobile.cs.CsStore.load() }
+                    runCatching { Tube.load() }
+                    n
+                }.onSuccess { watch.notes.tryEmit("Restored $it parts — reopen the app to finish applying") }
                     .onFailure { watch.notes.tryEmit(it.message ?: "Couldn't restore that backup") }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button("Back up", { save.launch("watchly-backup-${java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())}.json") }, icon = R.drawable.ic_download)
-                Button("Restore", { open.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }, icon = L.drawable.lucide_ic_history)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Button("Back up", { save.launch("watchhub-backup-${java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())}.json") }, Modifier.weight(1f), icon = R.drawable.ic_download)
+                Button("Restore", { open.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }, Modifier.weight(1f), icon = L.drawable.lucide_ic_history)
             }
         }
         }
@@ -1989,7 +1998,9 @@ private fun PillRow(modifier: Modifier = Modifier, content: @Composable androidx
 @Composable
 private fun PrefRow(name: String, options: List<Pair<String, String>>, chosen: String, info: String? = null, onPick: (String) -> Unit) {
     SettingTitle(name, info, Modifier.padding(bottom = 8.dp))
-    SpreadRow(Modifier.padding(bottom = 20.dp)) {
+    // Packed from the left and scrolling sideways, never spread end to end: a short row (Format, Source) sits in line
+    // like the long ones (Resolution, Codec) instead of its few pills drifting apart across the width (the owner's ask).
+    PillRow(Modifier.padding(bottom = 20.dp)) {
         options.forEach { (value, label) -> Chip(label, chosen == value, onClick = { onPick(value) }) }
     }
 }

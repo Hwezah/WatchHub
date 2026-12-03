@@ -3,7 +3,10 @@ package com.torrentviewer.mobile
 import android.annotation.SuppressLint
 import android.content.Context
 import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -258,9 +261,46 @@ fun YouTubeSignIn(onDone: (Boolean) -> Unit) {
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
                         settings.userAgentString = settings.userAgentString.replace("; wv", "").replace(Regex("""Version/\d+\.\d+\s"""), "")
+                        // Google runs its sign-in steps (pick an account, 2-step, consent) in pop-up windows. With windows
+                        // off, Android loads each in place of the page, which left the owner on a black screen — the same
+                        // black-out the Browser hit. So windows are on, and each pop-up is sent back into this one WebView.
+                        settings.setSupportMultipleWindows(true)
+                        settings.javaScriptCanOpenWindowsAutomatically = true
+                        settings.loadWithOverviewMode = true
+                        settings.useWideViewPort = true
+                        // White while the page is blank or still painting, not the app's black behind it — so a loading or
+                        // slow Google page reads as "loading", never as a broken black screen (the owner's ask).
+                        setBackgroundColor(android.graphics.Color.WHITE)
                         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                        // Survives the page engine going, rather than closing the app with it.
-                        webViewClient = SurvivingClient()
+                        // Survives the page engine going, rather than closing the app with it; keeps every http(s) step in
+                        // this WebView so the sign-in flow doesn't try to hand off to a browser that isn't here.
+                        webViewClient = object : SurvivingClient() {
+                            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                                val u = request.url
+                                if (u.scheme != "http" && u.scheme != "https") return true   // an app link (googlegms:, intent:) has nowhere to go here
+                                view.loadUrl(u.toString())
+                                return true
+                            }
+                        }
+                        webChromeClient = object : WebChromeClient() {
+                            // A sign-in pop-up: load its destination in this same WebView instead of opening a window.
+                            override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message): Boolean {
+                                val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
+                                val relay = WebView(view.context).apply {
+                                    settings.javaScriptEnabled = true
+                                    webViewClient = object : WebViewClient() {
+                                        override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
+                                            view.loadUrl(request.url.toString())
+                                            runCatching { destroy() }
+                                            return true
+                                        }
+                                    }
+                                }
+                                transport.webView = relay
+                                resultMsg.sendToTarget()
+                                return true
+                            }
+                        }
                         loadUrl(YouTubeAccount.LOGIN)
                     }
                 },
