@@ -38,6 +38,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -264,6 +268,12 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
     /** A source's ⋯ open: the source, and the episode it is for. */
     var actions by remember(title.imdb) { mutableStateOf<Pair<Hit, Episode?>?>(null) }
     val list = rememberLazyListState()
+    // The collapsing top bar brings in the title only once the hero picture has scrolled up under it (the owner's
+    // ask: at the hero's end, not midway). The hero's own measured height, less the bar's height, is that scroll point;
+    // until it's measured a safe default stands in.
+    val density = LocalDensity.current
+    val topBarPx = WindowInsets.statusBars.getTop(density) + with(density) { 52.dp.roundToPx() }
+    var heroPx by remember(initial.imdb) { mutableIntStateOf(0) }
 
     fun findSources(ep: Episode?): Deferred<List<Hit>> {
         val mine = ++ticket
@@ -505,7 +515,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                 val clean = !wide && !HeaderEdge.fade
                 if (clean) {
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.fillMaxWidth().aspectRatio(0.88f)) {
+                        Box(Modifier.fillMaxWidth().aspectRatio(0.88f).onGloballyPositioned { heroPx = it.size.height }) {
                             art?.let { Artwork(it, title.title, Modifier.fillMaxSize(), fill = false) }
                             TitleMark(title, Modifier.align(Alignment.BottomCenter).padding(horizontal = EDGE, vertical = 16.dp).widthIn(max = 280.dp), maxHeight = 72.dp, style = Type.display, centred = true)
                             if (heroPlay) Tap(playFilm, Modifier.align(Alignment.Center), shape = CircleShape) { Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Color.White, size = 112.dp) }
@@ -515,7 +525,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         badges(Modifier.padding(top = 10.dp))
                     }
                 } else if (!wide) {
-                    Box(Modifier.fillMaxWidth().aspectRatio(1.1f)) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(1.1f).onGloballyPositioned { heroPx = it.size.height }) {
                         art?.let { Artwork(it, title.title, Modifier.fillMaxSize().bottomScrim(0.6f), fill = false) }
                         // Centred under the art, which is cropped from its centre.
                         TitleMark(title, Modifier.align(Alignment.BottomCenter).padding(horizontal = EDGE).widthIn(max = 280.dp), maxHeight = 72.dp, style = Type.display, centred = true)
@@ -759,7 +769,12 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
         }
         }
         // Over the art, a round back button; once the page scrolls under it, a solid bar with the name.
-        val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 420 } }
+        val scrolled by remember { derivedStateOf {
+            // At the hero's end: the picture's measured height less the bar, so the title arrives as the picture leaves,
+            // not partway up it. Before it's measured, a tall default keeps the title from flashing in early.
+            val trigger = if (heroPx > 0) (heroPx - topBarPx).coerceAtLeast(160) else 900
+            list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > trigger
+        } }
         StatusIconsOverArt(!wide && !scrolled)
         if (scrolled) {
             Row(Modifier.fillMaxWidth().background(Ink.bg).grain().statusBarsPadding().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
