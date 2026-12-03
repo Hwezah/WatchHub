@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
 import com.torrentviewer.core.AD_FILTER_DNS
+import com.torrentviewer.core.DNS_FALLBACK
 import com.torrentviewer.core.buildIpv4UdpReply
 import com.torrentviewer.core.parseIpv4Udp
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -81,32 +82,50 @@ class AdShieldService : VpnService() {
         val input = FileInputStream(fd.fileDescriptor)
         val output = FileOutputStream(fd.fileDescriptor)
         val writeLock = Any()
-        val upstream = runCatching { InetAddress.getByName(AD_FILTER_DNS[0]) }.getOrNull()
+        // Every ad-filtering resolver first, then plain public ones: a query is sent to each in turn until one answers,
+        // so a single unreachable resolver can no longer take all of the phone's DNS down with it (the owner hit
+        // google.com failing to resolve with the shield on). The filtering ones lead, so ads stay blocked whenever
+        // AdGuard can be reached; the fallback runs only when every filtering resolver is unreachable.
+        val upstreams = (AD_FILTER_DNS + DNS_FALLBACK).mapNotNull { runCatching { InetAddress.getByName(it) }.getOrNull() }
         val buf = ByteArray(32_767)
-        while (running && upstream != null) {
+        while (running && upstreams.isNotEmpty()) {
             val n = runCatching { input.read(buf) }.getOrNull() ?: break
             if (n <= 0) continue
             val packet = buf.copyOf(n)   // the buffer is reused by the next read, so hand the worker its own copy
             pool?.execute {
                 val env = parseIpv4Udp(packet, packet.size) ?: return@execute
                 if (env.dstPort != 53) return@execute
-                // A protected socket bypasses the tunnel, so the relay can't loop back into itself.
-                runCatching {
-                    DatagramSocket().use { sock ->
-                        protect(sock)
-                        sock.soTimeout = 5_000
-                        sock.send(DatagramPacket(env.payload, env.payload.size, upstream, 53))
-                        val rb = ByteArray(32_767)
-                        val rp = DatagramPacket(rb, rb.size)
-                        sock.receive(rp)
-                        val out = buildIpv4UdpReply(env, rb.copyOf(rp.length))
-                        synchronized(writeLock) { output.write(out) }
-                    }
-                }
+                val reply = relay(env.payload, upstreams) ?: return@execute
+                val out = buildIpv4UdpReply(env, reply)
+                synchronized(writeLock) { runCatching { output.write(out) } }
             }
         }
         runCatching { input.close() }
         runCatching { output.close() }
+    }
+
+    /**
+     * Sends one DNS query to each resolver in turn, over a protected socket (which bypasses the tunnel so the relay
+     * can't loop back into itself), and returns the first reply that comes within [DNS_TIMEOUT_MS]. Null when none
+     * answer — the query is then dropped, as before, rather than a wrong answer being invented.
+     */
+    private fun relay(query: ByteArray, upstreams: List<InetAddress>): ByteArray? {
+        for (server in upstreams) {
+            if (!running) return null
+            val reply = runCatching {
+                DatagramSocket().use { sock ->
+                    protect(sock)
+                    sock.soTimeout = DNS_TIMEOUT_MS
+                    sock.send(DatagramPacket(query, query.size, server, 53))
+                    val rb = ByteArray(32_767)
+                    val rp = DatagramPacket(rb, rb.size)
+                    sock.receive(rp)
+                    rb.copyOf(rp.length)
+                }
+            }.getOrNull()
+            if (reply != null) return reply
+        }
+        return null
     }
 
     private fun teardown() {
@@ -127,5 +146,8 @@ class AdShieldService : VpnService() {
         const val STOP = "com.torrentviewer.mobile.ADSHIELD_STOP"
         private const val TUN_SELF = "10.111.222.1"
         private const val TUN_DNS = "10.111.222.2"
+        // Short per-resolver wait so a dead one is given up on quickly and the next is tried — the first reachable
+        // resolver still answers in well under a second, so lookups stay fast.
+        private const val DNS_TIMEOUT_MS = 2_000
     }
 }

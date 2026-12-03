@@ -53,6 +53,14 @@ fun hostBlocked(host: String, blocked: Set<String>): Boolean {
 val AD_FILTER_DNS = listOf("94.140.14.14", "94.140.15.15")
 
 /**
+ * Plain public resolvers (Cloudflare, Google) the DNS-only ad shield falls back to when every [AD_FILTER_DNS] server is
+ * unreachable. Ad filtering is best-effort; a reachable resolver is not — without this a single dead ad-resolver took
+ * all of the phone's DNS down with it (names stopped resolving everywhere, the owner hit google.com failing). These run
+ * only after the filtering resolvers have all failed, so ads stay blocked whenever AdGuard can be reached at all.
+ */
+val DNS_FALLBACK = listOf("1.1.1.1", "8.8.8.8")
+
+/**
  * A WireGuard config (as Mullvad's or Proton's site hands it out) made for this app: any app list it had taken out of
  * [Interface], and — [onlyApp] — `IncludedApplications = [pkg]`, so only this app's traffic goes through the tunnel
  * and the rest of the phone is untouched. With [blockAds], the config's own `DNS` is replaced by [AD_FILTER_DNS], so
