@@ -1098,10 +1098,12 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                     }
                 }, icon = L.drawable.lucide_ic_key)
             }
-            if (subdl.isNotEmpty()) Button("Remove key", {
-                Secrets.setSubdl("")
-                watch.notes.tryEmit("SubDL key removed")
-            }, Modifier.padding(top = 10.dp))
+            if (subdl.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.End) {
+                Button("Remove key", {
+                    Secrets.setSubdl("")
+                    watch.notes.tryEmit("SubDL key removed")
+                })
+            }
         }
 
         Section(
@@ -1132,10 +1134,12 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                     }
                 }, icon = L.drawable.lucide_ic_key)
             }
-            if (torbox.isNotEmpty()) Button("Remove key", {
-                TorBox.setKey("")
-                watch.notes.tryEmit("TorBox key removed")
-            }, Modifier.padding(top = 10.dp))
+            if (torbox.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.End) {
+                Button("Remove key", {
+                    TorBox.setKey("")
+                    watch.notes.tryEmit("TorBox key removed")
+                })
+            }
         }
         }
 
@@ -1445,15 +1449,19 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                 var busy by remember { mutableStateOf(false) }
                 Text(if (count > 0) "${"%,d".format(count)} sites blocked" + (AdBlock.updatedAt().takeIf { it > 0 }?.let { " · updated ${com.torrentviewer.core.ago(it)}" } ?: "") else "Not downloaded yet",
                     Modifier.padding(bottom = 10.dp), style = Type.label.copy(fontWeight = FontWeight.SemiBold))
-                Button(if (busy) "Updating…" else "Update Now", {
-                    if (!busy) { busy = true; scope.launch { runCatching { AdBlock.update() }.onFailure { watch.notes.tryEmit(it.message ?: "Couldn't update the blocklist") }; busy = false } }
-                }, icon = L.drawable.lucide_ic_refresh_cw, compact = true)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    Button(if (busy) "Updating…" else "Update Now", {
+                        if (!busy) { busy = true; scope.launch { runCatching { AdBlock.update() }.onFailure { watch.notes.tryEmit(it.message ?: "Couldn't update the blocklist") }; busy = false } }
+                    }, icon = L.drawable.lucide_ic_refresh_cw, compact = true)
+                }
             }
             Section("Browsing Data", "Forget cookies, sign-ins, the cache and history.",
                 info = "Clears the Browser tab's cookies, saved sign-ins, cached files and page history in one step. Use it to sign out of " +
                     "everything or start fresh; it doesn't touch your WatchHub profiles, addons or downloads.",
             ) {
-                Button("Clear Browsing Data", { Browser.clearData(); watch.notes.tryEmit("Browsing data cleared") }, icon = L.drawable.lucide_ic_trash_2, compact = true)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    Button("Clear Browsing Data", { Browser.clearData(); watch.notes.tryEmit("Browsing data cleared") }, icon = L.drawable.lucide_ic_trash_2, compact = true)
+                }
             }
         }
         if (page == "Secure DNS") Panel {
