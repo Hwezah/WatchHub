@@ -1472,7 +1472,11 @@ private fun EpisodeRow(ep: Episode, fallback: String?, here: Boolean, seen: Doub
     // The synopsis starts under the title beside the poster, then spills full width under the poster (the owner's choice,
     // like a magazine wrap). Compose can't flow text around a box, so we lay as many lines as fit beside the poster, then
     // measure where they were cut and carry the rest below. The side text always gets the whole blurb, so this never loops.
-    val besideLines = if (portrait) 2 else 3
+    // How many lines fit beside the poster shrinks when the title is tall, so the full-width remainder always resumes
+    // right at the poster's bottom — a two-line title leaves no empty strip under the thumbnail.
+    val besideCapacity = if (portrait) 3 else 4
+    var titleLines by remember { mutableStateOf(1) }
+    val besideLines = (besideCapacity - titleLines).coerceAtLeast(0)
     var besideEnd by remember(blurb) { mutableStateOf(blurb.length) }
     Tap(onClick, Modifier.fillMaxWidth(), RoundedCornerShape(7.dp)) {
         // The one playing stands out in a frosted accent wash (the owner's choice: the dark fill was too faint to notice).
@@ -1493,8 +1497,9 @@ private fun EpisodeRow(ep: Episode, fallback: String?, here: Boolean, seen: Doub
                         style = Type.label.copy(color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { titleLines = it.lineCount },
                     )
-                    if (blurb.isNotEmpty()) Text(
+                    if (blurb.isNotEmpty() && besideLines > 0) Text(
                         blurb, Modifier.padding(top = 3.dp).fillMaxWidth(),
                         style = blurbStyle, maxLines = besideLines, overflow = TextOverflow.Clip,
                         onTextLayout = { r -> besideEnd = if (r.hasVisualOverflow && r.lineCount > 0) r.getLineEnd(r.lineCount - 1, visibleEnd = true) else blurb.length },
@@ -1502,7 +1507,12 @@ private fun EpisodeRow(ep: Episode, fallback: String?, here: Boolean, seen: Doub
                 }
             }
             // Whatever didn't fit beside the poster, carried on across the full width from the poster's left edge.
-            val below = if (besideEnd < blurb.length) blurb.substring(besideEnd).trimStart() else ""
+            val below = when {
+                blurb.isEmpty() -> ""
+                besideLines == 0 -> blurb
+                besideEnd < blurb.length -> blurb.substring(besideEnd).trimStart()
+                else -> ""
+            }
             if (below.isNotEmpty()) Text(
                 below, Modifier.padding(top = 2.dp).fillMaxWidth(),
                 style = blurbStyle, maxLines = 4, overflow = TextOverflow.Ellipsis,
