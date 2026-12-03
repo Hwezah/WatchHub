@@ -195,9 +195,12 @@ object Addons {
             throw IllegalArgumentException(
                 when (e) {
                     is HttpException -> if (e.code == 404) "No addon at that link — check it" else "$host answered ${e.code}"
-                    is java.net.UnknownHostException -> "Couldn't find $host — check the link and your connection"
+                    // The ad-blocking VPN resolves names through an ad-filtering DNS, which sometimes can't resolve a
+                    // brand-new host — the failure the owner hit adding this very addon. Name that cause so it's not a
+                    // dead end: a wrong link and a blocked host look the same here, so point at both.
+                    is java.net.UnknownHostException -> "Couldn't find $host — if ad-blocking is on, turn it off and retry; otherwise check the link"
                     is java.net.SocketTimeoutException -> "$host took too long to answer"
-                    else -> "Couldn't reach $host"
+                    else -> "Couldn't reach $host — if ad-blocking is on, turn it off and retry"
                 },
             )
         }
