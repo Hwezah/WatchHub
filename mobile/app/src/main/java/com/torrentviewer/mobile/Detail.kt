@@ -688,10 +688,11 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                 }
             } else if (title.isSeries && seasons.isNotEmpty()) {
                 item(key = "seasons") {
-                    Column(Modifier.padding(top = 22.dp)) {
+                    // A little room under the pills too, before the episodes (the owner's ask).
+                    Column(Modifier.padding(top = 22.dp, bottom = 12.dp)) {
                         // The heading, with the season's download at the far end of the same line.
-                        // The season pills a notch closer under it (the owner's choice).
-                        Row(Modifier.fillMaxWidth().padding(start = EDGE, end = EDGE - 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        // A little room under the heading before the season pills (the owner's ask).
+                        Row(Modifier.fillMaxWidth().padding(start = EDGE, end = EDGE - 4.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                             // The same accent asterisk as Sources' heading, close to its word.
                             // A notch bigger asterisk, and the words a notch under full white (the owner's choice).
                             Lc(L.drawable.lucide_ic_asterisk, Modifier.padding(end = 2.dp), tint = Ink.accent, size = 25.dp)
