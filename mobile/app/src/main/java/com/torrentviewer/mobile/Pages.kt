@@ -889,6 +889,9 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                 profiles.isEmpty() -> "One library on this phone. Add profiles to keep a library, My List and resume points each."
                 else -> "Library, My List and resume points belong to this profile."
             },
+            info = "A profile is a separate library on this phone: its own watch history, My List, resume points and settings. Switch " +
+                "profile swaps all of that over. Guest keeps nothing once the app closes — use it to watch without leaving a trace. " +
+                "Add profiles to give each person, or each taste, their own space.",
         ) {
             // The avatar and Switch profile on one grey strip, at its two ends (the owner's choice).
             Row(
@@ -906,6 +909,8 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                 "Profile PIN",
                 if (me.pin != null) "Asked for before this profile opens. Remove it to unlock."
                 else "Four digits, asked for before this profile opens. A lock for a shared phone — not a password.",
+                info = "A four-digit code asked for before this profile opens — a light lock for a shared phone, not real security. " +
+                    "Changing or removing it asks for the current PIN first, so someone holding the phone can't simply lift it.",
             ) {
                 // A lock that anyone holding the phone could lift is no lock: changing or removing it
                 // asks for the PIN there is now.
@@ -951,13 +956,19 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
         Section(
             "Storage for one film",
             "How much of a film may sit on this phone at once. When it fills, what you've watched is let go to make room. Auto uses the free space, keeping a few GB spare.",
+            info = "While streaming a torrent, WatchHub keeps a rolling window of the film on the phone. This caps that window: once it " +
+                "fills, the parts you've already watched are dropped to make room for what's ahead, so a long film never fills your " +
+                "storage. Auto sizes it to the free space and keeps a few GB spare. It doesn't limit downloads, which are kept in full.",
         ) {
             PillRow {
                 CACHE_CAPS.forEach { mb -> Chip(cacheCapLabel(mb), settings.cacheCapMb == mb, onClick = { set(settings.copy(cacheCapMb = mb)) }) }
             }
         }
 
-        Section("Buffer before playing", "Larger starts slower but is steadier on a weak swarm.") {
+        Section("Buffer before playing", "Larger starts slower but is steadier on a weak swarm.",
+            info = "How much of a torrent to gather before playback starts. A larger buffer takes a little longer to begin but is steadier " +
+                "on a weak or slow swarm, so it's less likely to pause and rebuffer. A smaller one starts faster on a healthy swarm.",
+        ) {
             PillRow {
                 listOf(1, 4, 8, 16).forEach { mb -> Chip("$mb MB", settings.prepareMb == mb, onClick = { set(settings.copy(prepareMb = mb)) }) }
             }
@@ -983,8 +994,15 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
         ToggleSection(
             "Hide torrents under $MIN_SEEDS seeds", "Torrents with $DEAD_SEEDS to ${MIN_SEEDS - 1} seeds are left out of the sources lists and never picked for a download: they rarely finish. A tap under the list still shows them. Under $DEAD_SEEDS seeds they never show.",
             settings.hideFewSeeds,
+            info = "Seeds are the people sharing a torrent; the more there are, the faster and more reliably it plays. This hides the " +
+                "barely-alive ones (under $MIN_SEEDS seeds) from sources lists and never auto-picks them, since they often stall. You can " +
+                "still reveal them with a tap under the list. The truly dead (under $DEAD_SEEDS) are never shown.",
         ) { set(settings.copy(hideFewSeeds = it)) }
-        ToggleSection("Extra trackers", "Attach public trackers to bare magnet links so they resolve faster.", settings.addTrackers) {
+        ToggleSection("Extra trackers", "Attach public trackers to bare magnet links so they resolve faster.", settings.addTrackers,
+            info = "Trackers are servers that help a torrent find the people sharing it. Some magnet links carry none or only a few; this " +
+                "attaches a list of well-known public trackers to them so they find peers and start playing sooner. No effect on links " +
+                "that already name their own trackers.",
+        ) {
             set(settings.copy(addTrackers = it))
         }
         }
@@ -1070,6 +1088,9 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
             "SubDL key",
             if (subdl.isNotEmpty()) "Saved, encrypted on this phone — Find subtitles searches SubDL too. Enter another to replace it."
             else "A free key from subdl.com adds its subtitles to Find subtitles. It stays encrypted on this phone.",
+            info = "SubDL is a subtitle site. Add a free API key from subdl.com and Find subtitles (in the player) searches SubDL as well " +
+                "as your addons, so there's more to choose from in more languages. The key is stored encrypted on this phone and is left " +
+                "out of backups — re-enter it once after a restore.",
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Field(key, { key = it.trim() }, if (subdl.isNotEmpty()) "••••••••••••" else "Your SubDL API key", Modifier.weight(1f), secret = true)
@@ -1093,6 +1114,10 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
             "TorBox",
             if (torbox.isNotEmpty()) "Releases TorBox has cached say Instant, and play from its servers — no peers to wait for, seek anywhere. Anything else streams from the swarm as before."
             else "With a torbox.app API key, releases TorBox has cached play from its servers instead of from peers. The key is under Settings on torbox.app, and stays encrypted on this phone.",
+            info = "TorBox is a debrid service: it keeps popular releases on its own fast servers. With an API key, any release it has " +
+                "cached plays straight from TorBox instead of from torrent peers — marked Instant, no waiting to connect, and you can " +
+                "seek anywhere at once. Releases it hasn't cached stream from the swarm as usual. The key is stored encrypted on this " +
+                "phone and left out of backups.",
         ) {
             if (torbox.isNotEmpty()) {
                 Text(
@@ -1121,7 +1146,13 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
         }
 
         if (page == "Downloads") Panel {
-        Section("Network", "Wi-Fi only holds a download on mobile data — it waits, and carries on when Wi-Fi is back. Use mobile data on a waiting download to let that one through.") {
+        Section("Network", "Wi-Fi only holds a download on mobile data — it waits, and carries on when Wi-Fi is back. Use mobile data on a waiting download to let that one through.",
+            info = "How downloads use the network and the phone. Wi-Fi only pauses downloads on mobile data and resumes them when Wi-Fi " +
+                "returns (you can still let one through from its row). Download in order fills each file from the start so you can watch while " +
+                "it loads, at some cost in speed. Data saver trims season scans on mobile data. Connections sets how many parts a direct link " +
+                "is pulled over at once — more is faster unless a site refuses. The last chip sets how many files download at once; the rest " +
+                "queue. Allow Background Downloads keeps them going with the screen off, and on phones with an SD card you can save there instead.",
+        ) {
             var wifiOnly by remember { mutableStateOf(Downloads.wifiOnly) }
             var sdCard by remember { mutableStateOf(Downloads.sdCard) }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1282,7 +1313,9 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                 "straight to that service and are charged to your account there. Descriptions of four words or more are sent; titles aren't.",
             Modifier.padding(bottom = 18.dp), style = Type.meta.copy(color = Ink.faint),
         )
-        PrefRow("Service", listOf("" to "Off") + com.torrentviewer.core.AiProvider.entries.map { it.id to it.label }, settings.aiProvider) {
+        PrefRow("Service", listOf("" to "Off") + com.torrentviewer.core.AiProvider.entries.map { it.id to it.label }, settings.aiProvider,
+            info = "Picks which AI service powers natural-language search (\"feel-good 90s sci-fi with a twist\"). Off hides AI search. " +
+                "Choosing one reveals a box for that service's API key; search runs on your own key and nothing is sent until you use it.") {
             set(settings.copy(aiProvider = it, aiModel = ""))
             com.torrentviewer.core.AiSearch.refresh()
         }
@@ -1294,6 +1327,9 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                 "${p.label} key",
                 if (saved) "Saved, encrypted on this phone. Enter another to replace it."
                 else "Create one at ${p.keyFrom}. It stays encrypted on this phone.",
+                info = "Your own API key for ${p.label}. AI search runs on this key, so requests go from this phone straight to ${p.label} and " +
+                    "are billed to your account there — WatchHub never sees it. Create a key at ${p.keyFrom}. The key is stored encrypted on " +
+                    "this phone and left out of backups, so you re-enter it once after a restore.",
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Field(aiKey, { aiKey = it.trim() }, if (saved) "••••••••••••" else "Your ${p.label} API key", Modifier.weight(1f), secret = true)
@@ -1336,6 +1372,8 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                 "Model",
                 "Leave empty and the app uses ${com.torrentviewer.core.AiSearch.modelInUse(p)} — if the service ever retires it, the app asks " +
                     "which models your key can use and switches to the newest. Type a model name to use that one instead.",
+                info = "Which model the AI service uses for search. Leave it empty to let WatchHub pick a sensible default and move to a " +
+                    "newer one by itself if that model is ever retired. Type a model name only if you want a specific one your key can use.",
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Field(aiModel, { aiModel = it.trim() }, p.defaultModel, Modifier.weight(1f))
@@ -1350,27 +1388,48 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
         }
 
         if (page == "VPN") Panel {
-            Section("VPN", "A WireGuard connection inside the app, from Proton VPN (free or paid), Mullvad or another provider. Android asks once for leave.") {
+            Section("VPN", "A WireGuard connection inside the app, from Proton VPN (free or paid), Mullvad or another provider. Android asks once for leave.",
+                info = "Routes WatchHub's traffic through a WireGuard VPN you provide — import a .conf from Proton VPN (free or paid), " +
+                    "Mullvad or another provider. \"Only WatchHub\" keeps the rest of the phone off the VPN. \"Block ads across the phone\" " +
+                    "filters ad and tracker domains for every app; it's off by default and shares the phone's single VPN slot. Android asks " +
+                    "for permission the first time it's switched on.",
+            ) {
                 VpnSettings { watch.notes.tryEmit(it) }
             }
         }
         if (page == "YouTube") Panel {
-            Section("Account", "Signed in, Tube's Home starts with your own subscriptions and downloads can save videos shown only to signed-in accounts. The session stays on this phone.") {
+            Section("Account", "Signed in, Tube's Home starts with your own subscriptions and downloads can save videos shown only to signed-in accounts. The session stays on this phone.",
+                info = "Sign in to YouTube on Google's own page. Then Tube's Home leads with your real subscriptions, and WatchHub can save " +
+                    "videos YouTube only shows signed-in accounts. The sign-in stays on this phone — nothing leaves it but YouTube's own " +
+                    "requests — and you can sign out here at any time.",
+            ) {
                 YouTubeAccountCard()
             }
-            ToggleSection("Mini Player", "A video you drop down keeps playing in a strip above the tab bar; drag it anywhere, tap it to open the video again.", TubeSession.miniEnabled) {
+            ToggleSection("Mini Player", "A video you drop down keeps playing in a strip above the tab bar; drag it anywhere, tap it to open the video again.", TubeSession.miniEnabled,
+                info = "When on, swiping a YouTube video down shrinks it to a small strip that keeps playing above the tab bar while you use " +
+                    "the rest of the app. Drag it anywhere, tap it to reopen the full video, or flick it away to close. Off closes the " +
+                    "video instead of shrinking it.",
+            ) {
                 TubeSession.useMiniPlayer(it)
             }
         }
         if (page == "Browser") Panel {
             // The Grabber app's browser settings, for the Browser tab.
-            Section("Search Engine", "Where words typed in the Browser's address bar are searched.") {
+            Section("Search Engine", "Where words typed in the Browser's address bar are searched.",
+                info = "Which search engine handles plain words typed into the Browser's address bar; a full web address still opens " +
+                    "directly. Pick whichever you prefer for privacy or results.",
+            ) {
                 var engine by remember { mutableStateOf(Browser.engine) }
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Browser.ENGINES.forEach { (name, _) -> Chip(name, engine == name, onClick = { engine = name; Browser.engine = name }) }
                 }
             }
-            Section("Pages", "How pages behave in the Browser tab.") {
+            Section("Pages", "How pages behave in the Browser tab.",
+                info = "Per-page behaviour for the Browser tab. Block Ads drops requests to ad and tracker networks. Dark Pages recolours " +
+                    "light sites to match the app's dark theme. Block Pop-ups discards windows a page opens on its own while still letting a " +
+                    "tapped link open a new tab. Block Redirects stops pages jumping to ad or betting sites and offers an Open Anyway bar. " +
+                    "Spot Videos and Files watches what a page loads and offers it to download.",
+            ) {
                 @Composable
                 fun row(title: String, hint: String, get: () -> Boolean, set: (Boolean) -> Unit) {
                     var on by remember { mutableStateOf(get()) }
@@ -1388,7 +1447,11 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                 row("Block Redirects", "Stops pages jumping to ad and betting sites; a bar offers Open Anyway", { Browser.blockRedirects }, { Browser.blockRedirects = it })
                 row("Spot Videos and Files", "Watches what pages load and offers it to download", { Browser.sniffMedia }, { Browser.sniffMedia = it })
             }
-            Section("Ad Blocking", "StevenBlack's and AdGuard's lists of ad, tracker, pop-up and video-ad sites (updated weekly), leftover ad boxes hidden, pop-up ads caught without leaving the page, video ads skipped, and YouTube's ads removed before they play.") {
+            Section("Ad Blocking", "StevenBlack's and AdGuard's lists of ad, tracker, pop-up and video-ad sites (updated weekly), leftover ad boxes hidden, pop-up ads caught without leaving the page, video ads skipped, and YouTube's ads removed before they play.",
+                info = "WatchHub blocks ads using StevenBlack's and AdGuard's public lists of ad, tracker, pop-up and video-ad sites, " +
+                    "refreshed about once a week. On top of the lists it hides leftover ad boxes, catches pop-up ads without leaving the " +
+                    "page, skips video ads and strips YouTube's ads before they play. Update Now fetches the latest lists straight away.",
+            ) {
                 val count by AdBlock.count.collectAsState()
                 val scope = rememberCoroutineScope()
                 var busy by remember { mutableStateOf(false) }
@@ -1398,7 +1461,10 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                     if (!busy) { busy = true; scope.launch { runCatching { AdBlock.update() }.onFailure { watch.notes.tryEmit(it.message ?: "Couldn't update the blocklist") }; busy = false } }
                 }, icon = L.drawable.lucide_ic_refresh_cw, compact = true)
             }
-            Section("Browsing Data", "Forget cookies, sign-ins, the cache and history.") {
+            Section("Browsing Data", "Forget cookies, sign-ins, the cache and history.",
+                info = "Clears the Browser tab's cookies, saved sign-ins, cached files and page history in one step. Use it to sign out of " +
+                    "everything or start fresh; it doesn't touch your WatchHub profiles, addons or downloads.",
+            ) {
                 Button("Clear Browsing Data", { Browser.clearData(); watch.notes.tryEmit("Browsing data cleared") }, icon = L.drawable.lucide_ic_trash_2, compact = true)
             }
         }
@@ -1409,7 +1475,11 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                 "as CloudStream's own setting does. Cloudflare or Google uses that one for every site; Off never does. Only the plugins' traffic is affected.",
             Modifier.padding(bottom = 18.dp), style = Type.meta.copy(color = Ink.faint),
         )
-        PrefRow("Provider", com.torrentviewer.mobile.cs.SECURE_DNS, settings.secureDns) {
+        PrefRow("Provider", com.torrentviewer.mobile.cs.SECURE_DNS, settings.secureDns,
+            info = "How plugins look up site names. Auto uses the phone's own lookup first and only asks Cloudflare or Google over HTTPS " +
+                "for a site the phone can't resolve — this gets past providers that block streaming sites by name, as CloudStream does. " +
+                "Pick Cloudflare or Google to send every lookup there; Off never does. Only the plugins' traffic is affected.",
+        ) {
             set(settings.copy(secureDns = it))
             com.torrentviewer.mobile.cs.SecureDns.clear()
         }
@@ -1421,6 +1491,9 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
             "The app's own rows — genres from Cinemeta, IMDb charts, TMDB's picks for you, watch orders. Off, Home is " +
                 "only your setup: Continue Watching, My List and your addons' catalogues (Xperience, AIO…) in your addon order.",
             settings.builtInHome,
+            info = "When on, Home carries WatchHub's own rows — Cinemeta genres, IMDb charts, TMDB's picks for you and watch orders — " +
+                "alongside yours. Turn it off to see only what you set up: Continue Watching, My List and your addons' own catalogues, in " +
+                "your addon order. It changes what Home shows, never what you can search or open.",
         ) { set(settings.copy(builtInHome = it)) }
         val addons by Addons.list.collectAsState()
         val withRows = addons.filter { a -> a.on && a.catalogs.any { !it.required && it.showInHome } }
@@ -1428,6 +1501,9 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
             "Addon catalogues on Home",
             if (withRows.isEmpty()) "None of your addons has a catalogue." else
                 "Hide an addon's rows (HdHub's, PenguPlay's…) and keep its streams. Order them in the Addons tab.",
+            info = "Each switch here hides one addon's catalogue rows from Home without disabling the addon — its streams still show on a " +
+                "title's page. Use it to tidy Home when an addon adds rows you don't browse. To change the order the rows appear in, drag " +
+                "the addons in the Addons tab.",
         ) {
             withRows.forEach { a ->
                 Text(a.name, Modifier.padding(top = 6.dp, bottom = 4.dp), style = Type.overline.copy(color = Ink.faint))
@@ -1446,18 +1522,30 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
         }
 
         if (page == "Appearance") Panel {
-        ToggleSection("Follow the phone's theme", "Light or dark as the phone is set. The player stays dark either way.", settings.themeMode == "system") {
+        ToggleSection("Follow the phone's theme", "Light or dark as the phone is set. The player stays dark either way.", settings.themeMode == "system",
+            info = "When on, WatchHub switches between its light and dark looks to match the phone's own setting, including on a schedule the " +
+                "phone runs. Turn it off to pin the app to light or dark yourself with the switch below. The video player stays dark either way.",
+        ) {
             set(settings.copy(themeMode = if (it) "system" else if (Ink.isDark) "dark" else "light"))
         }
-        if (settings.themeMode != "system") ToggleSection("Dark theme", "Near-black pages; off for warm paper.", settings.themeMode == "dark") {
+        if (settings.themeMode != "system") ToggleSection("Dark theme", "Near-black pages; off for warm paper.", settings.themeMode == "dark",
+            info = "Pins the app to its dark look (near-black pages) when on, or its light look (warm paper) when off. This only shows while " +
+                "\"Follow the phone's theme\" is off; with that on, the phone decides instead.",
+        ) {
             set(settings.copy(themeMode = if (it) "dark" else "light"))
         }
 
-        ToggleSection("Plain surfaces", "The same colours throughout, without the frosted grain over cards, sheets, buttons and the tab bar.", settings.plainSurfaces) {
+        ToggleSection("Plain surfaces", "The same colours throughout, without the frosted grain over cards, sheets, buttons and the tab bar.", settings.plainSurfaces,
+            info = "Turns off the subtle frosted grain WatchHub paints over cards, sheets, buttons and the tab bar, so those surfaces use one " +
+                "flat colour. A cleaner, simpler look that can also feel a touch faster on older phones.",
+        ) {
             set(settings.copy(plainSurfaces = it))
         }
 
-        Section("Button Colour", "Play, Watch and the app's other main buttons and highlights: ${settings.accent}.") {
+        Section("Button Colour", "Play, Watch and the app's other main buttons and highlights: ${settings.accent}.",
+            info = "The accent colour used for Play, Watch and the app's other main buttons and highlights. Pick any of the shades shown; the " +
+                "choice applies everywhere across the app and is saved for this phone.",
+        ) {
             // Two rows of six: twelve in one would crowd an upright phone.
             com.torrentviewer.core.ACCENT_SHADES.chunked(6).forEachIndexed { row, shades ->
             SpreadRow(if (row > 0) Modifier.padding(top = 10.dp) else Modifier) {
@@ -1475,27 +1563,45 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
             }
         }
 
-        ToggleSection("Floating tab bar", "A pill that hides as you scroll; off for a bar along the bottom.", settings.navStyle == "pill") {
+        ToggleSection("Floating tab bar", "A pill that hides as you scroll; off for a bar along the bottom.", settings.navStyle == "pill",
+            info = "On, the tabs sit in a floating pill that tucks away as you scroll down a page and slides back when you scroll up, leaving " +
+                "more room for content. Off, the tabs stay in a fixed bar along the bottom edge the whole time.",
+        ) {
             set(settings.copy(navStyle = if (it) "pill" else "bar"))
         }
 
-        Section("Tab Bar Look", "Frosted: the bar's own colour with the app's grain. Glass: what scrolls behind it shows through, blurred (Android 12 and later).") {
+        Section("Tab Bar Look", "Frosted: the bar's own colour with the app's grain. Glass: what scrolls behind it shows through, blurred (Android 12 and later).",
+            info = "How the tab bar's background is drawn. Frosted paints the bar in its own colour with the app's subtle grain. Glass lets " +
+                "whatever scrolls behind the bar show through, blurred — this needs Android 12 or later and falls back to Frosted on older phones.",
+        ) {
             BarChoices(NavGlass.CHOICES, NavGlass.CHOICES.indexOf(NavGlass.style)) { NavGlass.choose(NavGlass.CHOICES[it]) }
         }
-        Section("Active Tab", "The chosen tab in the bottom bar: ${NavActive.style}.") {
+        Section("Active Tab", "The chosen tab in the bottom bar: ${NavActive.style}.",
+            info = "How the tab you're on is marked in the bottom bar — for example a filled pill behind it, an underline, or just a brighter " +
+                "icon. Pick the style you find easiest to read at a glance.",
+        ) {
             BarChoices(NavActive.CHOICES, NavActive.CHOICES.indexOf(NavActive.style)) { NavActive.choose(NavActive.CHOICES[it]) }
         }
-        Section("Active Tab Icon", "The chosen tab's icon: in the button colour, or plain white.") {
+        Section("Active Tab Icon", "The chosen tab's icon: in the button colour, or plain white.",
+            info = "Whether the icon of the tab you're on is tinted in your button colour or left plain white. A small touch that pairs with " +
+                "the Active Tab style above.",
+        ) {
             BarChoices(NavActive.ICONS, NavActive.ICONS.indexOf(NavActive.icon)) { NavActive.chooseIcon(NavActive.ICONS[it]) }
         }
-        ToggleSection("Fade header pictures", "The big pictures at the top of Home and of a title's page fade into the page; off for a clean straight line.", HeaderEdge.fade) {
+        ToggleSection("Fade header pictures", "The big pictures at the top of Home and of a title's page fade into the page; off for a clean straight line.", HeaderEdge.fade,
+            info = "On, the large picture at the top of Home and of a title's page melts softly into the page below it. Off, the picture ends " +
+                "on a clean straight edge. Purely a visual preference.",
+        ) {
             HeaderEdge.choose(it)
         }
 
         // "Genres on the home screen" is gone from here (the owner's choice); the choice already made still stands.
         // Read by the lists opened from Home (a genre's, a row's "See all"); kept app-wide, as the phone's taste.
         var noAnimation by remember { mutableStateOf(com.torrentviewer.core.Kv.global(NO_ANIMATION) == "1") }
-        ToggleSection("No Animation Results", "Cartoons and anime are left out of the genre lists and every row's See all. Animation's own list still shows them.", noAnimation) {
+        ToggleSection("No Animation Results", "Cartoons and anime are left out of the genre lists and every row's See all. Animation's own list still shows them.", noAnimation,
+            info = "On, cartoons and anime are left out of the genre lists and every row's \"See all\", so those lists stay live-action. The " +
+                "Animation genre's own list still shows them. This is kept for the whole phone, across profiles.",
+        ) {
             noAnimation = it
             com.torrentviewer.core.Kv.setGlobal(NO_ANIMATION, if (it) "1" else null)
         }
@@ -1507,6 +1613,10 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
             "Every profile, your settings, addons, CloudStream repos and plugins, YouTube sign-in, My List, history and " +
                 "resume points, searches, home genres and intro marks — all in one file. Left out: your downloads (files on " +
                 "this phone) and your API/debrid keys (kept in the phone's secure keystore, so re-enter those once).",
+            info = "Back up writes one JSON file holding every profile, your settings, addons, CloudStream repos and plugins, YouTube " +
+                "sign-in, My List, history and resume points, searches, home genres and intro marks — everything but your downloaded files " +
+                "and your API/debrid keys (those live in the phone's secure keystore, so you re-enter them once after a restore). Restore " +
+                "reads such a file back; reopen the app afterwards to finish applying it. Keep the file safe — it carries your sign-ins.",
         ) {
             val context = LocalContext.current
             val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
