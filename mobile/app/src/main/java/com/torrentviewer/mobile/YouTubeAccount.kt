@@ -74,8 +74,17 @@ import com.composables.icons.lucide.R as L
  */
 object YouTubeAccount {
     private const val ACCOUNT = "youtubeAccount"
-    private val DOMAINS = listOf("youtube.com", "google.com")
+    // The sign-in continues to m.youtube.com (the mobile site), so the signed-in cookies can land on m.youtube.com, not
+    // only www. Reading just www missed them, so the page never saw the session and ✕ saved nothing (the owner caught it).
+    private val YT_HOSTS = listOf("https://www.youtube.com", "https://m.youtube.com", "https://youtube.com")
+    private val GOOGLE_HOSTS = listOf("https://accounts.google.com", "https://www.google.com", "https://google.com")
     private lateinit var app: Context
+
+    /** The cookies set across [hosts], joined — so a cookie on the mobile site is seen alongside www's. */
+    private fun merged(hosts: List<String>): String {
+        val cm = CookieManager.getInstance()
+        return hosts.mapNotNull { cm.getCookie(it)?.takeIf { c -> c.isNotBlank() } }.joinToString("; ")
+    }
 
     private val _account = MutableStateFlow<TubeAccount?>(null)
     /** Who is signed in; null signed out (or not read yet). */
@@ -106,9 +115,13 @@ object YouTubeAccount {
     }
 
     /** Whether the WebView now holds a signed-in Google session (its SAPISID cookie). */
-    // Google's SAPISID comes first, mid-way through signing in; YouTube's own LOGIN_INFO only once it lands back on
-    // YouTube. Both, or yt-dlp is told "login details are needed".
-    fun sessionReady(): Boolean = CookieManager.getInstance().getCookie("https://www.youtube.com").orEmpty().let { "SAPISID=" in it && "LOGIN_INFO=" in it }
+    // Google's SAPISID (or its __Secure-3PAPISID twin) comes first, mid-way through signing in; YouTube's own LOGIN_INFO
+    // (or the __Secure-3PSID login cookie) only once it lands back on YouTube. One of each, or yt-dlp is told "login
+    // details are needed". Read across www AND m.youtube.com: the mobile sign-in lands on m, so the login cookie can be
+    // set there and never seen on www — which left the page waiting and ✕ saving nothing.
+    fun sessionReady(): Boolean = merged(YT_HOSTS).let {
+        ("SAPISID=" in it || "__Secure-3PAPISID=" in it) && ("LOGIN_INFO=" in it || "__Secure-3PSID=" in it)
+    }
 
     /** Keeps the WebView's YouTube and Google cookies as cookies.txt. Whether there was a session to keep. */
     fun save(): Boolean {
@@ -121,16 +134,18 @@ object YouTubeAccount {
 
     /** The WebView's YouTube and Google cookies, written as cookies.txt. Whether there were any. */
     private fun write(): Boolean {
-        val cm = CookieManager.getInstance()
         val far = System.currentTimeMillis() / 1000 + 365L * 24 * 3600
-        val lines = DOMAINS.flatMap { d ->
-            val raw = cm.getCookie("https://www.$d") ?: cm.getCookie("https://$d") ?: return@flatMap emptyList()
-            raw.split(';').mapNotNull { kv ->
+        // Gather each domain's cookies from all of its hosts (www, m and bare), keeping the first value seen per name, so
+        // a login cookie set only on the mobile site makes it into cookies.txt instead of being dropped.
+        fun linesFor(domain: String, hosts: List<String>): List<String> {
+            val seen = HashSet<String>()
+            return hosts.flatMap { h -> CookieManager.getInstance().getCookie(h)?.split(';').orEmpty() }.mapNotNull { kv ->
                 val k = kv.substringBefore('=').trim()
                 val v = kv.substringAfter('=', "").trim()
-                if (k.isEmpty()) null else ".$d\tTRUE\t/\tTRUE\t$far\t$k\t$v"
+                if (k.isEmpty() || !seen.add(k)) null else "$domain\tTRUE\t/\tTRUE\t$far\t$k\t$v"
             }
         }
+        val lines = linesFor(".youtube.com", YT_HOSTS) + linesFor(".google.com", GOOGLE_HOSTS)
         if (lines.isEmpty()) return false
         file().apply { parentFile?.mkdirs() }.writeText("# Netscape HTTP Cookie File\n" + lines.joinToString("\n") + "\n")
         _signedIn.value = true
@@ -140,10 +155,12 @@ object YouTubeAccount {
     fun signOut() {
         file().delete()
         val cm = CookieManager.getInstance()
-        DOMAINS.forEach { d ->
-            cm.getCookie("https://www.$d")?.split(';')?.forEach { kv ->
+        // Expire every cookie on each host the sign-in touched (www, m and bare), so the mobile site's session is cleared
+        // too and the next sign-in starts clean.
+        (YT_HOSTS.map { ".youtube.com" to it } + GOOGLE_HOSTS.map { ".google.com" to it }).forEach { (domain, host) ->
+            cm.getCookie(host)?.split(';')?.forEach { kv ->
                 val k = kv.substringBefore('=').trim()
-                cm.setCookie("https://www.$d", "$k=; Max-Age=0; Domain=.$d; Path=/")
+                if (k.isNotEmpty()) cm.setCookie(host, "$k=; Max-Age=0; Domain=$domain; Path=/")
             }
         }
         cm.flush()
@@ -157,7 +174,9 @@ object YouTubeAccount {
      * SAPISIDHASH as YouTube's web page signs it.
      */
     suspend fun refresh() = withContext(Dispatchers.IO) {
-        val cookies = CookieManager.getInstance().getCookie("https://www.youtube.com") ?: return@withContext
+        val cm = CookieManager.getInstance()
+        // Prefer www's cookies, but fall back to the mobile site's: the sign-in may have left the session only on m.
+        val cookies = cm.getCookie("https://www.youtube.com")?.takeIf { it.isNotBlank() } ?: cm.getCookie("https://m.youtube.com") ?: return@withContext
         val sapisid = Regex("""(?:^|;\s*)(?:__Secure-3PAPISID|SAPISID)=([^;]+)""").find(cookies)?.groupValues?.get(1) ?: return@withContext
         val origin = "https://www.youtube.com"
         val now = System.currentTimeMillis() / 1000
