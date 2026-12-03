@@ -916,7 +916,7 @@ private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifie
                                     .then(if (on && NavActive.style != "Accent") Modifier.grain() else Modifier)
                                     .padding(horizontal = 20.dp, vertical = 8.dp),
                                 contentAlignment = Alignment.Center,
-                            ) { Lc(t.icon, tint = if (on) NavActive.tint else if (Ink.isDark) NAV_DARK_ICON else Ink.muted, size = 24.dp) }
+                            ) { Lc(t.icon, tint = if (on) NavActive.tint else Ink.muted, size = 24.dp) }
                         }
                     }
                 }
@@ -928,9 +928,6 @@ private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifie
 
 /** The floating tab bar in the dark theme: near pitch black, just above the page's #0A0A0A so it still reads apart. */
 internal val NAV_DARK = Color(0xFF0E0E0E)
-
-/** Its tabs' icons in the dark theme: a clear near-white on the near-black bar (the owner's choice — not a dim grey). */
-private val NAV_DARK_ICON = Color(0xFFB5B5B5)
 
 /** A tab announced but not built yet: its icon, its name, and a line saying it's coming. */
 @Composable
