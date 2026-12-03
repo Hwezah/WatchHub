@@ -1001,9 +1001,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                 "sheet shows a note when it had to move.\n\n" +
                 "Auto streams 1080p on Wi-Fi and 720p on mobile data, to balance quality against your data allowance.",
         ) {
-            SpreadRow {
-                com.torrentviewer.core.STREAM_QUALITIES.forEach { q -> Chip(q.ifEmpty { "Auto" }, settings.streamQuality == q, onClick = { set(settings.copy(streamQuality = q)) }) }
-            }
+            PipeChoices(com.torrentviewer.core.STREAM_QUALITIES.map { it to it.ifEmpty { "Auto" } }, settings.streamQuality) { set(settings.copy(streamQuality = it)) }
         }
         // Tube's own: what a YouTube video opens at (the owner's choice), Auto among them.
         Section(
@@ -1013,9 +1011,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                 "video, the nearest one below is used, then the nearest above. Auto hands the choice to YouTube, which adapts the " +
                 "quality up and down as your connection changes — the lightest on data, sharper on Wi-Fi.",
         ) {
-            SpreadRow {
-                com.torrentviewer.core.TUBE_QUALITIES.forEach { q -> Chip(q.ifEmpty { "Auto" }, settings.tubeQuality == q, onClick = { set(settings.copy(tubeQuality = q)) }) }
-            }
+            PipeChoices(com.torrentviewer.core.TUBE_QUALITIES.map { it to it.ifEmpty { "Auto" } }, settings.tubeQuality) { set(settings.copy(tubeQuality = it)) }
         }
         // Two-way choices are switches here, as Grabber's settings are (the owner's choice); three or more stay chips.
         ToggleSection(
@@ -1204,29 +1200,29 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                 "Season downloads pick the same way for each episode. Nothing under 25 MB (trailers, samples) is ever picked.",
             Modifier.padding(bottom = 18.dp), style = Type.meta.copy(color = Ink.faint),
         )
-        PrefRow(
+        PipeRow(
             "Download resolution", listOf("" to "Auto · lightest 720p/1080p", "4K" to "4K", "1080p" to "1080p", "720p" to "720p", "480p" to "480p", "360p" to "360p", "240p" to "240p", "144p" to "144p"), settings.dlQuality,
             info = "The resolution the one-tap Download button grabs on films and episodes, and the one each episode gets in a season download. " +
                 "It is separate from the Streaming resolution (Settings → Playback), so you can stream high and keep lighter files on the phone.\n\n" +
                 "WatchHub looks for a release at this resolution; if none is found it takes the next one up. Auto keeps the download light — the " +
                 "smallest reasonable 720p or 1080p. Only resolutions you allow under Resolutions below are ever picked.",
         ) { set(settings.copy(dlQuality = it)) }
-        PrefRow(
+        PipeRow(
             "Codec", listOf("" to "Any", "x265" to "x265 (HEVC)", "x264" to "x264 (AVC)", "AV1" to "AV1"), settings.dlCodec,
             info = "Which video codec a download prefers. x265 (HEVC) and AV1 make smaller files at the same quality but need a newer phone to " +
                 "play smoothly; x264 (AVC) is the most compatible and plays anywhere. Any lets WatchHub take whichever fits the other rules best.",
         ) { set(settings.copy(dlCodec = it)) }
-        PrefRow(
+        PipeRow(
             "Format", listOf("" to "Any", "MKV" to "MKV", "MP4" to "MP4"), settings.dlFormat,
             info = "The container a download prefers. MP4 plays on almost anything and casts most reliably; MKV holds more (multiple audio and " +
                 "subtitle tracks) but some players and TVs are fussier about it. Any takes whichever fits your other preferences.",
         ) { set(settings.copy(dlFormat = it)) }
-        PrefRow(
+        PipeRow(
             "Subtitles", listOf("" to "Any", "subs" to "With subs"), if (settings.dlSubs) "subs" else "",
             info = "With subs prefers a release that already carries subtitles, so they're saved beside the video. Any ignores subtitles when " +
                 "picking. Either way you can still fetch subtitles separately from a source's ⋮ menu or the player.",
         ) { set(settings.copy(dlSubs = it == "subs")) }
-        PrefRow(
+        PipeRow(
             "Source", listOf("" to "Any", "Torrent" to "Torrent", "Link" to "Direct link"), settings.dlSource,
             info = "Where a download prefers to come from. Direct link starts at once with no seeders to wait on, but links can expire; Torrent " +
                 "keeps working as long as the swarm is healthy. Any lets WatchHub choose, guided by Prefer Direct Links below.",
@@ -2003,6 +1999,36 @@ private fun PrefRow(name: String, options: List<Pair<String, String>>, chosen: S
     PillRow(Modifier.padding(bottom = 20.dp)) {
         options.forEach { (value, label) -> Chip(label, chosen == value, onClick = { onPick(value) }) }
     }
+}
+
+/**
+ * The streaming and download filters shown as plain words split by thin pipes instead of pills (the owner's ask):
+ * `720p | 480p | 360p`, the chosen word lit in the accent colour. Packed from the left and scrolling sideways.
+ */
+@Composable
+private fun PipeChoices(options: List<Pair<String, String>>, chosen: String, onPick: (String) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        options.forEachIndexed { i, (value, label) ->
+            if (i > 0) Text("|", Modifier.padding(horizontal = 12.dp), style = Type.label.copy(color = Ink.faint))
+            val on = chosen == value
+            Text(
+                label,
+                Modifier.clip(RoundedCornerShape(6.dp)).clickable { onPick(value) }.padding(vertical = 6.dp, horizontal = 2.dp),
+                style = Type.label.copy(color = if (on) Ink.accent else Ink.muted, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium),
+                maxLines = 1, softWrap = false,
+            )
+        }
+    }
+}
+
+/** A filter row as pipe-split words: its name (and an optional ⓘ), then [PipeChoices]. A drop-in for [PrefRow] where pills aren't wanted. */
+@Composable
+private fun PipeRow(name: String, options: List<Pair<String, String>>, chosen: String, info: String? = null, onPick: (String) -> Unit) {
+    SettingTitle(name, info, Modifier.padding(bottom = 10.dp))
+    Box(Modifier.padding(bottom = 20.dp)) { PipeChoices(options, chosen, onPick) }
 }
 
 /** An on/off setting: its name and what it does on the left (with an optional ⓘ), the switch on the right. */
