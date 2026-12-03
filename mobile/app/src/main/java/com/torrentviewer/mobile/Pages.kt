@@ -952,13 +952,13 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
             "Storage for one film",
             "How much of a film may sit on this phone at once. When it fills, what you've watched is let go to make room. Auto uses the free space, keeping a few GB spare.",
         ) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PillRow {
                 CACHE_CAPS.forEach { mb -> Chip(cacheCapLabel(mb), settings.cacheCapMb == mb, onClick = { set(settings.copy(cacheCapMb = mb)) }) }
             }
         }
 
         Section("Buffer before playing", "Larger starts slower but is steadier on a weak swarm.") {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PillRow {
                 listOf(1, 4, 8, 16).forEach { mb -> Chip("$mb MB", settings.prepareMb == mb, onClick = { set(settings.copy(prepareMb = mb)) }) }
             }
         }
@@ -972,7 +972,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
         )
         LEAVE_OUT.forEach { (heading, choices) ->
             Text(heading, Modifier.padding(top = 8.dp, bottom = 6.dp), style = Type.overline.copy(color = Ink.faint))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PillRow {
                 choices.forEach { (key, label) ->
                     val out = key in settings.leaveOut
                     Chip(label, out, onClick = { set(settings.copy(leaveOut = if (out) settings.leaveOut - key else settings.leaveOut + key)) }, icon = if (out) L.drawable.lucide_ic_x else null, compact = true)
@@ -1205,7 +1205,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
             Modifier.padding(bottom = 18.dp), style = Type.meta.copy(color = Ink.faint),
         )
         PrefRow(
-            "Download resolution", listOf("" to "Auto · lightest 720p/1080p", "4K" to "4K", "1080p" to "1080p", "720p" to "720p", "480p" to "480p", "360p" to "360p", "240p" to "240p"), settings.dlQuality,
+            "Download resolution", listOf("" to "Auto · lightest 720p/1080p", "4K" to "4K", "1080p" to "1080p", "720p" to "720p", "480p" to "480p", "360p" to "360p", "240p" to "240p", "144p" to "144p"), settings.dlQuality,
             info = "The resolution the one-tap Download button grabs on films and episodes, and the one each episode gets in a season download. " +
                 "It is separate from the Streaming resolution (Settings → Playback), so you can stream high and keep lighter files on the phone.\n\n" +
                 "WatchHub looks for a release at this resolution; if none is found it takes the next one up. Auto keeps the download light — the " +
@@ -1249,7 +1249,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
         )
         SpreadRow {
             Chip("Any", settings.batchResolutions.isEmpty(), onClick = { set(settings.copy(batchResolutions = emptySet())) })
-            listOf("4K", "1080p", "720p", "480p", "360p", "240p").forEach { q ->
+            listOf("4K", "1080p", "720p", "480p", "360p", "240p", "144p").forEach { q ->
                 Chip(q, q in settings.batchResolutions, onClick = {
                     set(settings.copy(batchResolutions = if (q in settings.batchResolutions) settings.batchResolutions - q else settings.batchResolutions + q))
                 })
@@ -1705,7 +1705,7 @@ fun StremioSection(me: Profile, onLater: (() -> Unit)? = null) {
         }
         note?.let { Text(it, Modifier.padding(top = 8.dp), style = Type.meta.copy(color = Ink.faint)) }
     }
-    if (onLater == null) Section("Stremio account", hint, body)
+    if (onLater == null) Section("Stremio account", hint, content = body)
     else Column(Modifier.fillMaxWidth().padding(bottom = 14.dp).background(Ink.surface, RoundedCornerShape(8.dp)).padding(CARD)) {
         Text("Bring your Stremio library", style = Type.title.copy(fontWeight = FontWeight.Bold))
         Text(hint, Modifier.padding(top = 4.dp, bottom = 12.dp), style = Type.meta.copy(color = Ink.faint))
@@ -1972,6 +1972,17 @@ private fun OverlineTitle(name: String, info: String? = null, modifier: Modifier
         Text(name, style = Type.overline.copy(color = Ink.faint))
         if (info != null) InfoDot(name, info)
     }
+}
+
+/** A single row of pills that scrolls sideways when they don't fit, instead of wrapping onto more rows (the owner's ask). */
+@Composable
+private fun PillRow(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    Row(
+        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
 }
 
 /** One preference: its name (and an optional ⓘ), then a chip per value, the chosen one lit. */

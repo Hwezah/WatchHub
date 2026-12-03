@@ -5,8 +5,8 @@ package com.torrentviewer.core
  * Pure, tested on the JVM.
  */
 
-/** The streaming resolutions offered: "" is Auto. */
-val STREAM_QUALITIES = listOf("", "4K", "1080p", "720p", "480p")
+/** The streaming resolutions offered: "" is Auto. The full common ladder, so low-data choices are there too (the owner's ask). */
+val STREAM_QUALITIES = listOf("", "4K", "1080p", "720p", "480p", "360p", "240p", "144p")
 
 /** A resolution's height: "4K" and "2160p" 2160, "720p" 720; null for one not known ("SD", "CAM", none). */
 fun resolutionOf(quality: String?): Int? = when {
@@ -107,7 +107,7 @@ fun foldCopies(hits: List<Hit>, rank: (Hit) -> Int = { 0 }): List<Pair<Hit, List
 }
 
 /** Tube's resolutions (Settings → Playback): "" is Auto, YouTube's own adaptive stream. */
-val TUBE_QUALITIES = listOf("", "1080p", "720p", "480p", "360p")
+val TUBE_QUALITIES = listOf("", "4K", "1080p", "720p", "480p", "360p", "240p", "144p")
 
 /**
  * Which of [heights] (a video's offered resolutions) Tube opens at for [wanted] ("720p"): that one, else the nearest below
