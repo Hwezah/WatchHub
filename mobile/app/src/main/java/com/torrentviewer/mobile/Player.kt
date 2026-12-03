@@ -1484,7 +1484,7 @@ private fun EpisodeRow(ep: Episode, fallback: String?, here: Boolean, seen: Doub
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 Box(Modifier.width(thumbW).aspectRatio(16f / 9f).clip(RoundedCornerShape(4.dp)).background(Color.Black)) {
                     Artwork(ep.thumbnail ?: fallback, ep.name, Modifier.fillMaxSize(), fill = false)
-                    if (seen > 0 && !watched) ProgressLine(seen.toFloat(), Modifier.align(Alignment.BottomStart))
+                    if (seen > 0 && !watched && !here) ProgressLine(seen.toFloat(), Modifier.align(Alignment.BottomStart))
                     if (watched) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(18.dp).clip(CircleShape).background(Ink.good), contentAlignment = Alignment.Center) {
                         Lc(L.drawable.lucide_ic_check, tint = Color.White, size = 12.dp)
                     }
@@ -1537,7 +1537,7 @@ private fun EqBars(color: Color) {
                 animationSpec = infiniteRepeatable(tween(ms, easing = FastOutSlowInEasing), RepeatMode.Reverse),
                 label = "bar$i",
             )
-            Box(Modifier.width(4.dp).fillMaxHeight(h).clip(RoundedCornerShape(2.dp)).background(color))
+            Box(Modifier.width(2.5.dp).fillMaxHeight(h).clip(RoundedCornerShape(2.dp)).background(color))
         }
     }
 }
