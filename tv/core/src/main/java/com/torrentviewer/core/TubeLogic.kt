@@ -198,6 +198,82 @@ fun agoText(at: Long, now: Long = System.currentTimeMillis()): String {
     }
 }
 
+/**
+ * One video read as an episode of a series: the series name as the title shows it, a [key] that groups episodes of
+ * the same series however their titles are punctuated, and where it sits ([season], 0 when none is stated, then
+ * [number]). Parsed by [tubeEpisode]; used to list the episodes that follow one in Up Next.
+ */
+data class TubeEpisode(val series: String, val key: String, val season: Int, val number: Int)
+
+/**
+ * The episode markers a YouTube title uses, tried in this order (the first that matches wins, so "Episode 5" is read
+ * as episode 5, not the "#" in a later "#1"). "SxxEyy" carries a season; the rest are a plain number. Word boundaries
+ * keep "ep" out of "recap" and "part" out of "apart".
+ */
+private val EPISODE_MARKERS = listOf(
+    Regex("""\bS(\d{1,3})\s*[\s·:xX-]?\s*E(\d{1,4})\b""", RegexOption.IGNORE_CASE),
+    Regex("""\bepisode\s*#?\s*(\d{1,4})\b""", RegexOption.IGNORE_CASE),
+    Regex("""\bep\.?\s*#?\s*(\d{1,4})\b""", RegexOption.IGNORE_CASE),
+    Regex("""\bpart\s*#?\s*(\d{1,4})\b""", RegexOption.IGNORE_CASE),
+    Regex("""\bpt\.?\s*#?\s*(\d{1,4})\b""", RegexOption.IGNORE_CASE),
+    Regex("""\bchapter\s*#?\s*(\d{1,4})\b""", RegexOption.IGNORE_CASE),
+    Regex("""#(\d{1,4})\b"""),
+)
+
+/** Separators to peel off a series name once the episode marker is cut out of the title. */
+private val TITLE_TRIM = charArrayOf(' ', '-', '–', '—', ':', '|', '.', ',', '(', ')', '[', ']', '{', '}', '#', '•', '·', '"', '\'')
+
+/** The series name read from [title] with the marker at [range] removed: the words before the marker, or — when the
+ *  marker opens the title — the words after it. */
+private fun seriesName(title: String, range: IntRange): String {
+    fun clean(s: String) = s.trim().trim(*TITLE_TRIM).trim()
+    // ponytail: when the show name sits after the marker ("Episode 5: Some Subtitle") the subtitle becomes the key,
+    // so differently-subtitled episodes won't group. Rare (most series lead with the show name) and Up Next only
+    // lists, never auto-plays, so a stray suggestion is low harm. Revisit if users report missed series.
+    return clean(title.substring(0, range.first)).ifBlank { clean(title.substring(range.last + 1)) }
+}
+
+/** A series name reduced to a match key: lower-case, punctuation to single spaces, trimmed ("The Boys!" == "the boys"). */
+fun seriesKey(name: String): String =
+    name.lowercase(Locale.ROOT).replace(Regex("""[^a-z0-9]+"""), " ").trim()
+
+/**
+ * [title] read as one episode of a series, or null when no episode marker is found (a one-off video). The number must
+ * be 1..9999, so a year ("...of 2024") or a huge count isn't mistaken for an episode.
+ */
+fun tubeEpisode(title: String): TubeEpisode? {
+    val t = title.trim()
+    for ((i, re) in EPISODE_MARKERS.withIndex()) {
+        val m = re.find(t) ?: continue
+        val season = if (i == 0) m.groupValues[1].toInt() else 0
+        val number = (if (i == 0) m.groupValues[2] else m.groupValues[1]).toInt()
+        if (number !in 1..9999) continue
+        val series = seriesName(t, m.range).ifBlank { t }
+        val key = seriesKey(series)
+        if (key.isBlank()) continue
+        return TubeEpisode(series, key, season, number)
+    }
+    return null
+}
+
+/**
+ * From [candidates], the episodes of the same series as [current] that come after it, in order (by season then
+ * number), one video per episode (a channel may re-upload), never [current] itself. Empty when [current] isn't
+ * episodic. Pure: the caller supplies the pool (a playlist's videos, or the uploader's), this picks and orders.
+ */
+fun followingEpisodes(current: TubeVideo, candidates: List<TubeVideo>): List<TubeVideo> {
+    val cur = tubeEpisode(current.title) ?: return emptyList()
+    val ordered = candidates.asSequence()
+        .filter { it.id != current.id }
+        .mapNotNull { v -> tubeEpisode(v.title)?.let { v to it } }
+        .filter { (_, e) -> e.key == cur.key && (e.season > cur.season || (e.season == cur.season && e.number > cur.number)) }
+        .sortedWith(compareBy({ it.second.season }, { it.second.number }))
+        .toList()
+    val seenOrdinal = HashSet<Pair<Int, Int>>()
+    val seenId = HashSet<String>()
+    return ordered.filter { (v, e) -> seenOrdinal.add(e.season to e.number) && seenId.add(v.id) }.map { it.first }
+}
+
 /** The signed-in YouTube account: its name, @handle and picture. */
 data class TubeAccount(val name: String, val handle: String?, val photo: String?)
 

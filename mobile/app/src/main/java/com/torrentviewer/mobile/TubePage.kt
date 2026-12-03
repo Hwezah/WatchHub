@@ -840,6 +840,9 @@ private fun WatchPage(start: TubeVideo, onClose: () -> Unit, onOpen: (TubeVideo)
     // and so on — as YouTube's own list keeps going.
     val upNext = remember(start.id) { mutableStateListOf<TubeVideo>() }
     var moreLoading by remember(start.id) { mutableStateOf(false) }
+    // When this video is one episode of a series, the episodes that follow it, listed above Up Next to tap (the owner's
+    // ask: never auto-played). Read once the details are in, so a slow channel fetch doesn't hold up the page.
+    val following = remember(start.id) { mutableStateListOf<TubeVideo>() }
     val watchList = rememberLazyListState()
     val nearEnd by remember(start.id) { derivedStateOf { watchList.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= watchList.layoutInfo.totalItemsCount - 4 } ?: false } }
     LaunchedEffect(nearEnd, upNext.size) {
@@ -866,6 +869,12 @@ private fun WatchPage(start: TubeVideo, onClose: () -> Unit, onOpen: (TubeVideo)
                 ?: d.qualities.firstOrNull { it.hls } ?: d.qualities.filter { it.height in 1..720 }.maxByOrNull { it.height } ?: d.qualities.firstOrNull()
             Tube.watched(d.video)
         }.onFailure { error = tubeError(it) }
+    }
+    // The following episodes, keyed on the details so it runs once they (and any playlist the page names) are in.
+    LaunchedEffect(start.id, details) {
+        val list = runCatching { Tube.seriesQueue(details?.video ?: start, details?.playlist) }.getOrDefault(emptyList())
+        following.clear()
+        following += list
     }
 
     // The phone turned sideways is full screen too, with its controls (as YouTube does); turned back, it isn't.
@@ -906,7 +915,8 @@ private fun WatchPage(start: TubeVideo, onClose: () -> Unit, onOpen: (TubeVideo)
             ) {
                 val q = quality
                 when {
-                    q != null && d != null -> TubePlayer(d.video, q, speed, autoplay = !resumed, full = showFull, onEnded = { d.related.firstOrNull()?.let(onOpen) })
+                    // The owner's choice: a finished video does not jump to the next by itself — Up Next is a list to tap.
+                    q != null && d != null -> TubePlayer(d.video, q, speed, autoplay = !resumed, full = showFull, onEnded = {})
                     error != null -> Artwork(start.thumb, start.title, Modifier.fillMaxSize())
                     else -> {
                         Artwork(start.thumb, start.title, Modifier.fillMaxSize())
@@ -973,9 +983,16 @@ private fun WatchPage(start: TubeVideo, onClose: () -> Unit, onOpen: (TubeVideo)
                         )
                     }
                     error?.let { e -> item { Retry(e) { round++ } } }
-                    if (d != null && upNext.isNotEmpty()) {
+                    // This video's own series first (the episodes that follow it), then YouTube's Up Next — with the
+                    // series' episodes kept out of it so none shows twice.
+                    if (following.isNotEmpty()) {
+                        item { Text("Next in this series", Modifier.padding(top = 20.dp, bottom = 12.dp), style = Type.title.copy(fontWeight = FontWeight.Bold)) }
+                        items(following, key = { "ep-" + it.id }) { SmallVideoRow(it, onOpen, onMenu) }
+                    }
+                    val related = upNext.filter { u -> following.none { it.id == u.id } }
+                    if (d != null && related.isNotEmpty()) {
                         item { Text("Up Next", Modifier.padding(top = 20.dp, bottom = 12.dp), style = Type.title.copy(fontWeight = FontWeight.Bold)) }
-                        items(upNext, key = { "rel-" + it.id }) { SmallVideoRow(it, onOpen, onMenu) }
+                        items(related, key = { "rel-" + it.id }) { SmallVideoRow(it, onOpen, onMenu) }
                         if (moreLoading) item { Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { Spinner(size = 28.dp) } }
                     }
                 }
@@ -1034,7 +1051,8 @@ private fun TubeAction(icon: Int, label: String, on: Boolean = false, onClick: (
 
 /**
  * The video, in Media3 as the trailers play ([TrailerControls] over it): picture-only and sound joined, or HLS.
- * Starts where it was left; a change of quality carries on at the same moment. [onEnded]: the next video.
+ * Starts where it was left; a change of quality carries on at the same moment. [onEnded] fires when the video
+ * finishes (now a no-op — the owner's choice is not to auto-play the next; Up Next is a list to tap).
  */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable

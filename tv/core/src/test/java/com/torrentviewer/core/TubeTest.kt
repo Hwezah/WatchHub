@@ -97,6 +97,35 @@ class TubeTest {
         assertNull(parseAccountMenu("""{"actions":[]}"""))
     }
 
+    @Test fun episodeParsing() {
+        assertEquals(TubeEpisode("The Boys", "the boys", 0, 5), tubeEpisode("The Boys - Episode 5"))
+        assertEquals(5, tubeEpisode("The Boys  Ep. 5: Finale")?.number)
+        assertEquals("the boys", tubeEpisode("The Boys  Ep. 5: Finale")?.key)
+        assertEquals(2 to 5, tubeEpisode("My Show S02E05 recap")?.let { it.season to it.number })
+        assertEquals(3, tubeEpisode("Survival Series Part 3")?.number)
+        assertEquals(7, tubeEpisode("Daily Vlog #7")?.number)
+        assertEquals(12, tubeEpisode("Minecraft Hardcore — Chapter 12")?.number)
+        // No marker, and a year is not an episode.
+        assertNull(tubeEpisode("Top 10 Movies of 2024"))
+        assertNull(tubeEpisode("How to cook perfect rice"))
+        assertNull(tubeEpisode("recap of the season"))
+    }
+
+    @Test fun followingSeriesEpisodes() {
+        fun ep(id: String, title: String) = TubeVideo(id, title, "X", "https://www.youtube.com/channel/UCX")
+        val current = ep("a", "The Boys - Episode 2")
+        val pool = listOf(
+            ep("b", "The Boys - Episode 1"),   // before: left out
+            ep("c", "The Boys - Episode 3"),
+            ep("d", "The Boys: Episode 4"),     // different punctuation, same series
+            ep("e", "Other Show - Episode 5"),  // other series: left out
+            ep("f", "The Boys - Episode 3"),    // a re-upload of 3: only one kept
+            ep("a", "The Boys - Episode 2"),    // the current one: left out
+        )
+        assertEquals(listOf("c", "d"), followingEpisodes(current, pool).map { it.id })
+        assertEquals(emptyList<TubeVideo>(), followingEpisodes(ep("z", "A one-off video"), pool))
+    }
+
     @Test fun flatFeed() {
         val json = """{"entries":[
             {"id":"abcdefghijk","url":"https://www.youtube.com/watch?v=abcdefghijk","title":"A","channel":"Ch","channel_url":"https://www.youtube.com/channel/UC1234567890123456789012","duration":61.0,"view_count":10,"thumbnails":[{"url":"https://i.ytimg.com/s.jpg","height":90},{"url":"https://i.ytimg.com/b.jpg","height":360}]},

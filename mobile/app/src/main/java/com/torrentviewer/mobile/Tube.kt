@@ -54,7 +54,8 @@ data class TubePage(val videos: List<TubeVideo>, val links: List<TubeLink> = emp
 /** One way to watch: [video] alone (picture and sound, or HLS) or picture-only with [audio] beside it. */
 data class TubeQuality(val label: String, val height: Int, val video: String, val audio: String? = null, val hls: Boolean = false)
 
-/** Everything the video page shows, and the ways to play it. */
+/** Everything the video page shows, and the ways to play it. [playlist]: a playlist the page names the video as part
+ *  of (the series it belongs to), when there is one — Up Next reads its following episodes from there first. */
 data class TubeDetails(
     val video: TubeVideo,
     val description: String,
@@ -62,6 +63,7 @@ data class TubeDetails(
     val subscribers: Long,
     val qualities: List<TubeQuality>,
     val related: List<TubeVideo>,
+    val playlist: String? = null,
 )
 
 /** A channel's page: its banner, picture, numbers, and the tabs it has. */
@@ -271,7 +273,10 @@ object Tube {
             (runCatching { info.uploadDate?.instant?.toEpochMilli() }.getOrNull()?.let { com.torrentviewer.core.agoText(it) } ?: info.textualUploadDate),
             runCatching { info.uploadDate?.instant?.toEpochMilli() }.getOrNull() ?: 0, live,
         )
-        TubeDetails(video, info.description?.content.orEmpty(), info.likeCount, info.uploaderSubscriberCount, qualities(info), split(info.relatedItems).first)
+        val (relVideos, relLinks) = split(info.relatedItems)
+        // A playlist among the related items is the series YouTube says this video belongs to: its first one.
+        val playlist = relLinks.firstOrNull { !it.channel }?.url
+        TubeDetails(video, info.description?.content.orEmpty(), info.likeCount, info.uploaderSubscriberCount, qualities(info), relVideos, playlist)
     }
 
     /** The tallest picture played: a phone's screen doesn't need 4K, and YouTube's 1440p and up is VP9/AV1 only. */
@@ -319,6 +324,37 @@ object Tube {
         ready()
         StreamInfo.getInfo(yt, "https://www.youtube.com/watch?v=$id").videoOnlyStreams.orEmpty()
             .filter { it.isUrl && it.format == MediaFormat.MPEG_4 && it.height in 1..MOST_HEIGHT }.map { it.height }.distinct().sortedDescending()
+    }
+
+    /**
+     * The episodes that follow [video] in its series, for Up Next to list (never auto-play). Nothing when its title
+     * carries no episode marker. The pool is the playlist the page names it part of ([playlistUrl]) if that yields
+     * following episodes, otherwise the uploader's own videos — matched and ordered by [followingEpisodes].
+     */
+    suspend fun seriesQueue(video: TubeVideo, playlistUrl: String?): List<TubeVideo> = withContext(Dispatchers.IO) {
+        if (com.torrentviewer.core.tubeEpisode(video.title) == null) return@withContext emptyList()
+        if (playlistUrl != null) {
+            val fromList = runCatching { com.torrentviewer.core.followingEpisodes(video, playlistAll(playlistUrl, cap = 100).second) }.getOrDefault(emptyList())
+            if (fromList.isNotEmpty()) return@withContext fromList
+        }
+        val uploads = runCatching { video.channelUrl?.let { channelUploads(it) } ?: emptyList() }.getOrDefault(emptyList())
+        com.torrentviewer.core.followingEpisodes(video, uploads)
+    }
+
+    /** The uploader's own videos — its Videos tab, the first [pages] pages — enough to find a series' other episodes. */
+    private suspend fun channelUploads(url: String, pages: Int = 3): List<TubeVideo> = withContext(Dispatchers.IO) {
+        ready()
+        val page = channel(url)
+        val handler = page.videos ?: return@withContext emptyList()
+        val out = ArrayList<TubeVideo>()
+        var tp: TubePage? = channelTab(handler, page.channel)
+        var n = 0
+        while (tp != null && n < pages) {
+            out += tp.videos
+            tp = tp.next?.invoke()
+            n++
+        }
+        out
     }
 
     /** A channel's page: name, picture, banner, subscribers, and its Videos and Playlists tabs. */
