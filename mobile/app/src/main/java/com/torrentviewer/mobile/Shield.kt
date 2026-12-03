@@ -139,6 +139,8 @@ object Vpn {
     private const val ON = "vpnOn"
     private const val ONLY_APP = "vpnOnlyApp"
     private const val BLOCK_ADS = "vpnBlockAds"
+    // Set once the whole-phone VPN has been forced off for installs that carried it on from before (see init).
+    private const val RESET_ONCE = "vpnResetOnce"
     private lateinit var app: Context
     private var backend: GoBackend? = null
 
@@ -158,6 +160,15 @@ object Vpn {
     fun init(context: Context) {
         if (::app.isInitialized) return
         app = context.applicationContext
+        // One-time: the whole-phone VPN is off by default, so an install that had it on from a previous build is turned
+        // off once here (the owner's ask). Reversible — the VPN page turns either back on. Runs before the restart below,
+        // so nothing comes back up.
+        if (Kv.global(RESET_ONCE) != "1") {
+            Kv.setGlobal(RESET_ONCE, "1")
+            Kv.setGlobal(ON, "0")
+            Kv.setGlobal(BLOCK_ADS, "0")
+            runCatching { AdShield.stop(app) }
+        }
         if (Kv.global(ON) == "1" && hasConfig() && VpnService.prepare(app) == null) connect()
         // No WireGuard to bring back, but ad blocking left on: the DNS-only shield comes up (if Android still allows it).
         else if (blockAds && AdShield.ready(app)) AdShield.start(app)
