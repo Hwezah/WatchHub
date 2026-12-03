@@ -929,8 +929,8 @@ private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifie
 /** The floating tab bar in the dark theme: near pitch black, just above the page's #0A0A0A so it still reads apart. */
 internal val NAV_DARK = Color(0xFF0E0E0E)
 
-/** Its tabs' icons in the dark theme: a muted grey, quieter than the app's usual muted text on the near-black bar. */
-private val NAV_DARK_ICON = Color(0xFF6E6E6E)
+/** Its tabs' icons in the dark theme: a clear near-white on the near-black bar (the owner's choice — not a dim grey). */
+private val NAV_DARK_ICON = Color(0xFFECECEC)
 
 /** A tab announced but not built yet: its icon, its name, and a line saying it's coming. */
 @Composable
