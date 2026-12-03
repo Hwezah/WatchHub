@@ -986,32 +986,6 @@ fun BarChoices(labels: List<String>, chosen: Int?, modifier: Modifier = Modifier
     )
 }
 
-/**
- * The same pipe-split words as [BarChoices], but any number can be on at once (Resolution takes several): [on] says which,
- * and a tap toggles that one. The look is identical — a coloured bar between, an accent dot and bold on each chosen word.
- */
-@Composable
-fun BarToggles(labels: List<String>, on: (Int) -> Boolean, modifier: Modifier = Modifier, spread: Boolean = false, onPick: (Int) -> Unit) {
-    val bars = listOf(Ink.accent, Ink.download, Ink.muted, Ink.good)
-    val content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
-        labels.forEachIndexed { i, label ->
-            if (i > 0) Box(Modifier.size(width = 2.dp, height = 18.dp).clip(RoundedCornerShape(1.dp)).background(bars[(i - 1) % bars.size].copy(alpha = 0.8f)))
-            val sel = on(i)
-            Row(
-                Modifier.clip(RoundedCornerShape(4.dp)).clickable { onPick(i) }.padding(horizontal = 4.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (sel) Box(Modifier.padding(end = 6.dp).size(6.dp).clip(CircleShape).background(Ink.accent))
-                Text(label, style = Type.label.copy(color = if (sel) Ink.accent else Ink.muted, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium))
-            }
-        }
-    }
-    if (spread) SpreadRow(modifier, content = content) else Row(
-        modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = content,
-    )
-}
-
 /** A list card's colour (downloads, sources): nearly the page's own, a breath lighter, grain over it (the owner's choice). */
 val CARD_FACE: Color
     // The settings sections' own colour (the owner's choice): one card colour across the app.

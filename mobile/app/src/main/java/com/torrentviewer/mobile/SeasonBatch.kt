@@ -336,8 +336,12 @@ fun BatchSheet(title: Title, season: Int, say: (String) -> Unit, onDismiss: () -
     LaunchedEffect(title.imdb, season) { SeasonBatch.begin(title, season) }
     val scanned by SeasonBatch.scan.collectAsState()
     val scan = scanned?.takeIf { it.titleImdb == title.imdb && it.season == season }
-    // Seeded with the resolutions chosen in Settings → Preferred download (none = the smart per-episode pick).
-    var filter by remember(title.imdb, season) { mutableStateOf(BatchFilter(qualities = com.torrentviewer.core.SettingsStore.value.value.batchResolutions)) }
+    // Seeded with the resolution chosen in Settings → Preferred download — the highest, if several — as the one in accent
+    // (none set = the smart per-episode pick, "Any"). Single-select here, like the Codec/Format/Source rows below.
+    var filter by remember(title.imdb, season) {
+        mutableStateOf(BatchFilter(qualities = com.torrentviewer.core.SettingsStore.value.value.batchResolutions
+            .sortedByDescending { com.torrentviewer.core.resolutionOf(it) ?: 0 }.take(1).toSet()))
+    }
     // No filter chosen: each episode gets what Settings → Preferred download would pick for it — the preferred
     // resolution, else the next one up, then codec, format… as preferences, so every episode with anything gets
     // something. A chip tapped below is a hard choice instead: only releases with it.
@@ -394,20 +398,23 @@ fun BatchSheet(title: Title, season: Int, say: (String) -> Unit, onDismiss: () -
             // takes only episodes with a release at a chosen resolution (a hard filter, seeded from Settings → Preferred
             // download). The chosen resolutions are always shown and ticked — plus any found — even when this season has
             // none of them, with "· 0", so a 480p set in Settings never looks like it reverted to 720p (the owner caught it).
-            if (options[0].isNotEmpty() || filter.qualities.isNotEmpty()) {
+            // Every resolution this season could use: those found, plus any set in Settings → Preferred download and the one
+            // chosen here — always shown, so excluding one recolours it white instead of hiding it (the owner's ask). The
+            // chosen one is in accent like the filters below; "· 0" means none turned up yet. Single-select.
+            val foundMap = options[0].toMap()
+            val settingsRes = com.torrentviewer.core.SettingsStore.value.value.batchResolutions
+            val allRes = (options[0].map { it.first } + settingsRes + filter.qualities).distinct()
+                .sortedByDescending { com.torrentviewer.core.resolutionOf(it) ?: 0 }
+            if (allRes.isNotEmpty()) {
                 Text("Resolution", Modifier.padding(top = 8.dp, bottom = 6.dp), style = Type.overline.copy(color = Ink.faint))
-                val foundMap = options[0].toMap()
-                // Chosen resolutions: only those, with their found count (the owner's ask — hide the rest). None
-                // chosen (Any): every resolution found, to pick from.
-                val resChips = if (filter.qualities.isEmpty()) options[0]
-                    else filter.qualities.map { it to (foundMap[it] ?: 0) }.sortedByDescending { com.torrentviewer.core.resolutionOf(it.first) ?: 0 }
-                // Pipe-split words, like the filters below — not pills — but several can be on at once (the owner's ask).
-                BarToggles(
-                    listOf("Any") + resChips.map { (q, n) -> if (n > 0) "$q · $n" else "$q · 0" },
-                    on = { i -> if (i == 0) filter.qualities.isEmpty() else resChips[i - 1].first in filter.qualities },
-                ) { i ->
-                    filter = if (i == 0) filter.copy(qualities = emptySet())
-                    else resChips[i - 1].first.let { q -> filter.copy(qualities = if (q in filter.qualities) filter.qualities - q else filter.qualities + q) }
+                val chosenRes = filter.qualities.firstOrNull()
+                val values = listOf<String?>(null) + allRes
+                BarChoices(listOf("Any") + allRes.map { q -> "$q · ${foundMap[q] ?: 0}" }, values.indexOf(chosenRes).takeIf { it >= 0 }) { i ->
+                    val picked = values[i]
+                    // Tapping the chosen one again clears to Any, like the other filters; otherwise only it is chosen.
+                    filter = filter.copy(qualities = if (picked == null || filter.qualities == setOf(picked)) emptySet() else setOf(picked))
+                    // Picked a resolution the season hasn't turned up yet: ask every source again, now looking for it.
+                    if (picked != null && (foundMap[picked] ?: 0) == 0) { say("Looking again for $picked…"); SeasonBatch.begin(title, season, again = true) }
                 }
             }
             FilterRow("Codec", options[1], filter.codec, label = ::codecLabel) { filter = filter.copy(codec = it) }
