@@ -1480,6 +1480,14 @@ private fun EpisodeRow(ep: Episode, fallback: String?, here: Boolean, seen: Doub
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                // A couple of lines of the episode's own synopsis, so a row is more than a title (the owner's choice).
+                ep.overview?.trim()?.takeIf { it.isNotEmpty() }?.let { blurb ->
+                    Text(
+                        blurb, Modifier.padding(top = 3.dp),
+                        style = Type.meta.copy(color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, lineHeight = 16.sp),
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 if (watched) Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Lc(L.drawable.lucide_ic_check, tint = Ink.good, size = 13.dp)
                     Text(" Watched", style = Type.meta.copy(color = Ink.good, fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
