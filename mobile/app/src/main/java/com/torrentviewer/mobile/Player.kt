@@ -1461,39 +1461,52 @@ private fun EpisodesPanel(title: Title, playing: Episode?, onPlay: (Episode) -> 
 @Composable
 private fun EpisodeRow(ep: Episode, fallback: String?, here: Boolean, seen: Double, onClick: () -> Unit) {
     val watched = isWatched(seen)
+    val portrait = isPortraitPhone()
     // Smaller thumbnails on an upright phone (the owner's choice); full size on its side.
-    val thumbW = if (isPortraitPhone()) 96.dp else 128.dp
+    val thumbW = if (portrait) 96.dp else 128.dp
+    val blurb = ep.overview?.trim().orEmpty()
+    val blurbStyle = Type.meta.copy(color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, lineHeight = 16.sp)
+    // The synopsis starts under the title beside the poster, then spills full width under the poster (the owner's choice,
+    // like a magazine wrap). Compose can't flow text around a box, so we lay as many lines as fit beside the poster, then
+    // measure where they were cut and carry the rest below. The side text always gets the whole blurb, so this never loops.
+    val besideLines = if (portrait) 2 else 3
+    var besideEnd by remember(blurb) { mutableStateOf(blurb.length) }
     Tap(onClick, Modifier.fillMaxWidth(), RoundedCornerShape(7.dp)) {
         // The one playing stands out in a frosted accent wash (the owner's choice: the dark fill was too faint to notice).
-        Row(Modifier.fillMaxWidth().then(if (here) Modifier.background(Ink.accent.copy(alpha = 0.16f)).grain() else Modifier).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(thumbW).aspectRatio(16f / 9f).clip(RoundedCornerShape(4.dp)).background(Color.Black)) {
-                Artwork(ep.thumbnail ?: fallback, ep.name, Modifier.fillMaxSize(), fill = false)
-                if (seen > 0 && !watched) ProgressLine(seen.toFloat(), Modifier.align(Alignment.BottomStart))
-                if (watched) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(18.dp).clip(CircleShape).background(Ink.good), contentAlignment = Alignment.Center) {
-                    Lc(L.drawable.lucide_ic_check, tint = Color.White, size = 12.dp)
+        Column(Modifier.fillMaxWidth().then(if (here) Modifier.background(Ink.accent.copy(alpha = 0.16f)).grain() else Modifier).padding(6.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                Box(Modifier.width(thumbW).aspectRatio(16f / 9f).clip(RoundedCornerShape(4.dp)).background(Color.Black)) {
+                    Artwork(ep.thumbnail ?: fallback, ep.name, Modifier.fillMaxSize(), fill = false)
+                    if (seen > 0 && !watched) ProgressLine(seen.toFloat(), Modifier.align(Alignment.BottomStart))
+                    if (watched) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(18.dp).clip(CircleShape).background(Ink.good), contentAlignment = Alignment.Center) {
+                        Lc(L.drawable.lucide_ic_check, tint = Color.White, size = 12.dp)
+                    }
                 }
-            }
-            Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                Text(
-                    "${ep.episode}. ${ep.name}",
-                    style = Type.label.copy(color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                // A couple of lines of the episode's own synopsis, so a row is more than a title (the owner's choice).
-                ep.overview?.trim()?.takeIf { it.isNotEmpty() }?.let { blurb ->
+                Column(Modifier.padding(start = 12.dp).weight(1f)) {
                     Text(
-                        blurb, Modifier.padding(top = 3.dp),
-                        style = Type.meta.copy(color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, lineHeight = 16.sp),
-                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        "${ep.episode}. ${ep.name}",
+                        style = Type.label.copy(color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (blurb.isNotEmpty()) Text(
+                        blurb, Modifier.padding(top = 3.dp).fillMaxWidth(),
+                        style = blurbStyle, maxLines = besideLines, overflow = TextOverflow.Clip,
+                        onTextLayout = { r -> besideEnd = if (r.hasVisualOverflow && r.lineCount > 0) r.getLineEnd(r.lineCount - 1, visibleEnd = true) else blurb.length },
                     )
                 }
-                if (watched) Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Lc(L.drawable.lucide_ic_check, tint = Ink.good, size = 13.dp)
-                    Text(" Watched", style = Type.meta.copy(color = Ink.good, fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
-                }
-                if (here) Text("Now playing", Modifier.padding(top = 2.dp), style = Type.meta.copy(color = Ink.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
             }
+            // Whatever didn't fit beside the poster, carried on across the full width from the poster's left edge.
+            val below = if (besideEnd < blurb.length) blurb.substring(besideEnd).trimStart() else ""
+            if (below.isNotEmpty()) Text(
+                below, Modifier.padding(top = 2.dp).fillMaxWidth(),
+                style = blurbStyle, maxLines = 4, overflow = TextOverflow.Ellipsis,
+            )
+            if (watched) Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Lc(L.drawable.lucide_ic_check, tint = Ink.good, size = 13.dp)
+                Text(" Watched", style = Type.meta.copy(color = Ink.good, fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
+            }
+            if (here) Text("Now playing", Modifier.padding(top = 3.dp), style = Type.meta.copy(color = Ink.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
         }
     }
 }
