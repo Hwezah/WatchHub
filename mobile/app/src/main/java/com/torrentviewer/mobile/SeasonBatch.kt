@@ -398,12 +398,13 @@ fun BatchSheet(title: Title, season: Int, say: (String) -> Unit, onDismiss: () -
             // takes only episodes with a release at a chosen resolution (a hard filter, seeded from Settings → Preferred
             // download). The chosen resolutions are always shown and ticked — plus any found — even when this season has
             // none of them, with "· 0", so a 480p set in Settings never looks like it reverted to 720p (the owner caught it).
-            // Every resolution this season could use: those found, plus any set in Settings → Preferred download and the one
-            // chosen here — always shown, so excluding one recolours it white instead of hiding it (the owner's ask). The
-            // chosen one is in accent like the filters below; "· 0" means none turned up yet. Single-select.
+            // Only the resolutions picked in Settings → Preferred download are offered here (the owner's ask): a resolution
+            // left out of Settings never shows, even if a source turns one up. The one chosen here is kept too, so a stale
+            // pick can't vanish. All are always shown and recoloured — excluding one turns it white instead of hiding it; the
+            // chosen one is in accent like the filters below; "· N" is how many the season turned up ("· 0" = none yet). Single-select.
             val foundMap = options[0].toMap()
             val settingsRes = com.torrentviewer.core.SettingsStore.value.value.batchResolutions
-            val allRes = (options[0].map { it.first } + settingsRes + filter.qualities).distinct()
+            val allRes = (settingsRes + filter.qualities).distinct()
                 .sortedByDescending { com.torrentviewer.core.resolutionOf(it) ?: 0 }
             if (allRes.isNotEmpty()) {
                 Text("Resolution", Modifier.padding(top = 8.dp, bottom = 6.dp), style = Type.overline.copy(color = Ink.faint))
