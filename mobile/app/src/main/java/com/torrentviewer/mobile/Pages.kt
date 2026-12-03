@@ -55,6 +55,8 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -764,6 +766,8 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
     /** The page open, by its title; null is the list of them. */
     var page by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
+    /** A setting's ⓘ sheet: its title and full explanation, or null when closed. */
+    var info by remember { mutableStateOf<Pair<String, String>?>(null) }
     val update by Updates.release.collectAsState()
     val appContext = LocalContext.current
     /** Something to read under Last crash report: looked at again each time the list comes back. */
@@ -775,6 +779,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
     LaunchedEffect(page) { if (page != null) pageScroll.scrollTo(0) }
 
     // Its foot scrolls up clear of the tab bar, as every page's does (the owner's choice).
+    androidx.compose.runtime.CompositionLocalProvider(LocalSettingInfo provides { t, b -> info = t to b }) {
     Column(Modifier.fillMaxSize().verticalScroll(if (page == null) listScroll else pageScroll).padding(horizontal = EDGE).padding(bottom = NAV_CLEARANCE)) {
         if (page == null) {
             Heading("Settings")
@@ -987,40 +992,69 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
         if (page == "Playback") Panel {
         // What Play picks for a film or an episode, apart from what Download picks (Settings → Preferred download).
         Section(
-            "Preferred Streaming Resolution",
-            "What the Play buttons stream: sources at this resolution first, then the nearest below, then above (and a note says so). " +
-                "Auto plays 1080p on Wi-Fi and 720p on mobile data. Separate from the download resolution.",
+            "Streaming resolution",
+            "What the Play buttons stream: this resolution first, then the nearest found. Auto: 1080p on Wi-Fi, 720p on data.",
+            info = "This is the resolution WatchHub streams at when you press Play or when a title auto-plays. It is separate from " +
+                "the Download resolution, so you can stream high and download light (or the other way round).\n\n" +
+                "It only picks from the resolutions you allow under Preferred download → Resolutions. Within those, Play looks for a " +
+                "source at this resolution; if none is found it takes the nearest one below, then the nearest above, and the sources " +
+                "sheet shows a note when it had to move.\n\n" +
+                "Auto streams 1080p on Wi-Fi and 720p on mobile data, to balance quality against your data allowance.",
         ) {
             SpreadRow {
                 com.torrentviewer.core.STREAM_QUALITIES.forEach { q -> Chip(q.ifEmpty { "Auto" }, settings.streamQuality == q, onClick = { set(settings.copy(streamQuality = q)) }) }
             }
         }
         // Tube's own: what a YouTube video opens at (the owner's choice), Auto among them.
-        Section("YouTube Resolution", "What YouTube videos open at: that resolution, else the nearest below, else above. Auto lets YouTube adapt to the connection.") {
+        Section(
+            "YouTube Resolution",
+            "What YouTube videos open at: that resolution, else the nearest below, else above. Auto lets YouTube adapt to the connection.",
+            info = "Sets the resolution YouTube videos start at in WatchHub's mini player. If that exact resolution isn't offered for a " +
+                "video, the nearest one below is used, then the nearest above. Auto hands the choice to YouTube, which adapts the " +
+                "quality up and down as your connection changes — the lightest on data, sharper on Wi-Fi.",
+        ) {
             SpreadRow {
                 com.torrentviewer.core.TUBE_QUALITIES.forEach { q -> Chip(q.ifEmpty { "Auto" }, settings.tubeQuality == q, onClick = { set(settings.copy(tubeQuality = q)) }) }
             }
         }
         // Two-way choices are switches here, as Grabber's settings are (the owner's choice); three or more stay chips.
-        ToggleSection("Skip intros automatically", "Where an episode's intro is known, jump past it by itself; off shows a Skip intro button instead. Once per episode — seek back to watch it.", settings.autoSkipIntro) {
+        ToggleSection(
+            "Skip intros automatically",
+            "Where an episode's intro is known, jump past it by itself; off shows a Skip intro button instead. Once per episode — seek back to watch it.",
+            settings.autoSkipIntro,
+            info = "When an episode's intro timing is known, WatchHub jumps past the intro on its own so you go straight into the episode. " +
+                "Turn it off to get a Skip intro button instead, which you tap when you want to. Either way it acts once per episode, so " +
+                "you can always seek back to watch the intro if you'd like.",
+        ) {
             set(settings.copy(autoSkipIntro = it))
         }
 
-        Section("Languages", "A matching track comes on by itself when a video opens; picking one yourself wins. Online subtitle search looks in the subtitle language.") {
+        Section(
+            "Languages",
+            "A matching track comes on by itself when a video opens; picking one yourself wins. Online subtitle search looks in the subtitle language.",
+            info = "Audio: when a video opens, WatchHub turns on the audio track in this language if the file has one. Subtitles: it turns on " +
+                "a matching subtitle track, and online subtitle searches look in this language first.\n\nThese are only defaults — whatever " +
+                "you choose by hand while watching always wins, and is remembered for that title.",
+        ) {
             SpreadRow {
                 Chip("Audio: " + if (settings.audioLang.isEmpty()) "file's default" else langName(settings.audioLang), settings.audioLang.isNotEmpty(), onClick = { picking = "audio" })
                 Chip("Subtitles: " + if (settings.subLang.isEmpty()) "off" else langName(settings.subLang), settings.subLang.isNotEmpty(), onClick = { picking = "subs" })
             }
         }
 
-        Section("Subtitle style", "Size, colour and a box behind the words. Media3 shows a change on the next line; VLC (when a file needs it) from the next video.") {
+        Section(
+            "Subtitle style",
+            "Size, colour and a box behind the words. Media3 shows a change on the next line; VLC (when a file needs it) from the next video.",
+            info = "Sets how subtitles look: their size, and the Yellow and Box switches below. On the default player (Media3) a change " +
+                "shows from the next line of dialogue; on VLC — used only when a file needs it — it shows from the next video you open.",
+        ) {
             val style = settings.subtitles
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SUB_SIZES.keys.forEach { s -> Chip(s.replaceFirstChar(Char::uppercase), style.size == s, onClick = { set(settings.copy(subtitles = style.copy(size = s))) }) }
             }
         }
-        ToggleSection("Yellow subtitles", "Off for white.", settings.subtitles.yellow) { set(settings.copy(subtitles = settings.subtitles.copy(yellow = it))) }
-        ToggleSection("Box behind subtitles", "A dark band behind the words, for bright scenes.", settings.subtitles.box) { set(settings.copy(subtitles = settings.subtitles.copy(box = it))) }
+        ToggleSection("Yellow subtitles", "Off for white.", settings.subtitles.yellow, info = "Shows subtitles in yellow instead of white. Yellow can be easier to read over bright or pale scenes; off keeps them white.") { set(settings.copy(subtitles = settings.subtitles.copy(yellow = it))) }
+        ToggleSection("Box behind subtitles", "A dark band behind the words, for bright scenes.", settings.subtitles.box, info = "Puts a dark band behind the subtitle text so it stays readable over bright backgrounds. Off shows the words with no background.") { set(settings.copy(subtitles = settings.subtitles.copy(box = it))) }
         }
 
         if (page == "Services") Panel {
@@ -1170,15 +1204,47 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                 "Season downloads pick the same way for each episode. Nothing under 25 MB (trailers, samples) is ever picked.",
             Modifier.padding(bottom = 18.dp), style = Type.meta.copy(color = Ink.faint),
         )
-        PrefRow("Resolution", listOf("" to "Auto · lightest 720p/1080p", "4K" to "4K", "1080p" to "1080p", "720p" to "720p", "480p" to "480p", "360p" to "360p", "240p" to "240p"), settings.dlQuality) { set(settings.copy(dlQuality = it)) }
-        PrefRow("Codec", listOf("" to "Any", "x265" to "x265 (HEVC)", "x264" to "x264 (AVC)", "AV1" to "AV1"), settings.dlCodec) { set(settings.copy(dlCodec = it)) }
-        PrefRow("Format", listOf("" to "Any", "MKV" to "MKV", "MP4" to "MP4"), settings.dlFormat) { set(settings.copy(dlFormat = it)) }
-        PrefRow("Subtitles", listOf("" to "Any", "subs" to "With subs"), if (settings.dlSubs) "subs" else "") { set(settings.copy(dlSubs = it == "subs")) }
-        PrefRow("Source", listOf("" to "Any", "Torrent" to "Torrent", "Link" to "Direct link"), settings.dlSource) { set(settings.copy(dlSource = it)) }
-        // Which resolutions a whole-season download takes — several at once (the owner's ask). None on: the smart per-episode pick.
-        Text("Season batch resolutions", Modifier.padding(top = 12.dp, bottom = 6.dp), style = Type.overline.copy(color = Ink.faint))
+        PrefRow(
+            "Download resolution", listOf("" to "Auto · lightest 720p/1080p", "4K" to "4K", "1080p" to "1080p", "720p" to "720p", "480p" to "480p", "360p" to "360p", "240p" to "240p"), settings.dlQuality,
+            info = "The resolution the one-tap Download button grabs on films and episodes, and the one each episode gets in a season download. " +
+                "It is separate from the Streaming resolution (Settings → Playback), so you can stream high and keep lighter files on the phone.\n\n" +
+                "WatchHub looks for a release at this resolution; if none is found it takes the next one up. Auto keeps the download light — the " +
+                "smallest reasonable 720p or 1080p. Only resolutions you allow under Resolutions below are ever picked.",
+        ) { set(settings.copy(dlQuality = it)) }
+        PrefRow(
+            "Codec", listOf("" to "Any", "x265" to "x265 (HEVC)", "x264" to "x264 (AVC)", "AV1" to "AV1"), settings.dlCodec,
+            info = "Which video codec a download prefers. x265 (HEVC) and AV1 make smaller files at the same quality but need a newer phone to " +
+                "play smoothly; x264 (AVC) is the most compatible and plays anywhere. Any lets WatchHub take whichever fits the other rules best.",
+        ) { set(settings.copy(dlCodec = it)) }
+        PrefRow(
+            "Format", listOf("" to "Any", "MKV" to "MKV", "MP4" to "MP4"), settings.dlFormat,
+            info = "The container a download prefers. MP4 plays on almost anything and casts most reliably; MKV holds more (multiple audio and " +
+                "subtitle tracks) but some players and TVs are fussier about it. Any takes whichever fits your other preferences.",
+        ) { set(settings.copy(dlFormat = it)) }
+        PrefRow(
+            "Subtitles", listOf("" to "Any", "subs" to "With subs"), if (settings.dlSubs) "subs" else "",
+            info = "With subs prefers a release that already carries subtitles, so they're saved beside the video. Any ignores subtitles when " +
+                "picking. Either way you can still fetch subtitles separately from a source's ⋮ menu or the player.",
+        ) { set(settings.copy(dlSubs = it == "subs")) }
+        PrefRow(
+            "Source", listOf("" to "Any", "Torrent" to "Torrent", "Link" to "Direct link"), settings.dlSource,
+            info = "Where a download prefers to come from. Direct link starts at once with no seeders to wait on, but links can expire; Torrent " +
+                "keeps working as long as the swarm is healthy. Any lets WatchHub choose, guided by Prefer Direct Links below.",
+        ) { set(settings.copy(dlSource = it)) }
+        // The master set of resolutions WatchHub shows and uses everywhere — each title's Sources list and the season sheet (the owner's ask).
+        OverlineTitle(
+            "Resolutions",
+            info = "The resolutions WatchHub shows you and uses everywhere: in each title's Sources list, in the season-download sheet, and as " +
+                "the pool the Streaming and Download resolutions pick from. Tap the ones you want.\n\n" +
+                "With some chosen, source lists show only those resolutions (sources with no stated resolution are still shown, so the list " +
+                "isn't emptied), and a season download starts set to them. Choose Any to show every resolution and let each download fall to " +
+                "your Download resolution above.\n\n" +
+                "This is only about which resolutions you want to see and keep — it never hides a title, just the releases at resolutions you " +
+                "don't want.",
+            modifier = Modifier.padding(top = 12.dp, bottom = 6.dp),
+        )
         Text(
-            "A whole-season download starts set to these; tap several. None chosen: each episode gets your preferred resolution above, with the fall-up.",
+            "Shown in every Sources list and the season sheet. Tap the ones you want; Any shows them all.",
             Modifier.padding(bottom = 8.dp), style = Type.meta.copy(color = Ink.faint),
         )
         SpreadRow {
@@ -1195,6 +1261,9 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
             "A direct link downloads at once, with no seeds to wait on: it's taken before a torrent of the same resolution — " +
                 "unless it's over 1.5× the size of the lightest torrent (or its size isn't known while the torrent's is).",
             settings.dlDirect,
+            info = "When on, a direct link is taken ahead of a torrent at the same resolution, because it starts downloading immediately with no " +
+                "seeders to wait for. The exception: a link bigger than 1.5× the lightest torrent (or whose size is unknown while the torrent's " +
+                "is known) is passed over, so you don't pull a much heavier file just to skip the wait. Off treats links and torrents evenly.",
         ) { set(settings.copy(dlDirect = it)) }
         }
 
@@ -1447,6 +1516,18 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                 Button("Restore", { open.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }, icon = L.drawable.lucide_ic_history)
             }
         }
+        }
+    }
+    }
+
+    // The ⓘ next to any setting: its full explanation, up from the bottom as every other sheet.
+    info?.let { (t, b) ->
+        BottomSheet(t, onDismiss = { info = null }) {
+            Text(
+                b,
+                Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 10.dp).navigationBarsPadding(),
+                style = Type.body.copy(color = Ink.muted, lineHeight = 22.sp),
+            )
         }
     }
 
@@ -1863,21 +1944,51 @@ private fun TrackerSection(t: com.torrentviewer.core.Tracker) {
     }
 }
 
-/** One preference: its name, then a chip per value, the chosen one lit. */
+/** Opens the full-explanation sheet for a setting; set up once by [SettingsScreen], read by every [InfoDot]. */
+private val LocalSettingInfo = androidx.compose.runtime.staticCompositionLocalOf<(String, String) -> Unit> { { _, _ -> } }
+
+/** A small ⓘ beside a setting's name: tapped, it opens a sheet explaining what the setting does in full (the owner's ask). */
 @Composable
-private fun PrefRow(name: String, options: List<Pair<String, String>>, chosen: String, onPick: (String) -> Unit) {
-    Text(name, Modifier.padding(bottom = 8.dp), style = Type.title.copy(fontWeight = FontWeight.Bold))
+private fun InfoDot(title: String, info: String) {
+    val open = LocalSettingInfo.current
+    Tap({ open(title, info) }, Modifier.semantics { contentDescription = "About $title" }, CircleShape) {
+        Lc(L.drawable.lucide_ic_info, Modifier.padding(start = 6.dp, end = 2.dp, top = 2.dp, bottom = 2.dp), tint = Ink.faint, size = 17.dp)
+    }
+}
+
+/** A setting's bold title with an ⓘ when [info] is given, so the short excerpt stays and the full story is a tap away. */
+@Composable
+private fun SettingTitle(name: String, info: String? = null, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Text(name, style = Type.title.copy(fontWeight = FontWeight.Bold))
+        if (info != null) InfoDot(name, info)
+    }
+}
+
+/** A small over-line header (for sub-sections inside a page) with an optional ⓘ. */
+@Composable
+private fun OverlineTitle(name: String, info: String? = null, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Text(name, style = Type.overline.copy(color = Ink.faint))
+        if (info != null) InfoDot(name, info)
+    }
+}
+
+/** One preference: its name (and an optional ⓘ), then a chip per value, the chosen one lit. */
+@Composable
+private fun PrefRow(name: String, options: List<Pair<String, String>>, chosen: String, info: String? = null, onPick: (String) -> Unit) {
+    SettingTitle(name, info, Modifier.padding(bottom = 8.dp))
     SpreadRow(Modifier.padding(bottom = 20.dp)) {
         options.forEach { (value, label) -> Chip(label, chosen == value, onClick = { onPick(value) }) }
     }
 }
 
-/** An on/off setting: its name and what it does on the left, the switch on the right. */
+/** An on/off setting: its name and what it does on the left (with an optional ⓘ), the switch on the right. */
 @Composable
-private fun ToggleSection(title: String, hint: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun ToggleSection(title: String, hint: String, checked: Boolean, info: String? = null, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(bottom = 22.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, style = Type.title.copy(fontWeight = FontWeight.Bold))
+            SettingTitle(title, info)
             Text(hint, Modifier.padding(top = 4.dp), style = Type.meta.copy(color = Ink.faint))
         }
         Toggle(checked, onChange)
@@ -1885,9 +1996,9 @@ private fun ToggleSection(title: String, hint: String, checked: Boolean, onChang
 }
 
 @Composable
-private fun Section(title: String, hint: String, content: @Composable () -> Unit) {
+private fun Section(title: String, hint: String, info: String? = null, content: @Composable () -> Unit) {
     Column(Modifier.padding(bottom = 22.dp)) {
-        Text(title, style = Type.title.copy(fontWeight = FontWeight.Bold))
+        SettingTitle(title, info)
         Text(hint, Modifier.padding(top = 4.dp, bottom = 12.dp), style = Type.meta.copy(color = Ink.faint))
         content()
     }

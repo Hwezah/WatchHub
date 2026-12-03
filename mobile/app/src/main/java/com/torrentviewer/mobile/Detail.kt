@@ -216,12 +216,18 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
     /** The season in view being asked for afresh (its pill's ↻). */
     var refetching by remember(title.imdb) { mutableStateOf(false) }
     val kept = remember(hits, leaveOut, cachedLower, showLeft) { hits?.filter { allowed(it, if (showLeft) emptyList() else leaveOut, cachedLower) }?.distinctBy { it.id } }
+    // Only the resolutions picked in Settings → Preferred download → Resolutions are shown in the list and its pills (the
+    // owner's ask): a known resolution left out is hidden; a source with no stated resolution stays, so a list of mostly
+    // unlabelled plugin links isn't gutted. Empty set (Any) shows every resolution, as before.
+    val showRes = settingsNow.batchResolutions
+    val keptShown = remember(kept, showRes) { if (showRes.isEmpty()) kept else kept?.filter { it.quality == null || it.quality in showRes } }
+    val resNote = if (showRes.isEmpty()) null else "Only your resolutions (${showRes.sortedByDescending { com.torrentviewer.core.resolutionOf(it) ?: 0 }.joinToString(", ")}) · Settings → Preferred download"
     // How many Leave out took away: a plugin's "47 links" with far fewer listed was them (the owner asked) — most plugin
     // links don't say their format, and "Other / not stated" left out drops them all.
     val hiddenLeft = remember(hits, leaveOut, cachedLower, showLeft) {
         if (showLeft) 0 else hits.orEmpty().distinctBy { it.id }.count { allowed(it, emptyList(), cachedLower) && !allowed(it, leaveOut, cachedLower) }
     }
-    val atQuality = remember(kept, quality) { kept.orEmpty().filter { quality == null || it.quality == quality } }
+    val atQuality = remember(keptShown, quality) { keptShown.orEmpty().filter { quality == null || it.quality == quality } }
     val shown = remember(atQuality, hideFew, showFew, cachedLower) { if (hideFew && !showFew) atQuality.filterNot { fewSeeds(it, cachedLower) } else atQuality }
     val hiddenFew = atQuality.size - shown.size
     var sheet by remember { mutableStateOf(false) }
@@ -786,7 +792,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
             val epList = rememberLazyListState()
             androidx.compose.runtime.CompositionLocalProvider(LocalRowsScrolling provides epList.isScrollInProgress) {
             LazyColumn(state = epList) {
-                sources(title, ep, kept, shown, busy, quality, { quality = it }, Modifier, heading = false, hiddenFew = hiddenFew, onShowFew = { showFew = true }, hiddenLeft = hiddenLeft, onShowLeft = { showLeft = true }, language = searchLang()?.name, onDownload = { hit -> downloadFor = hit to ep }, onMore = { actions = it to ep }, onReload = { reloadSources(ep) }) { hit ->
+                sources(title, ep, keptShown, shown, busy, quality, { quality = it }, Modifier, heading = false, hiddenFew = hiddenFew, onShowFew = { showFew = true }, hiddenLeft = hiddenLeft, onShowLeft = { showLeft = true }, resNote = resNote, language = searchLang()?.name, onDownload = { hit -> downloadFor = hit to ep }, onMore = { actions = it to ep }, onReload = { reloadSources(ep) }) { hit ->
                     sheet = false
                     if (com.torrentviewer.core.downloadOnly(hit)) downloadFor = hit to ep
                     else watch.stream(hit, title, ep?.let { episodeTag(it.season, it.episode) }, ep, among = kept.orEmpty())
@@ -807,7 +813,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
             val dlList = rememberLazyListState()
             androidx.compose.runtime.CompositionLocalProvider(LocalRowsScrolling provides dlList.isScrollInProgress) {
             LazyColumn(state = dlList) {
-                sources(title, ep, kept, shown, busy, quality, { quality = it }, Modifier, heading = false, hiddenFew = hiddenFew, onShowFew = { showFew = true }, hiddenLeft = hiddenLeft, onShowLeft = { showLeft = true }, language = searchLang()?.name, onDownload = { hit ->
+                sources(title, ep, keptShown, shown, busy, quality, { quality = it }, Modifier, heading = false, hiddenFew = hiddenFew, onShowFew = { showFew = true }, hiddenLeft = hiddenLeft, onShowLeft = { showLeft = true }, resNote = resNote, language = searchLang()?.name, onDownload = { hit ->
                     downloadSheet = false
                     keep(hit, ep)
                 }) { hit ->
@@ -1001,6 +1007,8 @@ private fun LazyListScope.sources(
     /** Sources Settings → Leave out took away, and how to show them for this title. */
     hiddenLeft: Int = 0,
     onShowLeft: (() -> Unit)? = null,
+    /** A line under the pills saying the list is limited to the viewer's Settings resolutions; null when it isn't. */
+    resNote: String? = null,
     onPlay: (Hit) -> Unit,
 ) {
     val qualities = hits.orEmpty().mapNotNull { it.quality }.distinct().sortedBy { QUALITY_ORDER.indexOf(it).let { i -> if (i < 0) 9 else i } }
@@ -1029,10 +1037,16 @@ private fun LazyListScope.sources(
                 val names = listOf<String?>(null) + qualities
                 // Spread end to end here (the owner's choice), still split by pipes.
                 BarChoices(
-                    listOf("All") + qualities, names.indexOf(quality).takeIf { it >= 0 }, Modifier.padding(bottom = 12.dp),
+                    listOf("All") + qualities, names.indexOf(quality).takeIf { it >= 0 }, Modifier.padding(bottom = if (resNote != null) 4.dp else 12.dp),
                     spread = true,
                 ) { onQuality(names[it]) }
             }
+            // The list is limited to the resolutions chosen in Settings; a tap on it jumps there to change them.
+            if (resNote != null) PathText(
+                resNote,
+                Modifier.padding(bottom = 10.dp),
+                style = Type.meta.copy(color = Ink.faint, fontSize = 11.sp),
+            )
             // The progress line: centred on an upright phone, from the start elsewhere.
             val centre = if (isPortraitPhone()) Alignment.Center else Alignment.CenterStart
             when {
