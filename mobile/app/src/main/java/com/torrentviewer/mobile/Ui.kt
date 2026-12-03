@@ -223,10 +223,14 @@ fun Button(
     val fill = fill.takeUnless { greyDownload }
     // The same corners as the chips and inputs ([PILL]): 5 dp read too square beside them (the owner's choice).
     Tap(onClick, modifier, PILL, onLongClick = onLongClick) { pressed ->
-        // [compact] only where the button is short: one stretched across a row, alone or as one of two, keeps the full
-        // height (the owner's choice: wide, thin buttons look wrong). A stretched button's least width is its width.
+        // [compact] only where the button is short (beside a line of text). A button stretched across a row keeps a tall
+        // height so wide, thin buttons don't look wrong; a lone full-row button is tallest, a shared one a notch less.
         androidx.compose.foundation.layout.BoxWithConstraints(propagateMinConstraints = true) {
             val thin = compact && minWidth < 140.dp
+            // A button that shares a row — one of two or more stretched side by side (weight) — is a notch shorter than a
+            // lone full-row button (the owner's choice). A shared slot is a fixed width under ~300 dp; a full-row button
+            // fills the width (300 dp+), and a natural-width button has no min at all (0 dp) — both keep the full height.
+            val shared = minWidth in 1.dp..299.dp
             val bg by animateColorAsState(
                 when {
                     fill != null -> if (pressed) fill.copy(alpha = 0.8f) else fill
@@ -253,7 +257,7 @@ fun Button(
                     fill != null -> Modifier.background(lerp(fill, Color.Black, if (pressed) 0.56f else 0.46f)).grain()
                     else -> Modifier.background(bg)
                 })
-                    .height(if (thin) 34.dp else if (tall) 50.dp else 44.dp).padding(horizontal = if (thin) 14.dp else 20.dp),
+                    .height(if (thin) 34.dp else if (tall) 50.dp else if (shared) 42.dp else 44.dp).padding(horizontal = if (thin) 14.dp else 20.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
             ) {
@@ -288,9 +292,9 @@ fun Button(
 
 /**
  * A pill's shape: a rounded rectangle, not a full half-circle at each end (the owner's choice: everything squared off a
- * notch). Chips, the update strip's button, the player's notes.
+ * notch, then a notch more — 8 dp). Shared by buttons, chips, inputs, the update strip's button, the player's notes.
  */
-val PILL = RoundedCornerShape(10.dp)
+val PILL = RoundedCornerShape(8.dp)
 
 /** A pill of choices — seasons, qualities, genres, sorts. */
 @Composable
@@ -307,7 +311,7 @@ fun Chip(label: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = M
         val fg = if (on) Ink.onAccent else Ink.muted
         Row(
             // With an icon (Pause All…), a notch more room after the words and less between icon and words (the owner's choice).
-            Modifier.background(bg).height(if (tall) 50.dp else if (compact) 32.dp else 36.dp).padding(
+            Modifier.background(bg).height(if (tall) 50.dp else if (compact) 32.dp else 34.dp).padding(
                 start = if (tall) 20.dp else if (compact) 11.dp else 16.dp,
                 end = (if (tall) 20.dp else if (compact) 11.dp else 16.dp) + if (icon != null) 3.dp else 0.dp,
             ),

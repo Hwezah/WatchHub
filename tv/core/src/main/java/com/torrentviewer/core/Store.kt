@@ -108,7 +108,7 @@ object Kv {
      * map, for a full backup. Non-string entries (the one-time migration flag) are left out; the big catalogue caches
      * live as files, not here, so they aren't in it. Reads the persisted store even in a guest session.
      */
-    fun allEntries(): Map<String, String> = prefs.all.entries.mapNotNull { (k, v) -> (v as? String)?.let { k to it } }
+    fun allEntries(): Map<String, String> = prefs.all.entries.mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap()
 
     /** Writes [entries] back into the persisted store as they are: a full restore. Existing keys are overwritten, others kept. */
     fun putAll(entries: Map<String, String>) {
