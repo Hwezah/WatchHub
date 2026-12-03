@@ -600,11 +600,28 @@ private fun Player(watch: Watch, sleepState: MutableState<Int>, sleepEndsState: 
         found?.let { intro = it }
     }
 
-    // The stream arrives: hand it to the player, with the torrent's own subtitle files.
-    // From where it is, not startAt: a fallback to VLC picks up mid-film.
+    // "Play in another app" (Settings → Playback): the first time a remote stream is ready, hand it to an outside
+    // player (VLC, MX Player…) and leave WatchHub's player, rather than playing it here. Only remote http(s) links —
+    // a direct, debrid or HLS source — go this way: a torrent streams through WatchHub's own file server, which an
+    // outside app can't drive, so those (and local files) stay in WatchHub's player. If no other player is installed,
+    // or the hand-off can't be made, it plays here too.
+    var handedOff by remember(ready?.url) { mutableStateOf(false) }
     LaunchedEffect(ready, view.value) {
         val r = ready ?: return@LaunchedEffect
         val v = view.value ?: return@LaunchedEffect
+        if (SettingsStore.value.value.playExternal && !handedOff) {
+            val host = runCatching { Uri.parse(r.url).host }.getOrNull().orEmpty()
+            val remote = r.url.startsWith("http", true) && host.isNotEmpty() &&
+                host != "127.0.0.1" && host != "localhost" && !host.startsWith("192.168.") && !host.startsWith("10.") && !host.startsWith("172.")
+            if (remote && hasOtherPlayer(context, r.url, r.name) && openExternally(context, r.url, r.name, at)) {
+                handedOff = true
+                watch.notes.tryEmit("Playing in another app.")
+                watch.exit()
+                return@LaunchedEffect
+            }
+        }
+        // The stream arrives: hand it to the player, with the torrent's own subtitle files.
+        // From where it is, not startAt: a fallback to VLC picks up mid-film.
         v.headers = r.headers
         v.mime = r.mime
         v.open(r.url, (at * 1000).toLong(), cacheMsFor(bitrate), r.subtitleFiles + external.map { it.path })

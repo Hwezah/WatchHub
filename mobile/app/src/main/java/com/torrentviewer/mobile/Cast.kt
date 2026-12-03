@@ -89,3 +89,13 @@ fun openExternally(context: Context, url: String, name: String, atSeconds: Doubl
     }
     return runCatching { context.startActivity(chooser) }.isSuccess
 }
+
+/**
+ * Whether an app other than WatchHub can open [url] as video. The chooser shows even with no player, so "Play in
+ * another app" checks this first and keeps the stream in WatchHub's own player when the phone has no other one.
+ */
+fun hasOtherPlayer(context: Context, url: String, name: String): Boolean = runCatching {
+    val probe = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(url), mimeOf(name))
+    context.packageManager.queryIntentActivities(probe, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
+        .any { it.activityInfo.packageName != context.packageName }
+}.getOrDefault(false)

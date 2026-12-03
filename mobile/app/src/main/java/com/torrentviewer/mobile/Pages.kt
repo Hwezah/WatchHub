@@ -1025,6 +1025,18 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
             set(settings.copy(autoSkipIntro = it))
         }
 
+        ToggleSection(
+            "Play in another app",
+            "Opens each video in a player you have on the phone (VLC, MX Player…); WatchHub's own player if none is installed. Resume, Up Next and automatic subtitles work only in WatchHub's player.",
+            settings.playExternal,
+            info = "When on, Play hands the video to another app on your phone — VLC, MX Player, or whatever opens video — through Android's " +
+                "\"Play with\" picker (choose Always to stop it asking each time). If no other player is installed, or the hand-off can't be made, " +
+                "WatchHub plays it in its own player instead.\n\nAn outside player can't report back where you stopped, so Continue Watching's resume " +
+                "point, Up Next and automatic subtitle loading only work when you watch in WatchHub's own player.",
+        ) {
+            set(settings.copy(playExternal = it))
+        }
+
         Section(
             "Languages",
             "A matching track comes on by itself when a video opens; picking one yourself wins. Online subtitle search looks in the subtitle language.",
