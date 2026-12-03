@@ -919,6 +919,8 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
             busy = busy,
             // Internal or external, as every download asks.
             onDownload = { h -> downloadFor = h to ep },
+            // Queue it held paused — straight into Downloads, no start (the owner's ask).
+            onQueue = { h -> Downloads.add(downloadJob(h, title, ep).copy(paused = true)); watch.notes.tryEmit("Queued, paused — see Downloads") },
             say = { watch.notes.tryEmit(it) },
             onDismiss = { actions = null },
         )

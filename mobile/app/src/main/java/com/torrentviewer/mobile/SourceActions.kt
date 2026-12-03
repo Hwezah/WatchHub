@@ -75,6 +75,8 @@ fun SourceActions(
     busy: Boolean = false,
     /** Into the Downloads tab: torrents, files and HLS playlists alike. */
     onDownload: (Hit) -> Unit,
+    /** Queue the download held paused — don't start it now. Hidden when null. */
+    onQueue: ((Hit) -> Unit)? = null,
     say: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -162,6 +164,17 @@ fun SourceActions(
                     else -> {
                         onDismiss()
                         onDownload(current)
+                    }
+                }
+            }
+            // Line it up without starting: held paused in the Downloads tab until the viewer resumes it (the owner's ask).
+            if (onQueue != null) Action(L.drawable.lucide_ic_list_plus, "Add to Queue", "Line it up — held paused until you start it") {
+                when {
+                    current.external -> say("This one opens in another app.")
+                    link && isDash(current) -> say("DASH streams can't be saved yet — pick another source.")
+                    else -> {
+                        onDismiss()
+                        onQueue(current)
                     }
                 }
             }
@@ -270,6 +283,25 @@ private fun Action(icon: Int, label: String, hint: String? = null, onClick: () -
 private fun copy(context: Context, label: String, text: String) {
     val clip = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     clip.setPrimaryClip(ClipData.newPlainText(label, text))
+}
+
+/** Copy a source's link (a torrent's magnet, else its URL) to the clipboard — for the player's More sheet and anywhere outside this file. */
+fun copySourceLink(context: Context, label: String, hit: Hit) = copy(context, label, downloadLink(hit))
+
+/**
+ * Hand a source's link to Android's share sheet (1DM, ADM, Telegram, notes…). A torrent shares its magnet,
+ * a file its URL. [say] reports when no app can take it.
+ */
+fun shareSourceLink(context: Context, heading: String, hit: Hit, say: (String) -> Unit) {
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, if (hit.direct) hit.uri else magnetOf(hit) ?: hit.uri)
+        putExtra(Intent.EXTRA_SUBJECT, heading)
+        putExtra(Intent.EXTRA_TITLE, heading)
+    }
+    if (runCatching { context.startActivity(Intent.createChooser(send, "Share link").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure) {
+        say("No app can take the link.")
+    }
 }
 
 /**

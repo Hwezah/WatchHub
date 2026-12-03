@@ -1215,7 +1215,11 @@ private fun Player(watch: Watch, sleepState: MutableState<Int>, sleepEndsState: 
                 onDismiss = { panel = null },
             )
             // Sleep and download are toggles: the sheet stays up, its hint showing the new setting.
-            Panel.MORE -> Sheet(
+            Panel.MORE -> {
+                // The source playing right now, for the link/download actions below (null when Play kept no source list for it).
+                val curHit = watch.sources?.hits?.firstOrNull { it.uri == watch.item?.uri }
+                val heading = title?.title ?: watch.item?.label.orEmpty()
+                Sheet(
                 title = "More",
                 options = listOfNotNull(
                     Option("picture", "Picture", SCALES[scale].second, icon = L.drawable.lucide_ic_maximize),
@@ -1230,6 +1234,11 @@ private fun Player(watch: Watch, sleepState: MutableState<Int>, sleepEndsState: 
                     ),
                     Option("download", "Download ahead", if (wholeFile) "Whole file" else "Next 5 minutes", icon = R.drawable.ic_download, iconTint = Ink.download),
                     Option("open", "Open in another player", icon = L.drawable.lucide_ic_external_link),
+                    // What's playing, as a source: its link to copy or share, and a save now or a queued (paused) download.
+                    Option("copylink", "Copy link", icon = L.drawable.lucide_ic_copy).takeIf { curHit != null },
+                    Option("sharelink", "Share link", "1DM, ADM, Telegram… — links expire, use it soon", icon = L.drawable.lucide_ic_share_2).takeIf { curHit != null },
+                    Option("savethis", "Download this source", "Save it to this phone now", icon = R.drawable.ic_download, iconTint = Ink.download).takeIf { curHit != null && !curHit.external },
+                    Option("queuethis", "Add to Queue", "Held paused until you start it", icon = L.drawable.lucide_ic_list_plus).takeIf { curHit != null && !curHit.external },
                 ),
                 selected = null,
                 onPick = { what ->
@@ -1251,10 +1260,23 @@ private fun Player(watch: Watch, sleepState: MutableState<Int>, sleepEndsState: 
                                 } else watch.notes.tryEmit("No other player on this phone can open it.")
                             }
                         }
+                        "copylink" -> curHit?.let { copySourceLink(context, it.name, it); say("Link copied", L.drawable.lucide_ic_copy) }
+                        "sharelink" -> curHit?.let { shareSourceLink(context, heading, it) { m -> watch.notes.tryEmit(m) } }
+                        "savethis" -> curHit?.let {
+                            if (isDash(it) && it.direct) say("DASH streams can't be saved yet.")
+                            else { Downloads.add(downloadJob(it, title, episode)); say("Downloading — see Downloads", R.drawable.ic_download) }
+                            panel = null
+                        }
+                        "queuethis" -> curHit?.let {
+                            if (isDash(it) && it.direct) say("DASH streams can't be saved yet.")
+                            else { Downloads.add(downloadJob(it, title, episode).copy(paused = true)); say("Queued, paused — see Downloads", L.drawable.lucide_ic_list_plus) }
+                            panel = null
+                        }
                     }
                 },
                 onDismiss = { panel = null },
-            )
+                )
+            }
             Panel.FIND -> Sheet(
                 title = "Find subtitles",
                 // First, the language searched in — the Settings one — to change it right here.
@@ -1314,6 +1336,8 @@ private fun SourcesPanel(watch: Watch, title: Title?, episode: Episode?, onPick:
     /** Searches asked for: one at once when there's no list to show; each ↻ another, from the sites themselves. */
     var ask by remember { mutableIntStateOf(if (kept.isNullOrEmpty()) 1 else 0) }
     var again by remember { mutableStateOf(false) }
+    /** The source whose ⋮ opened the actions sheet (copy, share, download, queue, mirrors…); null is closed. */
+    var sheetFor by remember { mutableStateOf<Hit?>(null) }
     // Searched as the title page does: the addons and the plugins side by side, shown as they come.
     LaunchedEffect(ask) {
         val t = title ?: return@LaunchedEffect
@@ -1380,36 +1404,57 @@ private fun SourcesPanel(watch: Watch, title: Title?, episode: Episode?, onPick:
                 )
                 else if (busy) Text("${found.size} so far · finding more…", Modifier.padding(top = 2.dp, bottom = 4.dp), style = Type.meta.copy(color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp))
                 LazyColumn(Modifier.padding(top = 4.dp).heightIn(max = listCap), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(shown, key = { it.id }) { hit -> SourceRow(hit, hit.uri == playing) { onPick(hit) } }
+                    items(shown, key = { it.id }) { hit -> SourceRow(hit, hit.uri == playing, onMore = { sheetFor = hit }) { onPick(hit) } }
                 }
             }
+        }
+        // A source's ⋮: the full actions sheet — play it, copy or share its link, download it now or queue it, its mirrors.
+        sheetFor?.let { hit ->
+            SourceActions(
+                hit = hit,
+                heading = title?.title ?: watch.item?.label.orEmpty(),
+                all = found,
+                onPlay = { h -> sheetFor = null; onPick(h) },
+                onReload = { if (!busy) { again = true; ask++ } },
+                busy = busy,
+                onDownload = { h -> Downloads.add(downloadJob(h, title, episode)); watch.notes.tryEmit("Downloading — see Downloads") },
+                onQueue = { h -> Downloads.add(downloadJob(h, title, episode).copy(paused = true)); watch.notes.tryEmit("Queued, paused — see Downloads") },
+                say = { watch.notes.tryEmit(it) },
+                onDismiss = { sheetFor = null },
+            )
         }
     }
 }
 
 /** One release in the Sources panel: its name, then resolution · size (a torrent's seeds) · where it came from. */
 @Composable
-private fun SourceRow(hit: Hit, here: Boolean, onClick: () -> Unit) {
+private fun SourceRow(hit: Hit, here: Boolean, onMore: (() -> Unit)? = null, onClick: () -> Unit) {
     val about = listOfNotNull(
         hit.quality,
         hit.size.takeIf { it > 0 }?.let { com.torrentviewer.core.bytes(it) },
         if (hit.direct) "Link" else "${hit.seeders} seeds",
         hit.addon.takeIf { it.isNotBlank() },
     ).joinToString(" · ")
-    Tap(onClick, Modifier.fillMaxWidth(), RoundedCornerShape(7.dp)) {
-        // The one playing is marked by an accent bar a notch in from its left edge, the whole card's height, over a
-        // frosted fill nearly the page's own dark (the owner's choice). The others are plain.
-        Box(Modifier.fillMaxWidth().then(if (here) Modifier.background(Color.Black.copy(alpha = 0.45f)).grain() else Modifier)) {
-            Column(Modifier.fillMaxWidth().padding(start = if (here) 18.dp else 8.dp, end = 8.dp, top = 9.dp, bottom = 9.dp)) {
-                // The title on one line, scrolling right to left when it's longer than the row (the owner's choice).
-                Text(hit.name, Modifier.fillMaxWidth().basicMarquee(), style = Type.label.copy(color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold), maxLines = 1)
-                Text(about, Modifier.padding(top = 2.dp), style = Type.meta.copy(color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (here) Text("Now playing", Modifier.padding(top = 2.dp), style = Type.meta.copy(color = Ink.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
+    // The row itself plays the source; a ⋮ at its right opens every action for it (copy, share, download, queue, mirrors).
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Tap(onClick, Modifier.weight(1f), RoundedCornerShape(7.dp)) {
+            // The one playing is marked by an accent bar a notch in from its left edge, the whole card's height, over a
+            // frosted fill nearly the page's own dark (the owner's choice). The others are plain.
+            Box(Modifier.fillMaxWidth().then(if (here) Modifier.background(Color.Black.copy(alpha = 0.45f)).grain() else Modifier)) {
+                Column(Modifier.fillMaxWidth().padding(start = if (here) 18.dp else 8.dp, end = 8.dp, top = 9.dp, bottom = 9.dp)) {
+                    // The title on one line, scrolling right to left when it's longer than the row (the owner's choice).
+                    Text(hit.name, Modifier.fillMaxWidth().basicMarquee(), style = Type.label.copy(color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold), maxLines = 1)
+                    Text(about, Modifier.padding(top = 2.dp), style = Type.meta.copy(color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (here) Text("Now playing", Modifier.padding(top = 2.dp), style = Type.meta.copy(color = Ink.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
+                }
+                // Full card height, inset a notch from the left edge; matchParentSize so it tracks the card, not the screen.
+                if (here) Box(Modifier.matchParentSize(), contentAlignment = Alignment.CenterStart) {
+                    Box(Modifier.padding(start = 7.dp).width(3.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(Ink.accent))
+                }
             }
-            // Full card height, inset a notch from the left edge; matchParentSize so it tracks the card, not the screen.
-            if (here) Box(Modifier.matchParentSize(), contentAlignment = Alignment.CenterStart) {
-                Box(Modifier.padding(start = 7.dp).width(3.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(Ink.accent))
-            }
+        }
+        if (onMore != null) Tap(onMore, Modifier.semantics { contentDescription = "Source options" }, CircleShape) {
+            Lc(L.drawable.lucide_ic_ellipsis_vertical, Modifier.padding(8.dp), tint = Color.White.copy(alpha = 0.7f), size = 20.dp)
         }
     }
 }
