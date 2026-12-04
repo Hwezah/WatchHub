@@ -14,7 +14,12 @@ import java.util.TimeZone
  */
 data class Lang(val code: String, val name: String, val match: Regex)
 
-private fun lang(code: String, name: String, words: String) = Lang(code, name, Regex("\\b($words)\\b", RegexOption.IGNORE_CASE))
+/**
+ * Word edges spelled out rather than `\b`: on Java 19+ `\b` only knows ASCII letters, so "Српски" never
+ * matched in unit tests, while Android's ICU regex is Unicode-aware. These lookarounds read the same on both.
+ */
+private fun lang(code: String, name: String, words: String) =
+    Lang(code, name, Regex("(?<![\\p{L}\\p{N}_])($words)(?![\\p{L}\\p{N}_])", RegexOption.IGNORE_CASE))
 
 val LANGS = listOf(
     lang("EN", "English", "english|eng"),
@@ -66,12 +71,19 @@ fun trackForLang(tracks: List<Track>, code: String): Track? {
 /* ---------------------------------------------------------------- backup */
 
 /**
- * The library as one JSON file, in the Expo build's format so either restores the
- * other's: history and resume points, lists, settings, searches, episode links, intros.
- * Finished downloads stay out — they name files on this phone's disk.
+ * The library as one JSON file. Two shapes, and [restore] reads either:
+ *  - **Full (v2, this app):** every key the app stores — all profiles, device settings, addons, CloudStream repos and
+ *    plugins, YouTube session, My List, history and resume points, searches, home genres, intros, the lot. This is what
+ *    the phone's Back up button writes, so a restore brings the whole app back on a new phone, not just one profile.
+ *  - **Library (v1, Watchly/Expo):** the handful of library keys for the profile in use, kept so a phone can still send
+ *    pieces to a TV ([GROUPS], [export]) and so an old Watchly backup still restores.
+ *
+ * Out of both: finished downloads (they name files on this phone's disk), the catalogue caches (they refetch), and the
+ * Keystore vault of API and debrid keys ([Secrets]) — those can't leave the phone's hardware keystore, so a restored
+ * phone re-enters its TorBox/SubDL keys once. Nothing sensitive is written into the plain backup file.
  */
 object Backup {
-    /** Per profile; settings are the device's. */
+    /** Per profile; settings are the device's. The v1 (Watchly) set, used for sending pieces to a TV. */
     private val PROFILE_KEYS = listOf("torrent-history", "saved", "searches", "episodes", "intros", "aired-counts", GENRES_KEY)
     private const val SETTINGS = "settings"
 
@@ -82,7 +94,7 @@ object Backup {
         "My List, searches and home genres" to setOf("saved", "searches", "episodes", "aired-counts", GENRES_KEY),
     )
 
-    /** [only]: just those keys; null is everything. */
+    /** The v1 library export, for sending to a TV. [only]: just those keys; null is every v1 key. */
     fun export(now: Long = System.currentTimeMillis(), only: Set<String>? = null): String {
         val data = JSONObject()
         PROFILE_KEYS.filter { only == null || it in only }.forEach { k -> Kv.get(k)?.let { data.put(k, it) } }
@@ -90,7 +102,17 @@ object Backup {
         return JSONObject().put("app", "watchly").put("version", 1).put("at", now).put("data", data).toString()
     }
 
-    /** Only known keys, and only values that are JSON themselves: a picked file is untrusted. */
+    /**
+     * The full backup: every stored key across every profile and the device, as one file. This is what the phone backs
+     * up, so [restore] of it rebuilds the whole app. Secrets stay out (see the object's note).
+     */
+    fun exportAll(now: Long = System.currentTimeMillis()): String {
+        val prefs = JSONObject()
+        Kv.allEntries().forEach { (k, v) -> prefs.put(k, v) }
+        return JSONObject().put("app", "watchhub").put("version", 2).put("at", now).put("prefs", prefs).toString()
+    }
+
+    /** Only known keys, and only values that are JSON themselves: a picked v1 file is untrusted. */
     fun parse(text: String): List<Pair<String, String>> {
         val file = runCatching { JSONObject(text) }.getOrNull()
         val data = file?.optJSONObject("data")
@@ -104,16 +126,38 @@ object Backup {
         return pairs
     }
 
-    /** Replaces what is stored, key by key, into the profile in use. Returns how many keys came back. */
+    /**
+     * Restores either shape, chosen by the file itself. A full (v2) file replaces every key it holds; a v1 file restores
+     * its library keys into the profile in use. Returns how many keys came back. The caller reloads any screen-level
+     * stores it owns (CloudStream, YouTube) — this reloads the ones that live in core.
+     */
     fun restore(text: String): Int {
+        val file = runCatching { JSONObject(text) }.getOrNull() ?: throw IllegalArgumentException("That file isn't a backup")
+        if (file.optInt("version") >= 2 && file.optString("app") == "watchhub") {
+            val prefs = file.optJSONObject("prefs") ?: throw IllegalArgumentException("That backup is empty")
+            // A picked file is untrusted: take only string values, as the store holds.
+            val entries = prefs.keys().asSequence().mapNotNull { k -> (prefs.opt(k) as? String)?.let { k to it } }.toMap()
+            if (entries.isEmpty()) throw IllegalArgumentException("That backup is empty")
+            Kv.putAll(entries)
+            reloadCore()
+            return entries.size
+        }
+        // An older Watchly (v1) backup: the library keys for the profile in use.
         val pairs = parse(text)
         pairs.forEach { (k, v) -> if (k == SETTINGS) Kv.setGlobal(k, v) else Kv.set(k, v) }
+        reloadCore()
+        return pairs.size
+    }
+
+    /** Re-reads the core singletons from the store after a restore so the change shows without a restart. */
+    private fun reloadCore() {
+        Profiles.load()
         History.load()
         SavedStore.load()
         SettingsStore.load()
         // The addons live inside the settings JSON.
         Addons.load()
-        return pairs.size
+        TorBox.load()
     }
 }
 
