@@ -517,7 +517,7 @@ fun TextTabs(labels: List<String>, chosen: Int, dotAt: Int? = null, underline: B
 
 /** Everything played (the only way back to a magnet watched once), and the two saved lists. */
 @Composable
-fun LibraryScreen(watch: Watch, me: Profile, onOpen: (Title) -> Unit, onDownloads: () -> Unit) {
+fun LibraryScreen(watch: Watch, me: Profile, onOpen: (Title) -> Unit, onDownloads: () -> Unit, onFiles: () -> Unit) {
     val downloading by Downloads.live.collectAsState()
     /** The Library's two halves: what is watched and wanted, and what is on (or coming to) this phone. */
     // Downloads first (the owner's choice), and back to it whenever something new is sent to download.
@@ -539,7 +539,7 @@ fun LibraryScreen(watch: Watch, me: Profile, onOpen: (Title) -> Unit, onDownload
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().tapToUnlock(Tab.LIBRARY), contentAlignment = Alignment.Center) { LockPrompt("Downloads are locked.") }
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                Heading("Library") { AddLinkPlus() }
+                Heading("Library") { FilesButton(onFiles); AddLinkPlus() }
                 LibraryTabs(section, downloading.isNotEmpty()) { section = it }
             }
         }
@@ -547,7 +547,7 @@ fun LibraryScreen(watch: Watch, me: Profile, onOpen: (Title) -> Unit, onDownload
     }
     if (section == LibrarySection.DOWNLOADS) {
         DownloadsScreen(watch, onBack = null) {
-            Heading("Library") { AddLinkPlus() }
+            Heading("Library") { FilesButton(onFiles); AddLinkPlus() }
             LibraryTabs(section, downloading.isNotEmpty()) { section = it }
         }
         return
@@ -585,6 +585,7 @@ fun LibraryScreen(watch: Watch, me: Profile, onOpen: (Title) -> Unit, onDownload
                     if (shelf == Shelfs.HISTORY && items.isNotEmpty()) Tap({ clearing = true }, shape = CircleShape) {
                         Lc(L.drawable.lucide_ic_trash_2, Modifier.padding(8.dp), tint = Ink.muted, size = 20.dp)
                     }
+                    FilesButton(onFiles)
                     AddLinkPlus()
                 }
                 LibraryTabs(section, downloading.isNotEmpty()) { section = it }
@@ -742,7 +743,7 @@ private fun HistoryRow(item: Item, releases: Int, onPlay: () -> Unit, onMore: ()
 /* ------------------------------------------------------------- settings */
 
 @Composable
-fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
+fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAddons: () -> Unit) {
     val settings by SettingsStore.value.collectAsState()
     val profiles by Profiles.list.collectAsState()
     val me = profiles.find { it.id == who.id } ?: who
@@ -817,7 +818,9 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                         Entry(L.drawable.lucide_ic_shield, "Secure DNS", "For plugins: look sites up past your provider's blocks", "doh dns over https cloudflare google blocked network") { page = "Secure DNS" },
                         Entry(L.drawable.lucide_ic_sliders_horizontal, "Preferred download", "What one-tap Download picks: resolution, codec, format…", "720p x265 hevc mkv mp4 quality codec") { page = "Preferred download" },
                     ),
-                    listOf(
+                    listOfNotNull(
+                        // Addons was its own tab; it lives here now (hidden for a kids profile, as the tab was).
+                        if (Kids.on) null else Entry(L.drawable.lucide_ic_puzzle, "Addons", "Stremio addons and CloudStream plugins", "addons sources stremio cloudstream plugins repo repository streams", onClick = onAddons),
                         Entry(L.drawable.lucide_ic_link, "Integrations", "Simkl and MDBList", "tracking watched sync") { page = "Integrations" },
                         Entry(L.drawable.lucide_ic_key, "Services", "SubDL and TorBox keys", "subtitles api") { page = "Services" },
                         Entry(L.drawable.lucide_ic_sparkles, "AI Search", "Describe a film or show; your AI names it", "ai claude gemini chatgpt openai deepseek openrouter describe") { page = "AI Search" },
@@ -1566,6 +1569,20 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
             set(settings.copy(navStyle = if (it) "pill" else "bar"))
         }
 
+        ToggleSection("Show every tab", "On: all eight tabs in two rows, as before. Off: six in one row — Files moves into the Library heading, Addons into Settings.", settings.navAllTabs,
+            info = "Off (the default), the bar shows six tabs in a single row — Home, Search, YouTube, Browser, Library and Settings — " +
+                "with Files reachable from the folder icon in the Library heading and Addons from a row here in Settings. On, every tab " +
+                "returns to the bar in two rows, the way it was.",
+        ) {
+            set(settings.copy(navAllTabs = it))
+        }
+        if (settings.navStyle == "bar" && !settings.navAllTabs) ToggleSection("Tab labels", "The word under each icon in the bottom bar. Off for icons only.", settings.navLabels,
+            info = "Shows the name under each icon in the fixed bottom bar. Off leaves just the icons, for a cleaner look. The floating " +
+                "pill is always icons only, so this applies when the bar sits along the bottom (Floating tab bar off).",
+        ) {
+            set(settings.copy(navLabels = it))
+        }
+
         Section("Tab Bar Look", "Frosted: the bar's own colour with the app's grain. Glass: what scrolls behind it shows through, blurred (Android 12 and later).",
             info = "How the tab bar's background is drawn. Frosted paints the bar in its own colour with the app's subtle grain. Glass lets " +
                 "whatever scrolls behind the bar show through, blurred — this needs Android 12 or later and falls back to Frosted on older phones.",
@@ -1843,7 +1860,7 @@ fun StremioSection(me: Profile, onLater: (() -> Unit)? = null) {
  * Install button, which opens here), then switch, order or remove each. Order is the order asked.
  */
 @Composable
-fun AddonsScreen(watch: Watch) {
+fun AddonsScreen(watch: Watch, onBack: (() -> Unit)? = null) {
     val addons by Addons.list.collectAsState()
     var link by rememberSaveable { mutableStateOf("") }
     var adding by remember { mutableStateOf(false) }
@@ -1865,7 +1882,8 @@ fun AddonsScreen(watch: Watch) {
     // Stremio addons, or CloudStream plugins: two kinds of source, one tab.
     var plugins by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = EDGE).padding(bottom = NAV_CLEARANCE)) {
-        Heading("Addons")
+        // Reached from Settings now: a back arrow to return there (as a tab, on wide screens, it keeps the plain title).
+        if (onBack != null) BackTitle("Addons", onBack, Modifier.statusBarsPadding().padding(top = 18.dp, bottom = 10.dp)) else Heading("Addons")
         // End to end: each the page's margin from its edge, the space between them.
         // On an upright phone the two share the width, half each (as Search's Titles / Streams); elsewhere side by side.
         val half = isPortraitPhone()

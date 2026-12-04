@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -211,7 +212,7 @@ private object FileWork {
  * music other apps put there, if the media permission is granted) — another app's documents in Grabber! stay hidden.
  */
 @Composable
-fun FilesScreen(watch: Watch) {
+fun FilesScreen(watch: Watch, onBack: (() -> Unit)? = null) {
     val context = LocalContext.current
     val root = remember { Downloads.keepDir() }
     // The folders walked into, below the root; kept as paths so a turn of the phone keeps the place.
@@ -284,11 +285,14 @@ fun FilesScreen(watch: Watch) {
     }
 
     Column(Modifier.fillMaxSize().background(Ink.bg).grain()) {
-        Heading("Files", trailing = {
+        val newFolder: @Composable () -> Unit = {
             Tap({ naming = true to null }, Modifier.semantics { contentDescription = "New Folder"; role = Role.Button }, CircleShape) {
                 Lc(L.drawable.lucide_ic_folder_plus, Modifier.padding(8.dp), tint = Ink.text, size = 24.dp)
             }
-        })
+        }
+        // Opened from the Library heading now: a back arrow leaves Files; the breadcrumb below still walks folders.
+        if (onBack != null) BackTitle("Files", onBack, Modifier.statusBarsPadding().padding(horizontal = EDGE + 6.dp).padding(top = 18.dp, bottom = 10.dp), trailing = newFolder)
+        else Heading("Files", trailing = newFolder)
         // Where we are: Grabber! › Video › Shows › 1923, each part a step back up.
         Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (trail.isNotEmpty()) Tap({ trail = trail.dropLast(1) }, Modifier.semantics { contentDescription = "Up a folder" }, shape = CircleShape) {

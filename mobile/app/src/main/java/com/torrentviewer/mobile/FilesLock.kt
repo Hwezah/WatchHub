@@ -278,11 +278,22 @@ object AddLink {
     var open by mutableStateOf(false)
 }
 
-/** The ＋ beside the Library's heading: a link copied elsewhere, to download (the owner's design: big, in the accent). */
+/** The size the Library heading's Files and ＋ share, so their strokes match (Lucide's stroke scales with the size). */
+private val HEADER_ICON = 30.dp
+
+/** The ＋ beside the Library's heading: a link copied elsewhere, to download (in the accent). Sized to match Files. */
 @Composable
 fun AddLinkPlus(modifier: Modifier = Modifier) {
     Tap({ AddLink.open = true }, modifier, CircleShape) {
-        Lc(L.drawable.lucide_ic_plus, Modifier.padding(4.dp), tint = Ink.accent, size = 42.dp)
+        Lc(L.drawable.lucide_ic_plus, Modifier.padding(6.dp), tint = Ink.accent, size = HEADER_ICON)
+    }
+}
+
+/** The Files entry in the Library's heading, just left of the ＋ and the same size (Files was its own tab before). */
+@Composable
+fun FilesButton(onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    Tap({ onOpen() }, modifier, CircleShape) {
+        Lc(L.drawable.lucide_ic_folder, Modifier.padding(6.dp), tint = Ink.text, size = HEADER_ICON)
     }
 }
 

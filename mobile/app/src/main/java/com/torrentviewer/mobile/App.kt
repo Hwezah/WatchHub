@@ -144,11 +144,21 @@ enum class Tab(val label: String, @DrawableRes val icon: Int) {
 /** A kids profile has no say in where streams come from. */
 private fun tabs() = Tab.entries.filter { it != Tab.ADDONS || !Kids.on }
 
+/**
+ * The tabs the bottom bar shows. Compact (the default): Files and Addons move out — Files into the Library heading,
+ * Addons into Settings — leaving six in one row. [allTabs] (Settings → Appearance → Show every tab): all of them, in
+ * two rows, as it was.
+ */
+private fun navTabs(allTabs: Boolean) = tabs().filter { allTabs || (it != Tab.FILES && it != Tab.ADDONS) }
+
 /** What is stacked over the tabs: a title, a whole shelf, or the downloads (reached from Library). */
 sealed interface Page {
     data class Detail(val title: Title) : Page
     data class Catalog(val shelf: Shelf) : Page
     data object Downloads : Page
+    // Files and Addons were their own tabs; now they open as pages, from the Library heading and from Settings.
+    data object Files : Page
+    data object Addons : Page
     data object WatchOrders : Page
     data class WatchOrder(val order: com.torrentviewer.core.WatchOrder) : Page
     data class Person(val id: Int, val name: String) : Page
@@ -159,6 +169,8 @@ private fun keyOf(index: Int, page: Page) = when (page) {
     is Page.Detail -> "detail:$index:${page.title.imdb}"
     is Page.Catalog -> "shelf:$index:${page.shelf.key}"
     Page.Downloads -> "downloads:$index"
+    Page.Files -> "files:$index"
+    Page.Addons -> "addons:$index"
     Page.WatchOrders -> "orders:$index"
     is Page.WatchOrder -> "order:$index:${page.order.id}"
     is Page.Person -> "person:$index:${page.id}"
@@ -191,7 +203,8 @@ private fun pageJson(page: Page): org.json.JSONObject? = when (page) {
     is Page.Top -> org.json.JSONObject().put("t", "top").put("kind", page.kind)
     Page.Downloads -> org.json.JSONObject().put("t", "downloads")
     Page.WatchOrders -> org.json.JSONObject().put("t", "orders")
-    is Page.Catalog, is Page.WatchOrder -> null
+    // Reopen fresh from their heading; not worth keeping across a restart.
+    is Page.Catalog, is Page.WatchOrder, Page.Files, Page.Addons -> null
 }
 
 private fun pageOf(o: org.json.JSONObject): Page? = runCatching {
@@ -511,8 +524,8 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
                                     Tab.HOME -> HomeScreen(home, watch, me, onOpen = openTitle, onShelf = { pages.add(Page.Catalog(it)) }, onTop = { pages.add(Page.Top(it)) }, onOrders = { pages.add(Page.WatchOrders) }, onOrder = openOrder, onProfile = { switching = true })
                                     Tab.SEARCH -> SearchScreen(watch, onOpen = openTitle)
                                     Tab.ADDONS -> AddonsScreen(watch)
-                                    Tab.LIBRARY -> LibraryScreen(watch, me, onOpen = openTitle, onDownloads = { pages.add(Page.Downloads) })
-                                    Tab.SETTINGS -> SettingsScreen(watch, me, onSwitchProfile = { switching = true })
+                                    Tab.LIBRARY -> LibraryScreen(watch, me, onOpen = openTitle, onDownloads = { pages.add(Page.Downloads) }, onFiles = { pages.add(Page.Files) })
+                                    Tab.SETTINGS -> SettingsScreen(watch, me, onSwitchProfile = { switching = true }, onAddons = { pages.add(Page.Addons) })
                                     Tab.FILES -> FilesScreen(watch)
                                     Tab.YOUTUBE -> TubeScreen(watch)
                                     // Behind the code too (the owner's choice): however the tab is reached, a link sent to it included.
@@ -540,6 +553,8 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
                                             is Page.Top -> TopScreen(page.kind, onOpen = openTitle, onBack = ::pop)
                                             is Page.Catalog -> CatalogScreen(page.shelf, onOpen = openTitle, onBack = ::pop)
                                             Page.Downloads -> DownloadsScreen(watch, onBack = ::pop)
+                                            Page.Files -> FilesScreen(watch, onBack = ::pop)
+                                            Page.Addons -> AddonsScreen(watch, onBack = ::pop)
                                             Page.WatchOrders -> WatchOrdersScreen(onOpen = openOrder, onBack = ::pop)
                                             is Page.WatchOrder -> WatchOrderScreen(page.order, onOpen = openTitle, onBack = ::pop)
                                         }
@@ -693,7 +708,7 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
                     pillShown && OpenSheets.count == 0,
                     Modifier.align(Alignment.BottomCenter),
                     enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
-                ) { PillBar(tab, choose, haze = haze.takeIf { glass }) }
+                ) { PillBar(tab, choose, haze = haze.takeIf { glass }, allTabs = settings.navAllTabs) }
                 // A Tube video dropped down keeps playing here, above the bar; a tap opens it again in Tube.
                 if (TubeSession.playing.isEmpty()) TubeMiniPlayer(onOpen = { tab = Tab.YOUTUBE; TubeSession.expand() })
             }
@@ -701,7 +716,7 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f).fillMaxWidth()) { host(body) }
                 // The fixed bar, too, stands down in the Browser: the page browses full screen (the owner's choice).
-                if (tab != Tab.BROWSER) TabBar(tab, choose)
+                if (tab != Tab.BROWSER) TabBar(tab, choose, allTabs = settings.navAllTabs, labels = settings.navLabels)
             }
         }
 
@@ -825,11 +840,15 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
 
 /** Portrait: the tabs along the bottom, the one you are on white with the TV rail's red tick. */
 @Composable
-private fun TabBar(tab: Tab, onTab: (Tab) -> Unit) {
-    // Two rows of four, as the floating nav: eight tabs don't fit one row on a phone.
+private fun TabBar(tab: Tab, onTab: (Tab) -> Unit, allTabs: Boolean, labels: Boolean) {
+    // All tabs: two rows of four, with their labels (eight don't fit one row on a phone). The compact default: one row of
+    // six, labels on or off (Settings → Appearance → Tab labels).
+    val rows = if (allTabs) navTabs(true).chunked(4) else listOf(navTabs(false))
+    val perRow = if (allTabs) 4 else 6
+    val withLabels = allTabs || labels
     Column(Modifier.fillMaxWidth().background(Ink.bg).grain().navigationBarsPadding()) {
-    tabs().chunked(4).forEach { row ->
-    Row(Modifier.fillMaxWidth().height(54.dp)) {
+    rows.forEach { row ->
+    Row(Modifier.fillMaxWidth().height(if (withLabels) 54.dp else 48.dp)) {
         row.forEach { t ->
             val on = t == tab
             Tap({ onTab(t) }, Modifier.weight(1f).fillMaxHeight(), RoundedCornerShape(0.dp)) {
@@ -837,13 +856,13 @@ private fun TabBar(tab: Tab, onTab: (Tab) -> Unit) {
                     if (on) Box(Modifier.align(Alignment.TopCenter).width(22.dp).height(3.dp).clip(RoundedCornerShape(bottomStart = 2.dp, bottomEnd = 2.dp)).background(Ink.accent))
                     Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                         Lc(t.icon, tint = if (on) Ink.text else Ink.faint, size = 22.dp)
-                        Text(t.label, Modifier.padding(top = 3.dp), style = Type.meta.copy(fontSize = 11.sp, color = if (on) Ink.text else Ink.faint, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium))
+                        if (withLabels) Text(t.label, Modifier.padding(top = 3.dp), style = Type.meta.copy(fontSize = 11.sp, color = if (on) Ink.text else Ink.faint, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium))
                     }
                 }
             }
         }
         // A short row (a kids profile has no Addons) keeps its cells the width of a full row's.
-        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+        repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
     }
     }
     }
@@ -854,12 +873,14 @@ private fun TabBar(tab: Tab, onTab: (Tab) -> Unit) {
  * on a capsule of the accent. One flat colour a little lighter than the page's cards, with the grain over it, no rim.
  */
 @Composable
-private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifier, haze: dev.chrisbanes.haze.HazeState? = null) {
+private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifier, haze: dev.chrisbanes.haze.HazeState? = null, allTabs: Boolean) {
     // Dark: near pitch black, a breath above the page's own black, its parts toned down to match (the owner's choice:
     // dark, muted, nothing that clashes with the pages behind). Light: as it was.
     val face = if (Ink.isDark) NAV_DARK else Ink.surface2
     // A very faint edge in the colour of the line between its rows (the owner's choice).
     val edge = Ink.text.copy(alpha = if (Ink.isDark) 0.05f else 0.08f)
+    // The compact six in one squircle row is the default; "Show every tab" brings back the two-row panel below.
+    if (!allTabs) return PillBarCompact(tab, onTab, modifier, haze, face, edge)
     Column(
         // Just wider than the pages' content (16 dp in), clear of the screen's edges (the owner's choice).
         modifier.navigationBarsPadding().padding(start = 10.dp, end = 10.dp, bottom = 10.dp).fillMaxWidth()
@@ -887,7 +908,7 @@ private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifie
     ) {
         // No code row in the nav any more (the owner's choice): the pad is its own sheet, opened from the locked page's
         // green "Tap to unlock".
-        tabs().chunked(4).forEachIndexed { i, row ->
+        navTabs(true).chunked(4).forEachIndexed { i, row ->
             // Between the two rows: a thin, quiet line, short of the panel's edges (the owner's choice: 90% wide). The ＋ for
             // a copied link moved to the Library's heading (the owner's choice). A dot sits at its centre: a tap flips the
             // theme between light and dark (the owner's choice — a dot, not a switch).
@@ -921,6 +942,61 @@ private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifie
                     }
                 }
                 repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/**
+ * The compact floating bar: the six tabs in one row on a squircle panel (rounded, but short of a full pill — the owner's
+ * shape), with roomier padding. The light/dark dot sits in the top-right padding, out of the icons' way.
+ */
+@Composable
+private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, haze: dev.chrisbanes.haze.HazeState?, face: Color, edge: Color) {
+    // Not a full pill (that would be ~half the height); a soft squircle, as the owner's reference.
+    val shape = RoundedCornerShape(26.dp)
+    Box(
+        // Clear of the screen's edges, a touch wider than the pages' content.
+        modifier.navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 12.dp).fillMaxWidth()
+            .then(if (Ink.isDark) Modifier else Modifier.shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f)))
+            .clip(shape)
+            .then(
+                if (NavGlass.glass && haze != null) Modifier.hazeEffect(
+                    haze,
+                    dev.chrisbanes.haze.HazeStyle(
+                        backgroundColor = Ink.bg, tint = dev.chrisbanes.haze.HazeTint(face.copy(alpha = if (Ink.isDark) 0.82f else 0.55f)),
+                        blurRadius = 26.dp, noiseFactor = 0.06f, fallbackTint = dev.chrisbanes.haze.HazeTint(face.copy(alpha = if (Ink.isDark) 0.97f else 0.92f)),
+                    ),
+                ) else Modifier.background(face).grain(),
+            )
+            .border(1.dp, edge, shape)
+            // Roomier than Nuvio's (the owner's ask): more x and y padding, and a little extra at the top for the dot.
+            .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 12.dp),
+    ) {
+        // The light/dark flip, a plain accent dot in the top-right corner, in the padding above the icons (the owner's
+        // choice). Its tap target overflows the dot so it's easy to hit, and it sits past the right edge of the last icon.
+        Box(
+            Modifier.align(Alignment.TopEnd).requiredSize(16.dp).clip(CircleShape)
+                .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {
+                    val s = com.torrentviewer.core.SettingsStore.value.value
+                    com.torrentviewer.core.SettingsStore.save(s.copy(themeMode = if (Ink.isDark) "light" else "dark"))
+                },
+            contentAlignment = Alignment.Center,
+        ) { Box(Modifier.size(7.dp).clip(CircleShape).background(Ink.accent)) }
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            navTabs(false).forEach { t ->
+                val on = t == tab
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Tap({ onTab(t) }, shape = RoundedCornerShape(15.dp)) {
+                        Box(
+                            // The chosen tab's filled squircle, in the colour chosen in Settings → Appearance.
+                            Modifier.clip(RoundedCornerShape(13.dp)).background(if (on) NavActive.fill else Color.Transparent)
+                                .then(if (on && NavActive.style != "Accent") Modifier.grain() else Modifier)
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            contentAlignment = Alignment.Center,
+                        ) { Lc(t.icon, tint = if (on) NavActive.tint else Ink.muted, size = 23.dp) }
+                    }
+                }
             }
         }
     }
