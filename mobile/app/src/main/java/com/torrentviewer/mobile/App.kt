@@ -325,6 +325,8 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
         who?.let(Kids::use)
     }
     var switching by remember { mutableStateOf(false) }
+    // One read of the settings, so the nav style and its tab/label choices all come from the same snapshot below.
+    val settings by SettingsStore.value.collectAsState()
     // Each tab its own stack of pages: going to another tab and back finds the title you had open still there; leaving
     // the app and coming back does too ([Nav]).
     if (!Nav.restored) {
@@ -622,7 +624,7 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
                 NavRail(tab, me, choose, onProfile = { switching = true })
                 Box(Modifier.weight(1f).fillMaxHeight()) { host(body) }
             }
-        } else if (SettingsStore.value.collectAsState().value.navStyle == "pill") {
+        } else if (settings.navStyle == "pill") {
             // The pages run to the bottom edge; the pill floats over them. It slides away while the page is scrolled
             // down — so the last items are never under it — and back the moment it's scrolled up (or a tab changes).
             var pillShown by remember { mutableStateOf(true) }
