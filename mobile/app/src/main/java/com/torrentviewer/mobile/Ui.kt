@@ -71,6 +71,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -1197,10 +1198,12 @@ fun BackTitle(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, 
 
 
 /**
- * Room under the last thing on a page: enough for it to scroll up clear of the floating tab bar (two rows and their
- * margin, above the system's own bar), whether or not the bar is showing at the time (the owner's choice).
+ * Room under the last thing on a page, before the tab bar. The floating pill overlays the page, so its content has to
+ * scroll up clear of it; the flat bar sits in its own row below the content, so there it needs only a little breathing
+ * room. One value, read by every page, so the gap stays consistent and halves in flat-bar mode (the owner's ask).
  */
-val NAV_CLEARANCE = 180.dp
+val NAV_CLEARANCE: androidx.compose.ui.unit.Dp
+    @Composable get() = if (com.torrentviewer.core.SettingsStore.value.collectAsState().value.navStyle == "pill") 130.dp else 36.dp
 
 /**
  * Text whose "→" — a way through the app, "Settings → Leave out" — is drawn as Lucide's chevron at the words' size and
