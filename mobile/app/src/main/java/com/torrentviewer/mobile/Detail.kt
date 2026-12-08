@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -672,6 +673,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         ep,
                         number = n,
                         fallback = title.wide,
+                        seriesRuntime = title.runtime,
                         busy = busy && episode?.id == ep.id,
                         selected = episode?.id == ep.id,
                         seen = progress[Ep(ep.season, ep.episode)] ?: 0.0,
@@ -688,8 +690,8 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                 }
             } else if (title.isSeries && seasons.isNotEmpty()) {
                 item(key = "seasons") {
-                    // A little room under the pills too, before the episodes (the owner's ask).
-                    Column(Modifier.padding(top = 22.dp, bottom = 12.dp)) {
+                    // A little room under the pills before the episodes, a notch smaller than the gap above them (the owner's ask).
+                    Column(Modifier.padding(top = 22.dp, bottom = 8.dp)) {
                         // The heading, with the season's download at the far end of the same line.
                         // A little room under the heading before the season pills (the owner's ask).
                         Row(Modifier.fillMaxWidth().padding(start = EDGE, end = EDGE - 4.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -750,6 +752,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                     EpisodeRow(
                         ep,
                         fallback = title.wide,
+                        seriesRuntime = title.runtime,
                         busy = busy && episode?.id == ep.id,
                         selected = episode?.id == ep.id,
                         seen = progress[Ep(ep.season, ep.episode)] ?: 0.0,
@@ -1197,7 +1200,7 @@ private fun Pill(text: String, tint: Color) {
  * it plays the episode (the owner's choice); the ⓘ and sources buttons keep their own taps.
  */
 @Composable
-private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?, busy: Boolean, selected: Boolean, seen: Double, saved: Boolean = false, modifier: Modifier, onPlay: () -> Unit, onSources: () -> Unit, onDownload: () -> Unit, onStory: () -> Unit) {
+private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?, seriesRuntime: String? = null, busy: Boolean, selected: Boolean, seen: Double, saved: Boolean = false, modifier: Modifier, onPlay: () -> Unit, onSources: () -> Unit, onDownload: () -> Unit, onStory: () -> Unit) {
     Tap(onPlay, modifier.fillMaxWidth(), RoundedCornerShape(0.dp)) {
         Column(Modifier.padding(horizontal = EDGE, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1216,19 +1219,27 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                     }
                 }
                 // Beside the picture, centred on it (the owner's choice): the name across the whole width, and under it the
-                // date with the info and sources buttons at the far right of the same line.
+                // date · time · rating line with the info and sources buttons at the far right of the same line.
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text("$number. ${ep.name}", style = Type.label.copy(fontWeight = FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    // A notch smaller and lighter than before (the owner's ask, portrait): 14sp at the label's Medium weight.
+                    Text("$number. ${ep.name}", style = Type.label.copy(fontSize = 14.sp, lineHeight = 18.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    // The meta line sits a notch closer under the name (the owner's ask).
+                    Row(Modifier.offset(y = (-2).dp), verticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                             // On the phone: it plays from the saved copy, with no searching and no data.
                             if (saved) Lc(L.drawable.lucide_ic_hard_drive, Modifier.padding(end = 6.dp).semantics { contentDescription = "Downloaded" }, tint = Ink.download, size = 13.dp)
                             // Watched as Stremio is told: an anime's ending song isn't worth waiting through for the tick.
+                            // Date | time | rating, all on one line that never wraps — the compact forms (1h:56, R:8.4) keep them fitting.
+                            val meta = listOfNotNull(
+                                ep.released?.take(10),
+                                com.torrentviewer.core.episodeTimeLabel(ep.runtime, seriesRuntime),
+                                com.torrentviewer.core.episodeScoreLabel(ep.rating),
+                            ).joinToString("  |  ")
                             if (seen >= com.torrentviewer.core.WATCHED_AT) {
                                 Lc(L.drawable.lucide_ic_check, tint = Ink.good, size = 13.dp)
-                                Text(" Watched" + if (ep.released != null) "  ·  " else "", style = Type.meta.copy(color = Ink.good, fontSize = 12.sp, fontWeight = FontWeight.SemiBold), maxLines = 1)
+                                Text(" Watched" + if (meta.isNotEmpty()) "  ·  " else "", style = Type.meta.copy(color = Ink.good, fontSize = 12.sp, fontWeight = FontWeight.SemiBold), maxLines = 1)
                             }
-                            ep.released?.take(10)?.let { Text(it, style = Type.meta.copy(color = Ink.faint, fontSize = 12.sp), maxLines = 1) }
+                            if (meta.isNotEmpty()) Text(meta, style = Type.meta.copy(color = Ink.faint, fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         // The episode's full summary ([StorySheet]).
                         Tap(onStory, shape = CircleShape) { Lc(L.drawable.lucide_ic_info, Modifier.padding(8.dp), tint = Ink.muted, size = 20.dp) }

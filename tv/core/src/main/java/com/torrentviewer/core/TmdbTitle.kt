@@ -177,7 +177,10 @@ fun parseTmdbSeason(json: String, imdb: String, today: String): List<Episode> {
     return o.optJSONArray("episodes")?.objects().orEmpty().mapNotNull { e ->
         val n = e.optInt("episode_number").takeIf { it > 0 } ?: return@mapNotNull null
         val aired = e.str("air_date")?.takeIf { it <= today } ?: return@mapNotNull null
-        Episode("$imdb:$season:$n", season, n, e.str("name") ?: "Episode $n", e.str("overview"), image("w500", e.str("still_path")), aired)
+        // TMDB carries each episode's own score and running time; the row shows them beside the air date.
+        val rating = e.optDouble("vote_average", 0.0).takeIf { it > 0 }?.let { String.format(java.util.Locale.US, "%.1f", it) }
+        val runtime = e.optInt("runtime", 0).takeIf { it > 0 }?.let { "$it min" }
+        Episode("$imdb:$season:$n", season, n, e.str("name") ?: "Episode $n", e.str("overview"), image("w500", e.str("still_path")), aired, rating, runtime)
     }.sortedBy { it.episode }
 }
 

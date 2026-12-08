@@ -22,6 +22,10 @@ data class Episode(
     val overview: String?,
     val thumbnail: String?,
     val released: String?,
+    /** This episode's own IMDb-style score ("8.4"), when the source carries one; the row shows it as "R:8.4". */
+    val rating: String? = null,
+    /** This episode's own running time ("58 min"), when the source carries one; else the row falls back to the series'. */
+    val runtime: String? = null,
 )
 
 /** A browsable title, from Stremio's public Cinemeta (no API key needed). */
@@ -62,6 +66,37 @@ data class Title(
 
     /** "2021 · 2h 35m · Sci-Fi · Drama" */
     fun facts(): List<String> = listOfNotNull(year?.take(9), runtime?.let(::runtimeLabel)) + genres.take(3)
+}
+
+/** A Stremio video's own score, under whichever key the addon used; null when it carries none. */
+fun episodeRatingOf(v: JSONObject): String? = v.str("rating") ?: v.str("imdbRating") ?: v.str("imdb_rating")
+
+/** A Stremio video's own running time, under whichever key the addon used; null when it carries none. */
+fun episodeRuntimeOf(v: JSONObject): String? = v.str("runtime") ?: v.str("duration")
+
+/**
+ * An episode's running time in the tightest form that still fits the row, since the date and rating share the line:
+ * "1h 56m" at [wide], "1h:56" in the middle, "56m" under the hour. Falls back to the series' runtime when the
+ * episode carries none. Null when neither has one.
+ */
+fun episodeTimeLabel(episodeRuntime: String?, seriesRuntime: String?, wide: Boolean = false): String? {
+    val raw = episodeRuntime ?: seriesRuntime ?: return null
+    val mins = Regex("(\\d+)").find(raw.trim())?.groupValues?.get(1)?.toIntOrNull() ?: return raw.trim().takeIf { it.isNotEmpty() }
+    if (mins <= 0) return null
+    val h = mins / 60
+    val m = mins % 60
+    return when {
+        h == 0 -> "${m}m"
+        wide -> if (m == 0) "${h}h" else "${h}h ${m}m"
+        m == 0 -> "${h}h"
+        else -> "${h}h:$m"
+    }
+}
+
+/** An episode's score as the compact "R:8.4" the row shows; one decimal, null when there is no score. */
+fun episodeScoreLabel(rating: String?): String? {
+    val n = rating?.trim()?.toDoubleOrNull() ?: return rating?.trim()?.takeIf { it.isNotEmpty() }?.let { "R:$it" }
+    return "R:" + String.format(java.util.Locale.US, "%.1f", n)
 }
 
 /** "107 min" as "1h 47m" from the hour up; anything else as it came. */
@@ -708,7 +743,7 @@ fun toEpisodes(videos: JSONArray?): List<Episode> {
     val all = videos?.objects().orEmpty()
     val numbered = all.filter { it.has("season") && it.has("episode") && it.optInt("season", -1) >= 0 }
     if (numbered.isEmpty()) return all.filter { it.str("id") != null }.mapIndexed { i, v ->
-        Episode(v.getString("id"), 1, i + 1, v.str("title") ?: v.str("name") ?: "Video ${i + 1}", v.str("overview") ?: v.str("description"), v.str("thumbnail"), v.str("released"))
+        Episode(v.getString("id"), 1, i + 1, v.str("title") ?: v.str("name") ?: "Video ${i + 1}", v.str("overview") ?: v.str("description"), v.str("thumbnail"), v.str("released"), episodeRatingOf(v), episodeRuntimeOf(v))
     }
     return numbered.map {
         val s = it.optInt("season")
@@ -721,6 +756,8 @@ fun toEpisodes(videos: JSONArray?): List<Episode> {
             overview = it.str("overview") ?: it.str("description"),
             thumbnail = it.str("thumbnail"),
             released = it.str("released"),
+            rating = episodeRatingOf(it),
+            runtime = episodeRuntimeOf(it),
         )
     }.sortedWith(compareBy({ it.season }, { it.episode }))
 }
@@ -733,6 +770,7 @@ internal fun titlesJson(list: List<Title>): String = JSONArray(list.map { t ->
         .put("videos", JSONArray(t.episodes.map { e ->
             JSONObject().put("id", e.id).put("season", e.season).put("episode", e.episode).put("name", e.name)
                 .put("overview", e.overview).put("thumbnail", e.thumbnail).put("released", e.released)
+                .put("rating", e.rating).put("runtime", e.runtime)
         }))
 }).toString()
 
