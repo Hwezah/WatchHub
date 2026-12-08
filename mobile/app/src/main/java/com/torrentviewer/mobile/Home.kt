@@ -261,7 +261,15 @@ fun HomeScreen(state: HomeState, watch: Watch, who: Profile, onOpen: (Title) -> 
         listOf(picks.map { it.title }) + chosen.map { state.loaded[it.key].orEmpty() } + charts.map { it.third } +
             shelves.filter { it !in chosen }.map { state.loaded[it.key].orEmpty() },
     ).filter { it.imdb !in watched }.take(HEROES)
-    SideEffect { state.heroCount = heroes.size }
+    // The carousel (opt-in, Settings → Appearance): a sliding or stacked deck of titles with franchise journeys seeded
+    // among them. Off (""), a single still billboard of the top pick. Franchises only on the built-in Home, never for kids.
+    val carousel = settings.heroStyle.isNotEmpty()
+    val tagged by com.torrentviewer.core.WatchOrders.tagged.collectAsState()
+    val heroOrders = if (!carousel || kids.on || !builtIn) emptyList()
+        else com.torrentviewer.core.homeOrders(tagged, settings.genres.ifEmpty { state.picks.mapNotNull { it.genre } }, watched.toSet(), known.toSet())
+    val slides = if (carousel) com.torrentviewer.core.heroSlides(heroes, heroOrders, HEROES)
+        else heroes.take(1).map { com.torrentviewer.core.HeroSlide(it) }
+    SideEffect { state.heroCount = slides.size }
     // A title shows once, in the first row it lands in: genre rows overlap, and the week's
     // big film otherwise led half the page. "See all" still lists a shelf in full. What's been
     // watched is left out, and so is whatever the rows above already suggest.
@@ -292,8 +300,9 @@ fun HomeScreen(state: HomeState, watch: Watch, who: Profile, onOpen: (Title) -> 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(state = state.list, contentPadding = PaddingValues(bottom = NAV_CLEARANCE), verticalArrangement = Arrangement.spacedBy(22.dp)) {
             item(key = "hero") {
-                if (heroes.isEmpty()) Box(Modifier.fillMaxWidth().height(if (isWide()) 320.dp else 390.dp))
-                else Hero(state.hero, heroes, onOpen)
+                if (slides.isEmpty()) Box(Modifier.fillMaxWidth().height(if (isWide()) 320.dp else 390.dp))
+                else if (settings.heroStyle == "stack") HeroStack(slides, onOpen, onOrder)
+                else Hero(state.hero, slides, onOpen, onOrder)
             }
             if (resumable.isNotEmpty() || fromStremio.isNotEmpty()) item(key = "resume") {
                 Rail("Continue Watching") {
@@ -513,9 +522,9 @@ private fun TitleRow(state: LazyListState, titles: List<Title>, onOpen: (Title) 
  * stacks the words under the art; landscape sets them beside it, as the TV does.
  */
 @Composable
-private fun Hero(pager: PagerState, titles: List<Title>, onOpen: (Title) -> Unit) {
-    val count = titles.size
-    // Moves on by itself, and waits again after every swipe.
+private fun Hero(pager: PagerState, slides: List<com.torrentviewer.core.HeroSlide>, onOpen: (Title) -> Unit, onOrder: (com.torrentviewer.core.WatchOrder) -> Unit) {
+    val count = slides.size
+    // Moves on by itself, and waits again after every swipe. One slide (carousel off) never advances.
     LaunchedEffect(pager.settledPage, count) {
         delay(8000)
         if (count > 1) pager.animateScrollToPage((pager.settledPage + 1) % count)
@@ -526,8 +535,9 @@ private fun Hero(pager: PagerState, titles: List<Title>, onOpen: (Title) -> Unit
     val height = if (wide) (LocalConfiguration.current.screenHeightDp * 0.82f).dp
     else (LocalConfiguration.current.screenWidthDp * 1.09f).dp + if (HeaderEdge.fade) 0.dp else 158.dp
     Box(Modifier.fillMaxWidth().height(height)) {
-        HorizontalPager(pager, Modifier.fillMaxSize(), key = { titles.getOrNull(it)?.imdb ?: it }) { page ->
-            val start = titles.getOrNull(page) ?: return@HorizontalPager
+        HorizontalPager(pager, Modifier.fillMaxSize(), key = { slides.getOrNull(it)?.title?.imdb ?: it }) { page ->
+            val slide = slides.getOrNull(page) ?: return@HorizontalPager
+            val start = slide.title
             // The shelf row carries no logo or runtime; the full entry does, and often other, better art. The picture
             // waits a moment for the full entry's ([ART_WAIT_MS]) rather than showing the row's and then swapping it.
             val cached = remember(start.imdb) { Meta.peekTitle(start.imdb, start.kind) }
@@ -540,22 +550,25 @@ private fun Hero(pager: PagerState, titles: List<Title>, onOpen: (Title) -> Unit
                 full.await()?.let { t = it }
             }
             // The next title's entry fetched meanwhile, so it opens on its own picture straight away.
-            LaunchedEffect(start.imdb) { titles.getOrNull((page + 1) % count)?.let { n -> Meta.title(n.imdb, n.kind) } }
+            LaunchedEffect(start.imdb) { slides.getOrNull((page + 1) % count)?.title?.let { n -> Meta.title(n.imdb, n.kind) } }
             // Out at home yet, or only in cinemas: as on the title's page (TMDB's answer is kept, so opening it asks again for nothing).
             val tmdb by produceState<com.torrentviewer.core.TmdbTitle?>(null, start.imdb) { value = com.torrentviewer.core.Tmdb.title(start.imdb, start.kind) }
             val release = releaseOf(tmdb, t.isSeries)
             val saved by SavedStore.items.collectAsState()
             val inList = saved.any { it.imdb == t.imdb && it.list == "later" }
-            // The whole billboard opens the title, as Watch does; the buttons keep their own taps.
-            val open = Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, indication = null) { onOpen(t) }
+            // A franchise slide opens its watch-order page; a plain one opens the title, as Watch does.
+            val openTarget: () -> Unit = { slide.order?.let(onOrder) ?: onOpen(t) }
+            // The whole billboard is tappable; the buttons keep their own taps.
+            val open = Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, indication = null) { openTarget() }
             if (wide) {
                 Box(open) {
                     art?.let { Artwork(it, t.title, Modifier.align(Alignment.TopEnd).fillMaxWidth(0.72f).fillMaxHeight().then(if (HeaderEdge.fade) Modifier.heroScrims() else Modifier), fill = false) }
+                    if (slide.order != null) FranchiseTag(slide.order, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = EDGE + 8.dp, top = 8.dp))
                     Column(Modifier.align(Alignment.CenterStart).padding(start = EDGE + 8.dp, top = 40.dp).widthIn(max = 380.dp)) {
                         TitleMark(t, Modifier.widthIn(max = 300.dp), maxHeight = 72.dp, style = Type.display)
                         Facts(t.copy(genres = t.genres.take(2)), Modifier.padding(top = 12.dp), release = release)
                         t.plot?.let { Text(it, Modifier.padding(top = 8.dp), style = Type.body.copy(color = Ink.text.copy(alpha = 0.78f)), maxLines = 3, overflow = TextOverflow.Ellipsis) }
-                        HeroButtons(t, inList, onOpen, Modifier.padding(top = 16.dp))
+                        HeroButtons(t, inList, openTarget, slide.order, Modifier.padding(top = 16.dp))
                     }
                 }
             } else if (!HeaderEdge.fade) {
@@ -565,6 +578,7 @@ private fun Hero(pager: PagerState, titles: List<Title>, onOpen: (Title) -> Unit
                     // The picture runs down to where the buttons start: the logo and facts sit on its foot.
                     Box(Modifier.fillMaxWidth().weight(1f)) {
                         art?.let { Artwork(it, t.title, Modifier.fillMaxSize(), fill = false) }
+                        if (slide.order != null) FranchiseTag(slide.order, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(EDGE))
                         Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = EDGE, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(Modifier.widthIn(max = 280.dp), contentAlignment = Alignment.Center) {
                                 TitleMark(t, maxHeight = 84.dp, style = Type.display.copy(textAlign = TextAlign.Center), centred = true)
@@ -578,22 +592,23 @@ private fun Hero(pager: PagerState, titles: List<Title>, onOpen: (Title) -> Unit
                             }
                         }
                         // The play on the poster, in the accent (the owner's choice), as a title's page does it.
-                        if (isPortraitPhone()) Tap({ onOpen(t) }, Modifier.align(Alignment.Center), shape = CircleShape) { Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Ink.accent, size = 104.dp) }
+                        if (isPortraitPhone()) Tap(openTarget, Modifier.align(Alignment.Center), shape = CircleShape) { Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Ink.accent, size = 104.dp) }
                     }
                     // The facts on the page, under the picture's edge, not over the picture (the owner's choice).
                     Facts(t.copy(genres = t.genres.take(2)), Modifier.padding(start = EDGE, end = EDGE, top = 14.dp), centred = isPortraitPhone(), release = release)
-                    HeroButtons(t, inList, onOpen, Modifier.padding(start = EDGE, end = EDGE, top = 14.dp))
+                    HeroButtons(t, inList, openTarget, slide.order, Modifier.padding(start = EDGE, end = EDGE, top = 14.dp))
                 }
             } else {
                 Box(open) {
                     art?.let { Artwork(it, t.title, Modifier.fillMaxSize().bottomScrim(0.35f), fill = false) }
-                    if (isPortraitPhone()) Tap({ onOpen(t) }, Modifier.align(Alignment.Center), shape = CircleShape) { Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Ink.accent, size = 104.dp) }
+                    if (slide.order != null) FranchiseTag(slide.order, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(EDGE))
+                    if (isPortraitPhone()) Tap(openTarget, Modifier.align(Alignment.Center), shape = CircleShape) { Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Ink.accent, size = 104.dp) }
                     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = EDGE, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.widthIn(max = 280.dp), contentAlignment = Alignment.Center) {
                             TitleMark(t, maxHeight = 84.dp, style = Type.display.copy(textAlign = TextAlign.Center), centred = true)
                         }
                         Facts(t.copy(genres = t.genres.take(2)), Modifier.padding(top = 12.dp), centred = isPortraitPhone(), release = release)
-                        HeroButtons(t, inList, onOpen, Modifier.padding(top = 16.dp))
+                        HeroButtons(t, inList, openTarget, slide.order, Modifier.padding(top = 16.dp))
                     }
                 }
             }
@@ -608,17 +623,110 @@ private fun Hero(pager: PagerState, titles: List<Title>, onOpen: (Title) -> Unit
     }
 }
 
+/**
+ * The stacked-deck hero (Settings → Appearance → "Stacked cards"): the front slide as a rounded card, a few more fanned
+ * behind it so they peek at the foot, and arrows to step through. The deck advances by itself and waits after a tap, as
+ * the sliding carousel does. Its own index, not the shared [PagerState], drives it — the deck is drawn by hand, not a pager.
+ */
 @Composable
-private fun HeroButtons(t: Title, inList: Boolean, onOpen: (Title) -> Unit, modifier: Modifier) {
+private fun HeroStack(slides: List<com.torrentviewer.core.HeroSlide>, onOpen: (Title) -> Unit, onOrder: (com.torrentviewer.core.WatchOrder) -> Unit) {
+    val count = slides.size
+    var idx by remember(count) { mutableIntStateOf(0) }
+    val cur = idx.coerceIn(0, count - 1)
+    // Moves on by itself every 8s, and waits again after every step. One card never advances.
+    LaunchedEffect(cur, count) { delay(8000); if (count > 1) idx = (cur + 1) % count }
+    val wide = isWide()
+    val height = if (wide) (LocalConfiguration.current.screenHeightDp * 0.78f).dp
+    else (LocalConfiguration.current.screenWidthDp * 1.02f).dp + if (HeaderEdge.fade) 0.dp else 150.dp
+    val depth = minOf(3, count - 1)
+    val peek = 12.dp
+    val cardH = height - peek * depth
+    Box(Modifier.fillMaxWidth().height(height).statusBarsPadding().padding(horizontal = EDGE)) {
+        // The cards behind, deepest first so the front lands on top: each pushed down a notch and drawn a touch narrower.
+        for (j in depth downTo 1) {
+            val s = slides[(cur + j) % count].title
+            val bg = s.wide ?: "https://images.metahub.space/background/medium/${s.imdb}/img"
+            Box(
+                Modifier.align(Alignment.TopCenter).padding(top = peek * j).fillMaxWidth(1f - j * 0.05f).height(cardH)
+                    .clip(RoundedCornerShape(16.dp)).background(Ink.surface),
+            ) {
+                Artwork(bg, s.title, Modifier.fillMaxSize(), fill = false)
+                Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.35f + j * 0.12f)))
+            }
+        }
+        // The front card: its own picture, logo and facts, and a button that plays or opens the order.
+        HeroCard(slides[cur], Modifier.align(Alignment.TopCenter).fillMaxWidth().height(cardH), onOpen, onOrder)
+        // Step arrows, left and right, as in the owner's reference.
+        if (count > 1) {
+            StackArrow(L.drawable.lucide_ic_chevron_left, Modifier.align(Alignment.CenterStart)) { idx = (cur - 1 + count) % count }
+            StackArrow(L.drawable.lucide_ic_chevron_right, Modifier.align(Alignment.CenterEnd)) { idx = (cur + 1) % count }
+        }
+    }
+}
+
+/** A round, dim step button on the stacked hero. */
+@Composable
+private fun StackArrow(@androidx.annotation.DrawableRes icon: Int, modifier: Modifier, onClick: () -> Unit) {
+    Tap(onClick, modifier.padding(horizontal = 6.dp), CircleShape) {
+        Box(Modifier.size(38.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
+            Lc(icon, tint = Color.White, size = 22.dp)
+        }
+    }
+}
+
+/** One stacked-hero card: the slide's full entry (logo, facts) over its picture, a franchise tag when it's a journey. */
+@Composable
+private fun HeroCard(slide: com.torrentviewer.core.HeroSlide, modifier: Modifier, onOpen: (Title) -> Unit, onOrder: (com.torrentviewer.core.WatchOrder) -> Unit) {
+    val start = slide.title
+    val cached = remember(start.imdb) { Meta.peekTitle(start.imdb, start.kind) }
+    var t by remember(start.imdb) { mutableStateOf(cached ?: start) }
+    var art by remember(start.imdb) { mutableStateOf(cached?.wide) }
+    LaunchedEffect(start.imdb) {
+        if (cached != null) return@LaunchedEffect
+        val full = async { Meta.title(start.imdb, start.kind) }
+        art = (kotlinx.coroutines.withTimeoutOrNull(ART_WAIT_MS) { full.await() } ?: start).wide
+        full.await()?.let { t = it }
+    }
+    val tmdb by produceState<com.torrentviewer.core.TmdbTitle?>(null, start.imdb) { value = com.torrentviewer.core.Tmdb.title(start.imdb, start.kind) }
+    val release = releaseOf(tmdb, t.isSeries)
+    val openTarget: () -> Unit = { slide.order?.let(onOrder) ?: onOpen(t) }
+    Box(modifier.clip(RoundedCornerShape(16.dp)).background(Ink.surface).clickable(remember { MutableInteractionSource() }, indication = null) { openTarget() }) {
+        art?.let { Artwork(it, t.title, Modifier.fillMaxSize().bottomScrim(0.4f), fill = false) }
+        if (slide.order != null) FranchiseTag(slide.order, Modifier.align(Alignment.TopStart).padding(14.dp))
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.widthIn(max = 280.dp), contentAlignment = Alignment.Center) {
+                TitleMark(t, maxHeight = 76.dp, style = Type.display.copy(textAlign = TextAlign.Center), centred = true)
+            }
+            Facts(t.copy(genres = t.genres.take(2)), Modifier.padding(top = 10.dp), centred = true, release = release)
+            Button(if (slide.order != null) "Watch order" else "Watch", openTarget, Modifier.padding(top = 14.dp).widthIn(min = 150.dp), icon = L.drawable.lucide_ic_play, primary = true, glass = true)
+        }
+    }
+}
+
+/** A small pill over a franchise slide's art, so the billboard reads as a journey, not one film. */
+@Composable
+private fun FranchiseTag(order: com.torrentviewer.core.WatchOrder, modifier: Modifier = Modifier) {
+    Row(
+        modifier.clip(RoundedCornerShape(100)).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Lc(L.drawable.lucide_ic_list_ordered, tint = Color.White, size = 13.dp)
+        Text("Watch order · ${order.films.size} films", style = Type.meta.copy(color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 11.sp))
+    }
+}
+
+@Composable
+private fun HeroButtons(t: Title, inList: Boolean, onPlay: () -> Unit, order: com.torrentviewer.core.WatchOrder?, modifier: Modifier) {
     if (isPortraitPhone()) {
         // Upright: no button here now (the owner's ask). The big add-to-list plus was redundant — My List lives on the
         // title page, and the hero opens on a tap — so the art runs clean with just the facts beneath it.
         return
     }
-    // Tablet / landscape: the pair of buttons as before.
+    // Tablet / landscape: the pair of buttons as before. A franchise slide's lead button opens the order instead.
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         val each = Modifier.widthIn(min = 132.dp)
-        Button("Watch", { onOpen(t) }, each, icon = L.drawable.lucide_ic_play, primary = true, glass = true)
+        Button(if (order != null) "Watch order" else "Watch", onPlay, each, icon = L.drawable.lucide_ic_play, primary = true, glass = true)
         // Wide enough for "In My List", and the details screen's toggle: a green disc springs in behind the tick.
         Button(
             if (inList) "In My Listing" else "My Listing", { SavedStore.toggle(t) }, each,

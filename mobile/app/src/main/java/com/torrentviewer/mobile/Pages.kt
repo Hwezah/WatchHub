@@ -1599,6 +1599,16 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
         ) {
             BarChoices(NavActive.ICONS, NavActive.ICONS.indexOf(NavActive.icon)) { NavActive.chooseIcon(NavActive.ICONS[it]) }
         }
+        Section("Home hero", "The big picture at the top of Home: ${when (settings.heroStyle) { "slide" -> "Slide"; "stack" -> "Stacked"; else -> "Still" }}.",
+            info = "How the top of Home behaves. Still is one fixed billboard of a top pick — calm and quiet. Slide is a carousel that moves " +
+                "through several titles by itself and on a swipe. Stacked shows the same titles as a fanned deck of cards with arrows to step " +
+                "through. Both carousels also fold in your \"watch order\" franchises as journeys you can open.",
+        ) {
+            val styles = listOf("" to "Still", "slide" to "Slide", "stack" to "Stacked")
+            BarChoices(styles.map { it.second }, styles.indexOfFirst { it.first == settings.heroStyle }.coerceAtLeast(0)) {
+                set(settings.copy(heroStyle = styles[it].first))
+            }
+        }
         ToggleSection("Fade header pictures", "The big pictures at the top of Home and of a title's page fade into the page; off for a clean straight line.", HeaderEdge.fade,
             info = "On, the large picture at the top of Home and of a title's page melts softly into the page below it. Off, the picture ends " +
                 "on a clean straight edge. Purely a visual preference.",

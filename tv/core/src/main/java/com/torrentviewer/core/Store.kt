@@ -188,6 +188,13 @@ data class Settings(
      * off, only the viewer's own — Continue Watching, My List and their addons' catalogues.
      */
     val builtInHome: Boolean = true,
+    /**
+     * The phone's Home hero ([HERO_STYLES]): "" (the default) a single still billboard of the top pick; "slide" a
+     * carousel that slides through several titles; "stack" the same titles as a fanned deck of cards with arrows. Both
+     * carousels seed a franchise's "watch order" journeys among the titles ([heroSlides]). Opt-in — the owner's ask —
+     * because a still hero is calmer and the carousel is a flourish some won't want.
+     */
+    val heroStyle: String = "",
     /** Addon catalogues kept off Home, by their shelf key ([Addon.shelfKey]); the addon still gives streams. */
     val hiddenShelves: List<String> = emptyList(),
     /**
@@ -300,6 +307,7 @@ object SettingsStore {
         navAllTabs = o.optBoolean("navAllTabs", false),
         accent = o.optString("accent").takeIf { n -> ACCENT_SHADES.any { it.first == n } } ?: "Red",
         builtInHome = o.optBoolean("builtInHome", true),
+        heroStyle = o.optString("heroStyle").takeIf { it in HERO_STYLES } ?: "",
         hiddenShelves = o.strings("hiddenShelves"),
         // An older empty value meant the old "Auto"; migrate it to the 1080p default now that Auto is gone.
         dlQuality = (if (o.has("dlQuality")) o.optString("dlQuality") else "1080p").ifEmpty { "1080p" },
@@ -329,7 +337,7 @@ object SettingsStore {
             .put("subLang", next.subLang).put("audioLang", next.audioLang)
             .put("subSize", next.subtitles.size).put("subColor", if (next.subtitles.yellow) "yellow" else "white").put("subBackground", next.subtitles.box)
             .put("playbackRate", next.playbackRate.toDouble()).put("playerScale", next.playerScale).put("streamWholeFile", next.wholeFile).put("themeMode", next.themeMode).put("autoSkipIntro", next.autoSkipIntro).put("navStyle", next.navStyle).put("navLabels", next.navLabels).put("navAllTabs", next.navAllTabs).put("accent", next.accent)
-            .put("builtInHome", next.builtInHome).put("hiddenShelves", JSONArray(next.hiddenShelves))
+            .put("builtInHome", next.builtInHome).put("heroStyle", next.heroStyle).put("hiddenShelves", JSONArray(next.hiddenShelves))
             .put("dlQuality", next.dlQuality).put("dlCodec", next.dlCodec).put("dlFormat", next.dlFormat).put("dlSubs", next.dlSubs).put("dlSource", next.dlSource).put("dlDirect", next.dlDirect).put("streamQuality", next.streamQuality).put("tubeQuality", next.tubeQuality).put("plainSurfaces", next.plainSurfaces).put("aiProvider", next.aiProvider).put("aiModel", next.aiModel)
             .put("secureDns", next.secureDns).put("hideFewSeeds", next.hideFewSeeds).put("leaveOut", JSONArray(next.leaveOut)).put("simultaneousDownloads", next.simultaneousDownloads).put("batchResolutions", JSONArray(next.batchResolutions.toList()))
         Kv.setGlobal("settings", o.toString())

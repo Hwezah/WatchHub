@@ -96,6 +96,37 @@ fun homeOrders(orders: List<WatchOrder>, genres: List<String>, seen: Set<String>
     return (if (genres.isEmpty() || orders.all { it.genres.isEmpty() }) ranked else fits.ifEmpty { ranked }).take(size)
 }
 
+/** The Home hero's styles ([Settings.heroStyle]): "" a single still billboard, "slide" a sliding carousel, "stack" a fanned deck. */
+val HERO_STYLES = listOf("", "slide", "stack")
+
+/**
+ * A Home hero slide: a [title] to show, and when [order] isn't null a franchise's "watch order" journey — the slide
+ * wears its lead film's art and logo, but a tap opens the order's page, not that one film.
+ */
+data class HeroSlide(val title: Title, val order: WatchOrder? = null)
+
+/**
+ * The hero's slides for the carousel ([Settings.heroStyle]): a franchise journey seeded in every [perFranchise]
+ * title slides, so the orders are spread through the billboard rather than clustered or swamping it. A film that is
+ * already a franchise's lead isn't shown twice (de-duped by imdb, the franchise slide winning), and the whole thing
+ * is capped at [max]. A franchise's lead film stands in as its [Title] — the hero loads the full entry by imdb anyway.
+ */
+fun heroSlides(titles: List<Title>, orders: List<WatchOrder>, max: Int, perFranchise: Int = 3): List<HeroSlide> {
+    val franchises = orders.mapNotNull { o -> o.films.firstOrNull()?.let { HeroSlide(Title(it, "movie", o.name), o) } }
+    val plain = titles.map { HeroSlide(it) }
+    val out = ArrayList<HeroSlide>(max)
+    val seen = HashSet<String>()
+    fun add(s: HeroSlide) { if (seen.add(s.title.imdb)) out += s }
+    var f = 0
+    var t = 0
+    while (out.size < max && (f < franchises.size || t < plain.size)) {
+        if (f < franchises.size) add(franchises[f++])
+        var n = 0
+        while (n < perFranchise && t < plain.size) { add(plain[t++]); n++ }
+    }
+    return out.take(max)
+}
+
 /** A TMDB collection: what is out, oldest first, by TMDB id; [more] when a part has no date yet or one still to come. */
 data class TmdbCollection(val name: String, val parts: List<Int>, val more: Boolean)
 
