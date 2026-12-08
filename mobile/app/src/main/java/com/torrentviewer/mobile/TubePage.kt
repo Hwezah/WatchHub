@@ -313,7 +313,7 @@ private fun Loaded(key: Any, load: suspend (fresh: Boolean) -> List<TubeVideo>, 
             list.isEmpty() -> item { EmptyNote(empty, Modifier.padding(vertical = 16.dp, horizontal = 4.dp)) }
             else -> {
                 items(list, key = { it.id }) { row(it) }
-                item { Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) { Tap({ round++ }, shape = CircleShape) { Lc(L.drawable.lucide_ic_refresh_cw, Modifier.padding(12.dp), tint = Ink.muted, size = 20.dp) } } }
+                item { Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) { Tap({ round++ }, shape = CircleShape) { Lc(L.drawable.lucide_ic_rotate_cw, Modifier.padding(12.dp), tint = Ink.muted, size = 20.dp) } } }
             }
         }
     }
@@ -324,7 +324,7 @@ private fun Loaded(key: Any, load: suspend (fresh: Boolean) -> List<TubeVideo>, 
 private fun Retry(message: String, onRetry: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(message, Modifier.weight(1f), style = Type.body.copy(color = Ink.muted), maxLines = 2)
-        Tap(onRetry, shape = CircleShape) { Lc(L.drawable.lucide_ic_refresh_cw, Modifier.padding(10.dp), tint = Ink.text, size = 20.dp) }
+        Tap(onRetry, shape = CircleShape) { Lc(L.drawable.lucide_ic_rotate_cw, Modifier.padding(10.dp), tint = Ink.text, size = 20.dp) }
     }
 }
 

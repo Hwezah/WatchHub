@@ -768,7 +768,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                     )
                 }
             } else {
-                sources(title, episode, kept, shown, busy, quality, { quality = it }, Modifier.widthIn(max = 720.dp), hiddenFew = hiddenFew, onShowFew = { showFew = true }, hiddenLeft = hiddenLeft, onShowLeft = { showLeft = true }, language = searchLang()?.name, onDownload = { downloadFor = it to null }, onMore = { actions = it to null }, onReload = { reloadSources(episode) }) { hit -> if (com.torrentviewer.core.downloadOnly(hit)) downloadFor = hit to null else watch.stream(hit, title, among = kept.orEmpty()) }
+                sources(title, episode, kept, shown, busy, quality, { quality = it }, Modifier.widthIn(max = 720.dp), hiddenFew = hiddenFew, onShowFew = { showFew = true }, hiddenLeft = hiddenLeft, onShowLeft = { showLeft = true }, language = searchLang()?.name, onDownload = { downloadFor = it to null }, onMore = { actions = it to null }, onReload = { reloadSources(episode) }, activeUri = watch.item?.uri) { hit -> if (com.torrentviewer.core.downloadOnly(hit)) downloadFor = hit to null else watch.stream(hit, title, among = kept.orEmpty()) }
             }
         }
         }
@@ -811,7 +811,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
             val epList = rememberLazyListState()
             androidx.compose.runtime.CompositionLocalProvider(LocalRowsScrolling provides epList.isScrollInProgress) {
             LazyColumn(state = epList) {
-                sources(title, ep, keptShown, shown, busy, quality, { quality = it }, Modifier, heading = false, hiddenFew = hiddenFew, onShowFew = { showFew = true }, hiddenLeft = hiddenLeft, onShowLeft = { showLeft = true }, resNote = resNote, language = searchLang()?.name, onDownload = { hit -> downloadFor = hit to ep }, onMore = { actions = it to ep }, onReload = { reloadSources(ep) }) { hit ->
+                sources(title, ep, keptShown, shown, busy, quality, { quality = it }, Modifier, heading = false, hiddenFew = hiddenFew, onShowFew = { showFew = true }, hiddenLeft = hiddenLeft, onShowLeft = { showLeft = true }, resNote = resNote, language = searchLang()?.name, onDownload = { hit -> downloadFor = hit to ep }, onMore = { actions = it to ep }, onReload = { reloadSources(ep) }, activeUri = watch.item?.uri) { hit ->
                     sheet = false
                     if (com.torrentviewer.core.downloadOnly(hit)) downloadFor = hit to ep
                     else watch.stream(hit, title, ep?.let { episodeTag(it.season, it.episode) }, ep, among = kept.orEmpty())
@@ -832,7 +832,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
             val dlList = rememberLazyListState()
             androidx.compose.runtime.CompositionLocalProvider(LocalRowsScrolling provides dlList.isScrollInProgress) {
             LazyColumn(state = dlList) {
-                sources(title, ep, keptShown, shown, busy, quality, { quality = it }, Modifier, heading = false, hiddenFew = hiddenFew, onShowFew = { showFew = true }, hiddenLeft = hiddenLeft, onShowLeft = { showLeft = true }, resNote = resNote, language = searchLang()?.name, onDownload = { hit ->
+                sources(title, ep, keptShown, shown, busy, quality, { quality = it }, Modifier, heading = false, hiddenFew = hiddenFew, onShowFew = { showFew = true }, hiddenLeft = hiddenLeft, onShowLeft = { showLeft = true }, resNote = resNote, language = searchLang()?.name, activeUri = watch.item?.uri, onDownload = { hit ->
                     downloadSheet = false
                     keep(hit, ep)
                 }) { hit ->
@@ -1028,6 +1028,8 @@ private fun LazyListScope.sources(
     onShowLeft: (() -> Unit)? = null,
     /** A line under the pills saying the list is limited to the viewer's Settings resolutions; null when it isn't. */
     resNote: String? = null,
+    /** The uri of the release playing right now, so its row shows green as the active one; null when nothing plays. */
+    activeUri: String? = null,
     onPlay: (Hit) -> Unit,
 ) {
     val qualities = hits.orEmpty().mapNotNull { it.quality }.distinct().sortedBy { QUALITY_ORDER.indexOf(it).let { i -> if (i < 0) 9 else i } }
@@ -1045,7 +1047,7 @@ private fun LazyListScope.sources(
                 if (onReload != null && hits != null) Tap(onReload, shape = RoundedCornerShape(4.dp)) {
                     Row(Modifier.padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         ReloadArrow(busy, Ink.download, 18.dp)
-                        Text("  Reload Links!", style = Type.label.copy(color = Ink.download, fontWeight = FontWeight.SemiBold))
+                        Text("  Reload!", style = Type.label.copy(color = Ink.download, fontWeight = FontWeight.SemiBold))
                     }
                 }
             }
@@ -1108,7 +1110,7 @@ private fun LazyListScope.sources(
     // trusted site's copy shown; the others stay in Play mirror and Download mirror.
     val folded = com.torrentviewer.core.foldCopies(shown.take(MAX_SOURCES)) { trustRank(it) }
     items(folded, key = { "src-" + it.first.id }) { (hit, copies) ->
-        Source(hit, modifier.padding(start = EDGE, end = EDGE, bottom = 8.dp), runtimeSeconds(title.runtime), onDownload = { onDownload(hit) }, onMore = onMore?.let { more -> { more(hit) } }, copies = copies.size) { onPlay(hit) }
+        Source(hit, modifier.padding(start = EDGE, end = EDGE, bottom = 8.dp), runtimeSeconds(title.runtime), onDownload = { onDownload(hit) }, onMore = onMore?.let { more -> { more(hit) } }, copies = copies.size, active = activeUri != null && hit.uri == activeUri) { onPlay(hit) }
     }
 }
 
@@ -1270,7 +1272,7 @@ val LocalRowsScrolling = androidx.compose.runtime.compositionLocalOf { false }
  * With [runtimeSeconds], a release too big to stream as it plays says what it needs.
  */
 @Composable
-fun Source(hit: Hit, modifier: Modifier = Modifier, runtimeSeconds: Double = 0.0, onDownload: (() -> Unit)? = null, onMore: (() -> Unit)? = null, copies: Int = 1, onClick: () -> Unit) {
+fun Source(hit: Hit, modifier: Modifier = Modifier, runtimeSeconds: Double = 0.0, onDownload: (() -> Unit)? = null, onMore: (() -> Unit)? = null, copies: Int = 1, active: Boolean = false, onClick: () -> Unit) {
     val grade = health(hit.seeders)
     // Cached on TorBox: it plays from TorBox's servers, so the swarm's health says nothing.
     val torbox by TorBox.key.collectAsState()
@@ -1286,8 +1288,13 @@ fun Source(hit: Hit, modifier: Modifier = Modifier, runtimeSeconds: Double = 0.0
     }
     Tap(onClick, modifier.fillMaxWidth(), RoundedCornerShape(5.dp), onLongClick = onMore) { pressed ->
         Row(
-            // Frosted, near the page's own colour, as the download cards are (the owner's choice).
-            (if (pressed) Modifier.background(Ink.surface2) else Modifier.frosted(RoundedCornerShape(5.dp), CARD_FACE)).padding(start = 14.dp, end = 0.dp, top = 11.dp, bottom = 11.dp),
+            // Frosted, near the page's own colour, as the download cards are (the owner's choice). The release that is
+            // playing right now carries a faint green wash, so it's clear which link is active in the list.
+            (when {
+                pressed -> Modifier.background(Ink.surface2)
+                active -> Modifier.background(Ink.good.copy(alpha = 0.14f), RoundedCornerShape(5.dp))
+                else -> Modifier.frosted(RoundedCornerShape(5.dp), CARD_FACE)
+            }).padding(start = 14.dp, end = 0.dp, top = 11.dp, bottom = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // No resolution tag: the pills above already sort the rows by it.
@@ -1300,7 +1307,7 @@ fun Source(hit: Hit, modifier: Modifier = Modifier, runtimeSeconds: Double = 0.0
                 Text(
                     hit.name,
                     if (scrolling) Modifier else Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 2000, spacing = androidx.compose.foundation.MarqueeSpacing(28.dp), velocity = 40.dp),
-                    style = Type.label.copy(fontSize = 14.sp),
+                    style = Type.label.copy(fontSize = 14.sp, color = if (active) Ink.good else Ink.text),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
