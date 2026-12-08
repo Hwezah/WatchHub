@@ -1147,59 +1147,57 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
         }
 
         if (page == "Downloads") Panel {
-        Section("Network", "Wi-Fi only holds a download on mobile data — it waits, and carries on when Wi-Fi is back. Use mobile data on a waiting download to let that one through.",
+        // Each setting here reads title first, then its description, then the control (the owner's ask: the old layout
+        // put the description above the title, so it wasn't clear which was which).
+        Section("Network", "How downloads use the network and the phone.",
             info = "How downloads use the network and the phone. Wi-Fi only pauses downloads on mobile data and resumes them when Wi-Fi " +
                 "returns (you can still let one through from its row). Download in order fills each file from the start so you can watch while " +
                 "it loads, at some cost in speed. Data saver trims season scans on mobile data. Connections sets how many parts a direct link " +
                 "is pulled over at once — more is faster unless a site refuses. The last chip sets how many files download at once; the rest " +
                 "queue. Allow Background Downloads keeps them going with the screen off, and on phones with an SD card you can save there instead.",
         ) {
-            var wifiOnly by remember { mutableStateOf(Downloads.wifiOnly) }
             var sdCard by remember { mutableStateOf(Downloads.sdCard) }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Wi-Fi only", Modifier.weight(1f), style = Type.label.copy(fontWeight = FontWeight.SemiBold))
+            var wifiOnly by remember { mutableStateOf(Downloads.wifiOnly) }
+            SettingBody("Wi-Fi only", "Wi-Fi only holds a download on mobile data — it waits, and carries on when Wi-Fi is back. Use mobile data on a waiting download to let that one through.") {
                 Toggle(wifiOnly, { wifiOnly = it; Downloads.wifiOnly = it })
             }
             var sequential by remember { mutableStateOf(Downloads.sequential) }
-            Text(
-                "Fastest takes pieces from wherever the swarm has them. In order fills each file from the start, so you can watch it while it downloads — but it is slower.",
-                Modifier.padding(top = 14.dp, bottom = 8.dp), style = Type.meta.copy(color = Ink.faint),
-            )
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Download in order", Modifier.weight(1f), style = Type.label.copy(fontWeight = FontWeight.SemiBold))
+            SettingBody("Download in order", "Fastest takes pieces from wherever the swarm has them. In order fills each file from the start, so you can watch it while it downloads — but it is slower.") {
                 Toggle(sequential, { sequential = it; Downloads.sequential = it })
             }
             // Data saver: on mobile data, season scans check fewer links and stop an episode once its pick is confirmed.
             var saver by remember { mutableStateOf(Downloads.dataSaver) }
-            Text(
+            SettingBody(
+                "Data saver",
                 "Data saver: on mobile data, a season scan checks only the ${downloadPrefs().quality.ifEmpty { "preferred" }} links, " +
                     "fewer of them. Every site is still waited for. Wi-Fi isn't affected.",
-                Modifier.padding(top = 14.dp, bottom = 8.dp), style = Type.meta.copy(color = Ink.faint),
-            )
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Data saver", Modifier.weight(1f), style = Type.label.copy(fontWeight = FontWeight.SemiBold))
-                Toggle(saver, { saver = it; Downloads.dataSaver = it })
-            }
+            ) { Toggle(saver, { saver = it; Downloads.dataSaver = it }) }
             // Direct links: how many connections at once, as 1DM's threads.
             var connections by remember { mutableStateOf(Downloads.connections) }
+            SettingTitle("Connections")
             Text(
                 "Direct links are fetched over several connections at once, each a part of the file — as 1DM does. More is faster; " +
                     "if a site slows down or refuses, try fewer. Torrents aren't affected.",
-                Modifier.padding(top = 14.dp, bottom = 8.dp), style = Type.meta.copy(color = Ink.faint),
+                Modifier.padding(top = 4.dp, bottom = 8.dp), style = Type.meta.copy(color = Ink.faint),
             )
-            PipeChoices(listOf(1, 8, 16, 32, 64).map { it.toString() to if (it == 1) "1 connection" else "$it" }, connections.toString()) { sel ->
-                val n = sel.toInt(); connections = n; Downloads.connections = n
+            Box(Modifier.padding(bottom = 20.dp)) {
+                PipeChoices(listOf(1, 8, 16, 32, 64).map { it.toString() to if (it == 1) "1 connection" else "$it" }, connections.toString()) { sel ->
+                    val n = sel.toInt(); connections = n; Downloads.connections = n
+                }
             }
             // How many files download at once; the rest queue (the owner's ask: download several without a throttle).
             var atOnce by remember { mutableStateOf(com.torrentviewer.core.SettingsStore.value.value.simultaneousDownloads) }
+            SettingTitle("Simultaneous downloads")
             Text(
                 "How many files download at once. The rest wait their turn and start as these finish. More can be faster, " +
                     "though some sites refuse a phone pulling many files at once.",
-                Modifier.padding(top = 14.dp, bottom = 8.dp), style = Type.meta.copy(color = Ink.faint),
+                Modifier.padding(top = 4.dp, bottom = 8.dp), style = Type.meta.copy(color = Ink.faint),
             )
-            PipeChoices(listOf(1, 2, 3, 4, 6).map { it.toString() to "$it" }, atOnce.toString()) { sel ->
-                val n = sel.toInt(); atOnce = n
-                com.torrentviewer.core.SettingsStore.value.value.let { com.torrentviewer.core.SettingsStore.save(it.copy(simultaneousDownloads = n)) }
+            Box(Modifier.padding(bottom = 20.dp)) {
+                PipeChoices(listOf(1, 2, 3, 4, 6).map { it.toString() to "$it" }, atOnce.toString()) { sel ->
+                    val n = sel.toInt(); atOnce = n
+                    com.torrentviewer.core.SettingsStore.value.value.let { com.torrentviewer.core.SettingsStore.save(it.copy(simultaneousDownloads = n)) }
+                }
             }
             // Re-read on return from the system prompt.
             val context = LocalContext.current
@@ -2103,6 +2101,21 @@ private fun SettingTitle(name: String, info: String? = null, modifier: Modifier 
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Text(name, style = Type.title.copy(fontWeight = FontWeight.Bold))
         if (info != null) InfoDot(name, info)
+    }
+}
+
+/**
+ * A setting that reads title-first (the owner's ask): the bold title and its control share the top row, the description
+ * close below. For settings whose description would otherwise sit above the title and read as the one before it.
+ */
+@Composable
+private fun SettingBody(title: String, hint: String, info: String? = null, control: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 18.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            SettingTitle(title, info, Modifier.weight(1f))
+            control()
+        }
+        Text(hint, Modifier.padding(top = 4.dp), style = Type.meta.copy(color = Ink.faint))
     }
 }
 
