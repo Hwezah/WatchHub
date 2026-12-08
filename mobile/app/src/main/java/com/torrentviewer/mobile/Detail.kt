@@ -350,9 +350,15 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                     else searchStreams(title.title, title.imdb, title.year?.take(4), onHits = fromAddons, type = title.type)
                 }
             }
+            // Torrents are ruled out of the automatic pick unless the viewer set Source to Torrent (the owner's ask):
+            // a one-tap download sticks to direct links, so it never silently starts a swarm.
+            val savable = allowedHits(all).let { c -> if (prefs.source == "Torrent") c else c.filter { it.direct } }
             // Links that don't say what they are, asked for their file names first: a light 720p MKV among them wins.
-            val pick = preferredPick(LinkProbe.describe(allowedHits(all)), prefs)
-            if (pick == null) watch.notes.tryEmit("Nothing that can be saved was found for $what.")
+            val pick = preferredPick(LinkProbe.describe(savable), prefs)
+            if (pick == null) watch.notes.tryEmit(
+                if (prefs.source != "Torrent" && allowedHits(all).any { !it.direct }) "No direct link to download $what — open its sources to pick a torrent."
+                else "Nothing that can be saved was found for $what.",
+            )
             else if (external) {
                 ExternalDownloaders.note(openInDownloader(context, pick, what, to), many = false)?.let { watch.notes.tryEmit(it) }
             } else {
@@ -461,9 +467,26 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
     /**
      * The sources Play tries, in order: at the preferred streaming resolution first (not the download one), then the
      * nearest below, then above ([com.torrentviewer.core.streamOrder]); each one that fails gives way to the next.
+     *
+     * Torrents are ruled out of the default stream unless the viewer set Source to Torrent (the owner's ask): the big
+     * Play and the poster tap stick to direct links, so they never silently start a swarm. Tapping a torrent row by
+     * hand still plays it — that goes straight through [Watch.stream], not this line.
      */
-    fun playLine(hits: List<Hit>): List<Hit> =
-        com.torrentviewer.core.streamOrder(hits.filter { !it.external && !deadTorrent(it) }, streamAim()).take(12)
+    fun playLine(hits: List<Hit>): List<Hit> {
+        val direct = downloadPrefs().source != "Torrent"
+        return com.torrentviewer.core.streamOrder(hits.filter { !it.external && !deadTorrent(it) && (!direct || it.direct) }, streamAim()).take(12)
+    }
+
+    /** The "nothing to play" note, but when the default direct-only line emptied over torrents, points at the sources list. */
+    fun noneToStream(ready: List<Hit>, what: String): String =
+        if (downloadPrefs().source != "Torrent" && ready.any { !it.external && !deadTorrent(it) && !it.direct })
+            "No direct stream for $what — open its sources to pick a torrent."
+        else noneFound(what)
+
+    /** What the page's cast icon hands the TV ([CastControl]): the default direct pick on screen, or a note when none. */
+    fun castResult(): CastResult = playLine(shown).firstOrNull()
+        ?.let { CastTarget(it.uri, it.name, title.title, title.art, 0.0) }
+        ?: CastNote(if (busy) "Still finding sources…" else noneToStream(shown, title.title))
 
     /** [line] played from its first; a note when that isn't at the resolution asked for. */
     fun playFrom(line: List<Hit>, tag: String? = null, ep: Episode? = null) {
@@ -478,7 +501,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
         val ready = if (episode?.id == ep.id && shown.isNotEmpty()) shown else findSources(ep).await()
         val line = playLine(ready)
         if (line.isNotEmpty()) playFrom(line, episodeTag(ep.season, ep.episode), ep)
-        else watch.notes.tryEmit(noneFound(episodeTag(ep.season, ep.episode)))
+        else watch.notes.tryEmit(noneToStream(ready, episodeTag(ep.season, ep.episode)))
     }
 
     val wide = isWide()
@@ -500,7 +523,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                 val playFilm: () -> Unit = {
                     savedFilm?.let { playSaved(it) }
                         ?: playLine(shown).takeIf { it.isNotEmpty() }?.let { playFrom(it) }
-                        ?: watch.notes.tryEmit(if (busy) "Still finding sources…" else noneFound(title.title))
+                        ?: watch.notes.tryEmit(if (busy) "Still finding sources…" else noneToStream(shown, title.title))
                 }
                 // What the big poster play does: a show starts its next (or first) episode; a film plays its sources.
                 val heroPlayAction: () -> Unit = { if (title.isSeries) upNext?.let { playEpisode(it) } else playFilm() }
@@ -642,6 +665,8 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                                 if (found != null) trailerId = found else watch.notes.tryEmit("No trailer found for ${title.title}")
                             }
                         }, modifier = share)
+                        // Casts the default direct pick at the streaming resolution; absent on phones with no Cast.
+                        CastControl(resolve = { castResult() }, onNote = { watch.notes.tryEmit(it) }, modifier = share, label = "Cast")
                         Action(L.drawable.lucide_ic_message_square_text, "Reviews", { reviews = true }, modifier = share)
                     }
                     // No language chip: sources are searched in any language (the owner's choice); the batch sheet's filters narrow them.
@@ -795,8 +820,11 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                     style = Type.title.copy(fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     textAlign = if (centred) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
                 )
-                // As wide as the back button, so the name sits in the true middle.
-                if (centred) Spacer(Modifier.width(40.dp))
+                // The cast icon at the far right, as wide as the back button so a centred name sits in the true middle;
+                // an empty 40dp box on phones with no Cast keeps that balance. Casts the same default pick as the big Play.
+                Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                    CastControl(resolve = { castResult() }, onNote = { watch.notes.tryEmit(it) }, size = 20.dp)
+                }
             }
         } else {
             BackButton(onBack)
@@ -909,7 +937,9 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
         // The picked source first, then the other direct, saveable sources in the shown order: if a link answers with an
         // error the sheet can fall to the next and the viewer picks Add or Download on whichever answers (the owner's ask).
         val choices = remember(hit.uri, kept) {
-            (listOf(hit) + kept.orEmpty().filter { it.id != hit.id && it.direct && canSave(it) }).distinctBy { it.uri }.take(12).map { h ->
+            // The pick first, then its copies (same file, other mirrors), then other links at the same resolution before
+            // any higher one — so "try the next source" never jumps to a 1080p while a 720p copy is untried.
+            com.torrentviewer.core.downloadFallbackOrder(hit, kept.orEmpty().filter { it.id != hit.id && canSave(it) }).take(12).map { h ->
                 val j = downloadJob(h, title, ep)
                 LinkChoice(
                     url = h.uri, name = j.label, headers = h.headers, playlist = isPlaylist(h),

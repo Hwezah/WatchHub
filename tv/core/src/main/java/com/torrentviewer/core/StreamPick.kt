@@ -106,6 +106,33 @@ fun foldCopies(hits: List<Hit>, rank: (Hit) -> Int = { 0 }): List<Pair<Hit, List
     return groups.map { g -> (g.maxByOrNull { rank(it) }?.takeIf { rank(it) > rank(g.first()) } ?: g.first()) to g.toList() }
 }
 
+/**
+ * The order the "Download file" sheet falls through when a link fails (the owner's ask): the [picked] release first,
+ * then its copies — the same file from other mirrors — then the rest at the same resolution, lightest first, and only
+ * then up the resolution chain (720p's other copies before any 1080p; a lower resolution last). Torrents are left out:
+ * this sheet is for direct links. [picked] always leads, whether or not it is in [others]. Sizeless entries sink within
+ * their tier.
+ */
+fun downloadFallbackOrder(picked: Hit, others: List<Hit>): List<Hit> {
+    val pool = (listOf(picked) + others).filter { it.direct }.distinctBy { it.uri }
+    val base = resolutionOf(picked.quality)
+    // −1 the pick and its copies; 0 the same resolution; then up the chain; a lower resolution, then unknown, last.
+    fun tier(h: Hit): Int {
+        if (h.uri == picked.uri || sameFile(picked, h)) return -1
+        val r = resolutionOf(h.quality)
+        return when {
+            base == null || r == null -> 100_000
+            r == base -> 0
+            r > base -> 10_000 + (r - base)
+            else -> 20_000 + (base - r)
+        }
+    }
+    fun weight(h: Hit) = if (h.size > 0) h.size else Long.MAX_VALUE
+    return pool.sortedWith(
+        compareBy<Hit> { if (it.uri == picked.uri) 0 else 1 }.thenBy { tier(it) }.thenBy { weight(it) },
+    )
+}
+
 /** Tube's resolutions (Settings → Playback): "" is Auto, YouTube's own adaptive stream. */
 val TUBE_QUALITIES = listOf("", "4K", "1080p", "720p", "480p", "360p", "240p", "144p")
 
