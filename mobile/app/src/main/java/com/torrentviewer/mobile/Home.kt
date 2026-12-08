@@ -611,13 +611,8 @@ private fun Hero(pager: PagerState, titles: List<Title>, onOpen: (Title) -> Unit
 @Composable
 private fun HeroButtons(t: Title, inList: Boolean, onOpen: (Title) -> Unit, modifier: Modifier) {
     if (isPortraitPhone()) {
-        // Upright: Watch is the play centred on the poster now; here, just one big add-to-list plus, centred, no text,
-        // in the theme's own colour (the owner's choice).
-        Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Tap({ SavedStore.toggle(t) }, shape = CircleShape) {
-                Lc(if (inList) L.drawable.lucide_ic_check else R.drawable.ic_plus_round, Modifier.padding(10.dp), tint = if (inList) Ink.accent else Ink.text, size = 60.dp)
-            }
-        }
+        // Upright: no button here now (the owner's ask). The big add-to-list plus was redundant — My List lives on the
+        // title page, and the hero opens on a tap — so the art runs clean with just the facts beneath it.
         return
     }
     // Tablet / landscape: the pair of buttons as before.

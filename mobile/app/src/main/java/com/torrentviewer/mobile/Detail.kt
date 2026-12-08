@@ -493,13 +493,17 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                 val seenIt = !title.isSeries && (finished != null || title.imdb in stremio.films)
                 val last = remember(history, title.imdb) { latestPerTitle(history.filter { it.imdb == title.imdb }).firstOrNull() }
                 val inResume = last != null && last.ratio > 0.02 && last.ratio < (if (title.isSeries) com.torrentviewer.core.WATCHED_AT else 0.95)
-                // The minimal film hero (the owner's experiment): a big play centred on the poster, for a fresh film upright.
-                val heroPlay = isPortraitPhone() && !title.isSeries && !inResume
+                // The minimal hero (the owner's ask): a big play centred on the poster, upright, for a fresh film and now
+                // for a show too — a show's plays its next episode (the first when nothing's been watched), so the old
+                // "Play S1:E1" button is gone from the portrait phone.
+                val heroPlay = isPortraitPhone() && !inResume && (!title.isSeries || upNext != null)
                 val playFilm: () -> Unit = {
                     savedFilm?.let { playSaved(it) }
                         ?: playLine(shown).takeIf { it.isNotEmpty() }?.let { playFrom(it) }
                         ?: watch.notes.tryEmit(if (busy) "Still finding sources…" else noneFound(title.title))
                 }
+                // What the big poster play does: a show starts its next (or first) episode; a film plays its sources.
+                val heroPlayAction: () -> Unit = { if (title.isSeries) upNext?.let { playEpisode(it) } else playFilm() }
                 /** The certificate and Watched marks, centred on an upright phone, from the start elsewhere. */
                 val badges: @Composable (Modifier) -> Unit = { m ->
                     if (seenIt || certificate != null) Row(
@@ -519,7 +523,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         Box(Modifier.fillMaxWidth().aspectRatio(0.88f).onGloballyPositioned { heroPx = it.size.height }) {
                             art?.let { Artwork(it, title.title, Modifier.fillMaxSize(), fill = false) }
                             TitleMark(title, Modifier.align(Alignment.BottomCenter).padding(horizontal = EDGE, vertical = 16.dp).widthIn(max = 280.dp), maxHeight = 72.dp, style = Type.display, centred = true)
-                            if (heroPlay) Tap(playFilm, Modifier.align(Alignment.Center), shape = CircleShape) { Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Color.White, size = 112.dp) }
+                            if (heroPlay) Tap(heroPlayAction, Modifier.align(Alignment.Center), shape = CircleShape) { Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Color.White, size = 112.dp) }
                         }
                         // The facts and certificate on the page, under the picture's edge, not over the picture (the owner's choice).
                         Facts(title.copy(genres = title.genres.take(2)), Modifier.padding(start = EDGE, end = EDGE, top = 14.dp), centred = isPortraitPhone(), release = release)
@@ -530,7 +534,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         art?.let { Artwork(it, title.title, Modifier.fillMaxSize().bottomScrim(0.6f), fill = false) }
                         // Centred under the art, which is cropped from its centre.
                         TitleMark(title, Modifier.align(Alignment.BottomCenter).padding(horizontal = EDGE).widthIn(max = 280.dp), maxHeight = 72.dp, style = Type.display, centred = true)
-                        if (heroPlay) Tap(playFilm, Modifier.align(Alignment.Center), shape = CircleShape) { Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Color.White, size = 112.dp) }
+                        if (heroPlay) Tap(heroPlayAction, Modifier.align(Alignment.Center), shape = CircleShape) { Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Color.White, size = 112.dp) }
                     }
                 }
                 Column(
@@ -585,7 +589,8 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                             glass = true,
                             tall = true,
                         )
-                        upNext != null -> Button(
+                        // Portrait plays from the big poster icon above (defaults to S1:E1); wide keeps a labelled button.
+                        upNext != null -> if (!isPortraitPhone()) Button(
                             label = if (busy && episode?.id == upNext.id && shown.isEmpty()) "Finding sources…"
                                 else {
                                     val which = if (through) "episode ${numbered.find { it.first.id == upNext.id }?.second ?: upNext.episode}" else "S${upNext.season}:E${upNext.episode}"
@@ -1336,7 +1341,7 @@ fun Source(hit: Hit, modifier: Modifier = Modifier, runtimeSeconds: Double = 0.0
                 if (mbps >= HEAVY_MBPS) Text("Needs ${mbps.toInt()} Mb/s", style = Type.meta.copy(fontSize = 11.sp, color = if (mbps >= TOO_HEAVY_MBPS) Ink.danger else Ink.warn))
             }
             // Torrents, files and HLS playlists download; a DASH manifest or another app's link doesn't.
-            if (onDownload != null && canSave(hit)) Tap(onDownload, Modifier.padding(start = 4.dp), CircleShape) { Lc(R.drawable.ic_download, Modifier.padding(8.dp), tint = Ink.download, size = 20.dp) }
+            if (onDownload != null && canSave(hit)) Tap(onDownload, Modifier.padding(start = 4.dp), CircleShape) { Lc(R.drawable.ic_download, Modifier.padding(8.dp), tint = Ink.accent, size = 20.dp) }
             // Everything else that can be done with it: play elsewhere, mirrors, copy, download (also a long-press).
             if (onMore != null) Tap(onMore, Modifier.padding(start = 2.dp), CircleShape) { Lc(L.drawable.lucide_ic_ellipsis_vertical, Modifier.padding(8.dp), tint = Ink.muted, size = 20.dp) }
         }
