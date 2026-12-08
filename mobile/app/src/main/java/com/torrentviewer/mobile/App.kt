@@ -970,11 +970,12 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
                 ) else Modifier.background(face).grain(),
             )
             .border(1.dp, edge, shape)
-            // Roomier than Nuvio's (the owner's ask): more x and y padding, and a little extra at the top for the dot.
-            .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 12.dp),
+            // All four paddings identical (the owner's ask): the theme dot is a corner overlay below, so it adds no
+            // layout space and never makes one side wider than another.
+            .padding(12.dp),
     ) {
-        // The light/dark flip, a plain accent dot in the top-right corner, in the padding above the icons (the owner's
-        // choice). Its tap target overflows the dot so it's easy to hit, and it sits past the right edge of the last icon.
+        // The light/dark flip: a plain accent dot overlaid in the top-right corner. It's a sibling of the icon row, so it
+        // takes no layout space and leaves the four paddings equal. Its 16dp tap target overflows the 7dp dot for easy hits.
         Box(
             Modifier.align(Alignment.TopEnd).requiredSize(16.dp).clip(CircleShape)
                 .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {
@@ -983,7 +984,7 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
                 },
             contentAlignment = Alignment.Center,
         ) { Box(Modifier.size(7.dp).clip(CircleShape).background(Ink.accent)) }
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             navTabs(false).forEach { t ->
                 val on = t == tab
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
