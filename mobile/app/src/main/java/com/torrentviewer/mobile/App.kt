@@ -1122,12 +1122,13 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
                                 contentAlignment = Alignment.Center,
                             ) { Lc(t.icon, tint = if (on) NavActive.tint else Ink.muted, size = if (t == Tab.YOUTUBE) 26.dp else 23.dp) }
                         }
-                        // The light/dark flip: a plain accent dot that rides the gear's top-right corner like a badge (the
-                        // owner's ask — "top right corner"). Anchored to the squircle's top-right, then nudged up and out so
-                        // it hangs just off the corner: clear of the filled squircle, and well clear of the bar's edges. Its
-                        // 16dp tap target overflows the 7dp dot for easy hits; it's drawn last, so it takes taps there.
+                        // The light/dark flip: a plain accent dot floating in the empty strip between the gear's squircle and
+                        // the bar's own rounded corner (the owner's ask). The bar pads 12dp, so the dot's centre sits 6dp out
+                        // and 6dp up from the squircle's top-right corner: about 2.5dp of clear space on either side, touching
+                        // neither the filled squircle nor the bar's rim. Its 16dp tap target overflows the 7dp dot for easy
+                        // hits; it's drawn last, so it takes taps there.
                         if (t == Tab.SETTINGS) Box(
-                            Modifier.align(Alignment.TopEnd).offset(x = 1.dp, y = (-2).dp).requiredSize(16.dp).clip(CircleShape)
+                            Modifier.align(Alignment.TopEnd).offset(x = 14.dp, y = (-6).dp).requiredSize(16.dp).clip(CircleShape)
                                 .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {
                                     val s = com.torrentviewer.core.SettingsStore.value.value
                                     com.torrentviewer.core.SettingsStore.save(s.copy(themeMode = if (Ink.isDark) "light" else "dark"))
