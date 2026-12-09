@@ -1061,7 +1061,7 @@ private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifie
 
 /**
  * The compact floating bar: the six tabs in one row on a squircle panel (rounded, but short of a full pill — the owner's
- * shape), with roomier padding. The light/dark dot sits in the top-right corner, inset equally from both edges.
+ * shape), with roomier padding. The light/dark dot rides the top-right corner of the Settings (gear) tab, like a badge.
  */
 @Composable
 private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, haze: dev.chrisbanes.haze.HazeState?, face: Color, edge: Color, combineWeb: Boolean) {
@@ -1085,39 +1085,42 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
                 },
             )
             .border(1.dp, edge, shape)
-            // All four paddings identical (the owner's ask): the theme dot is a corner overlay below, so it adds no
-            // layout space and never makes one side wider than another.
+            // All four paddings identical (the owner's ask): the theme dot is a badge over the Settings tab, an overlay
+            // that takes no layout space, so it never makes one side wider than another.
             .padding(12.dp),
     ) {
-        // The light/dark flip: a plain accent dot overlaid in the top-right corner. It's a sibling of the icon row, so it
-        // takes no layout space and leaves the four paddings equal. Its 16dp tap target overflows the 7dp dot for easy hits.
-        Box(
-            // Top-right corner, inset an equal 10dp from the top and right edges (the owner's ask: keep its spacing, don't
-            // jam it in). That keeps the dot clear of the squircle's 26dp rounded corner, so it's never clipped.
-            Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-10).dp).requiredSize(16.dp).clip(CircleShape)
-                .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {
-                    val s = com.torrentviewer.core.SettingsStore.value.value
-                    com.torrentviewer.core.SettingsStore.save(s.copy(themeMode = if (Ink.isDark) "light" else "dark"))
-                },
-            contentAlignment = Alignment.Center,
-        ) { Box(Modifier.size(7.dp).clip(CircleShape).background(Ink.accent)) }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             navTabs(false, combineWeb).forEach { t ->
                 val on = t == tab
                 val shared = combineWeb && (t == Tab.YOUTUBE || t == Tab.BROWSER)
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    Tap(
-                        { onTab(t) }, shape = RoundedCornerShape(15.dp),
-                        onLongClick = if (shared) ({ val next = NavWebSlot.other; NavWebSlot.swap(); onTab(next) }) else null,
-                        longClickLabel = if (shared) "Switch to ${NavWebSlot.other.label}" else null,
-                    ) {
-                        Box(
-                            // The chosen tab's filled squircle, in the colour chosen in Settings → Appearance.
-                            Modifier.clip(RoundedCornerShape(13.dp)).background(if (on) NavActive.fill else Color.Transparent)
-                                .then(if (on && NavActive.style != "Accent") Modifier.grain() else Modifier)
-                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                    // A wrapper sized to the icon's squircle (not the full-width tab slot), so the theme dot below can
+                    // hang off the gear's own top-right corner rather than float out by the bar's edge (the owner's ask).
+                    Box(contentAlignment = Alignment.Center) {
+                        Tap(
+                            { onTab(t) }, shape = RoundedCornerShape(15.dp),
+                            onLongClick = if (shared) ({ val next = NavWebSlot.other; NavWebSlot.swap(); onTab(next) }) else null,
+                            longClickLabel = if (shared) "Switch to ${NavWebSlot.other.label}" else null,
+                        ) {
+                            Box(
+                                // The chosen tab's filled squircle, in the colour chosen in Settings → Appearance.
+                                Modifier.clip(RoundedCornerShape(13.dp)).background(if (on) NavActive.fill else Color.Transparent)
+                                    .then(if (on && NavActive.style != "Accent") Modifier.grain() else Modifier)
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                contentAlignment = Alignment.Center,
+                            ) { Lc(t.icon, tint = if (on) NavActive.tint else Ink.muted, size = if (t == Tab.YOUTUBE) 26.dp else 23.dp) }
+                        }
+                        // The light/dark flip: a plain accent dot that sits like a badge on the Settings tab. Aligned to the
+                        // squircle's top-right corner and nudged 4dp out, so it reads as belonging to the gear, not the bar's
+                        // edge. Its 16dp tap target overflows the 7dp dot for easy hits; it's drawn last, so it takes taps there.
+                        if (t == Tab.SETTINGS) Box(
+                            Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp).requiredSize(16.dp).clip(CircleShape)
+                                .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {
+                                    val s = com.torrentviewer.core.SettingsStore.value.value
+                                    com.torrentviewer.core.SettingsStore.save(s.copy(themeMode = if (Ink.isDark) "light" else "dark"))
+                                },
                             contentAlignment = Alignment.Center,
-                        ) { Lc(t.icon, tint = if (on) NavActive.tint else Ink.muted, size = if (t == Tab.YOUTUBE) 26.dp else 23.dp) }
+                        ) { Box(Modifier.size(7.dp).clip(CircleShape).background(Ink.accent)) }
                     }
                 }
             }
