@@ -821,12 +821,24 @@ private val POSTER_SHAPE = RoundedCornerShape(6.dp)
 fun TitleCard(
     art: String?, name: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     info: String? = null, badge: String? = null, progress: Float? = null, onLongClick: (() -> Unit)? = null, rating: String? = null,
+    downloaded: Boolean = false,
 ) {
     Column(modifier) {
         Tap(onClick, Modifier.fillMaxWidth().aspectRatio(2f / 3f), POSTER_SHAPE, onLongClick) {
             // No outline round the art (the owner's choice): the poster's own edge is the card's.
             Artwork(art, name, Modifier.fillMaxSize())
             rating?.takeIf { it.isNotBlank() }?.let { ImdbMark(it, Modifier.align(Alignment.BottomStart).padding(6.dp)) }
+            // A small drive mark in the far corner when the title is already saved offline: clear of the
+            // [badge] (top-left) and the rating (bottom-left), over its own dark disc so it reads on any poster.
+            if (downloaded) Box(
+                Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                androidx.compose.material3.Icon(
+                    androidx.compose.ui.res.painterResource(L.drawable.lucide_ic_hard_drive), null,
+                    Modifier.size(12.dp), tint = Ink.download,
+                )
+            }
             badge?.let {
                 Text(
                     it, Modifier.align(Alignment.TopStart).padding(6.dp).wrapContentSize(Alignment.TopStart).background(Ink.accent, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
@@ -843,8 +855,12 @@ fun TitleCard(
 
 /** Posters, for search results, lists and whole shelves. */
 @Composable
-fun PosterCard(title: Title, onClick: () -> Unit, modifier: Modifier = Modifier, sub: String? = null, onLongClick: (() -> Unit)? = null) =
-    TitleCard(title.poster ?: title.wide, title.title, onClick, modifier, info = sub, onLongClick = onLongClick, rating = title.rating)
+fun PosterCard(title: Title, onClick: () -> Unit, modifier: Modifier = Modifier, sub: String? = null, onLongClick: (() -> Unit)? = null) {
+    // A poster shows the offline mark when we hold a finished file for its title.
+    val saved by Downloads.savedImdbs.collectAsState()
+    val downloaded = title.imdb?.let { it.isNotBlank() && it in saved } == true
+    TitleCard(title.poster ?: title.wide, title.title, onClick, modifier, info = sub, onLongClick = onLongClick, rating = title.rating, downloaded = downloaded)
+}
 
 /** Cards still on their way: the same shape, gently pulsing. */
 @Composable

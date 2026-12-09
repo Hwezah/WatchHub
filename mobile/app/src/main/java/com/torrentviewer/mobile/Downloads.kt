@@ -47,7 +47,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withPermit
@@ -225,6 +228,15 @@ object Downloads {
 
     private lateinit var app: Context
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * The IMDb ids we hold a finished file for, so a poster anywhere in the app can show a small
+     * "offline" mark without each card walking the whole [finished] list. Derived once and shared:
+     * collecting it from many cards costs nothing, and the lookup is a set membership.
+     */
+    val savedImdbs: StateFlow<Set<String>> =
+        _finished.map { list -> list.mapNotNull { it.imdb?.takeIf { id -> id.isNotBlank() } }.toSet() }
+            .stateIn(scope, SharingStarted.Eagerly, emptySet())
     private val lock = Any()
     private var session: SessionManager? = null
     private val handles = HashMap<String, TorrentHandle>()
