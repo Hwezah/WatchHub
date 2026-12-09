@@ -550,7 +550,7 @@ private fun Hero(pager: PagerState, slides: List<com.torrentviewer.core.HeroSlid
     // Clean line, upright: the facts and buttons sit under the picture, so the hero grows by their room and the
     // picture keeps its full height (the owner's choice: a tall poster area).
     val height = if (wide) (LocalConfiguration.current.screenHeightDp * 0.82f).dp
-    else (LocalConfiguration.current.screenWidthDp * 1.09f).dp + if (HeaderEdge.fade) 0.dp else 158.dp
+    else (LocalConfiguration.current.screenWidthDp * 1.22f).dp + if (HeaderEdge.fade) 0.dp else 158.dp
     Box(Modifier.fillMaxWidth().height(height)) {
         HorizontalPager(pager, Modifier.fillMaxSize(), key = { slides.getOrNull(it)?.title?.imdb ?: it }) { page ->
             val slide = slides.getOrNull(page) ?: return@HorizontalPager
@@ -654,7 +654,7 @@ private fun HeroStack(slides: List<com.torrentviewer.core.HeroSlide>, onOpen: (T
     LaunchedEffect(cur, count) { delay(8000); if (count > 1) idx = (cur + 1) % count }
     val wide = isWide()
     val height = if (wide) (LocalConfiguration.current.screenHeightDp * 0.78f).dp
-    else (LocalConfiguration.current.screenWidthDp * 1.02f).dp + if (HeaderEdge.fade) 0.dp else 150.dp
+    else (LocalConfiguration.current.screenWidthDp * 1.16f).dp + if (HeaderEdge.fade) 0.dp else 150.dp
     val depth = minOf(3, count - 1)
     val peek = 12.dp
     val cardH = height - peek * depth
@@ -743,7 +743,7 @@ private fun HeroCover(pager: PagerState, slides: List<com.torrentviewer.core.Her
     }
     val wide = isWide()
     val height = if (wide) (LocalConfiguration.current.screenHeightDp * 0.82f).dp
-    else (LocalConfiguration.current.screenWidthDp * 1.02f).dp + if (HeaderEdge.fade) 0.dp else 150.dp
+    else (LocalConfiguration.current.screenWidthDp * 1.16f).dp + if (HeaderEdge.fade) 0.dp else 150.dp
     // How far the neighbours peek in from each side; a touch of spacing keeps the cards from touching.
     val peek = if (wide) 96.dp else 40.dp
     HorizontalPager(
