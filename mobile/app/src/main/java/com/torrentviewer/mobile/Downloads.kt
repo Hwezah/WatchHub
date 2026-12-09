@@ -433,14 +433,33 @@ object Downloads {
     }
 
     /** Grabber!/Video/Movies/file.mkv, or Grabber!/Video/Shows/<show>/Season N/file.mkv ([libraryFolders]). */
-    private fun destOf(job: DownloadJob, torrentName: String, path: String): File {
+    private fun destOf(job: DownloadJob, torrentName: String, path: String, clean: Boolean = false): File {
         val file = safe(path.replace('\\', '/').split('/').last { it.isNotBlank() })
         // From the Browser: Grabber!/Browser/Video, Audio, Documents or Other, by what the file is (the owner's layout).
         if (job.kind == WEB_KIND) return File(File(keepDir(), webFolder(file)), file)
+        // The folder is still chosen from the release's own name, so a title keeps its usual place; only the leaf is tidied.
         val folders = libraryFolders(job.titleName ?: torrentName, file, job.kind, job.season?.takeIf { it >= 0 })
         // A film whose subtitles were saved first has a folder of its own in Movies (the owner's choice): it goes in there.
         val own = if (folders == listOf("Video", "Movies")) File(File(keepDir(), "Video/Movies"), safe((job.titleName ?: torrentName).substringBefore(" · "))).takeIf { it.isDirectory } else null
-        return File(own ?: folders.fold(keepDir()) { dir, part -> File(dir, part) }, file)
+        val leaf = if (clean) cleanLeaf(job, torrentName, file) else file
+        return File(own ?: folders.fold(keepDir()) { dir, part -> File(dir, part) }, leaf)
+    }
+
+    /**
+     * A clean, readable leaf name for a finished video — "Interstellar (2014) [1080p].mkv", "1923 S01E04 [1080p].mkv"
+     * ([com.torrentviewer.core.downloadFileName]). The episode tag stays in the name, so a title page still recognises the
+     * file and reveals its source. Anything that isn't a video, and a pack file we can't read as an episode (its own name
+     * tells episodes apart), keeps the name it came with.
+     */
+    private fun cleanLeaf(job: DownloadJob, torrentName: String, file: String): String {
+        val ext = file.substringAfterLast('.', "").lowercase()
+        if (ext !in VIDEO) return file
+        val ep = parseEpisode(file) ?: job.epNumber?.let { com.torrentviewer.core.Ep(job.epSeason ?: 1, it) }
+        val pack = job.season != null || job.files.size > 1 || job.tags.size > 1
+        if (pack && ep == null) return file
+        val title = (job.titleName?.substringBefore(" · ") ?: com.torrentviewer.core.cleanReleaseName(torrentName)).trim()
+        val release = listOfNotNull(file, torrentName, job.quality, job.wanted).joinToString(" ")
+        return com.torrentviewer.core.downloadFileName(title, ep, release, ext)?.let { safe(it) } ?: file
     }
 
     /**
@@ -1481,7 +1500,7 @@ object Downloads {
                 }
                 // A link's own file name ("song.mp3") already has its extension.
                 val named = if (web && job.label.endsWith(".${result.ext}", true)) job.label else job.label + "." + result.ext
-                val dest = destOf(job, job.label, safe(named))
+                val dest = destOf(job, job.label, safe(named), clean = !web)
                 dest.parentFile?.mkdirs()
                 if (!result.file.renameTo(dest)) {
                     result.file.inputStream().use { input -> dest.outputStream().use { input.copyTo(it) } }
@@ -1983,13 +2002,14 @@ object Downloads {
                 if (size <= 0 || progress[i] < size) continue
                 // Done: copy it out and keep the label it was downloaded under.
                 val src = File(pieceDir(), fs.filePath(i))
-                val dest = destOf(job, ti.name(), fs.filePath(i))
+                val dest = destOf(job, ti.name(), fs.filePath(i), clean = true)
                 try {
                     dest.parentFile?.mkdirs()
                     if (!(dest.exists() && dest.length() == size)) src.inputStream().use { input -> dest.outputStream().use { input.copyTo(it) } }
                     saved = saved + i
                     val label = if (job.files.size > 1) parseEpisode(fs.fileName(i))?.let { e -> "${job.titleName?.substringBefore(" · ") ?: ti.name()} · S%02dE%02d".format(e.season, e.episode) } ?: fs.fileName(i) else job.label
-                    writeFinished(listOf(Finished(fs.fileName(i), size, System.currentTimeMillis(), dest.path, job.poster, label, job.imdb, job.kind)) + _finished.value.filter { it.path != dest.path })
+                    // The file's own name is the clean one it was saved under, so episode and film matching read it back.
+                    writeFinished(listOf(Finished(dest.name, size, System.currentTimeMillis(), dest.path, job.poster, label, job.imdb, job.kind)) + _finished.value.filter { it.path != dest.path })
                 } catch (e: Exception) {
                     Log.w(TAG, "copy failed: ${e.message}")
                 }

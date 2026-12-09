@@ -140,4 +140,19 @@ class FoldersTest {
         assertNull(duplicateSaved(saved, "tt9", Ep(1, 4), null, 2))
         assertNull(duplicateSaved(saved, null, null, null, 0))
     }
+
+    @Test
+    fun aCleanDownloadNameKeepsItsEpisode() {
+        assertEquals("Interstellar (2014) [1080p].mkv", downloadFileName("Interstellar", null, "Interstellar.2014.1080p.BluRay.x264-GRP.mkv", "mkv"))
+        assertEquals("1923 S01E04 [720p].mkv", downloadFileName("1923", Ep(1, 4), "1923.S01E04.720p.WEB.mkv", "mkv"))
+        // No year stated and no resolution: just the clean title; a CAM isn't worth naming.
+        assertEquals("The Film.mp4", downloadFileName("The Film", null, "the film", "mp4"))
+        assertEquals("Some Movie (2023).mkv", downloadFileName("Some Movie", null, "Some.Movie.2023.HDCAM.mkv", "mkv"))
+        // Nothing better to offer than the release name: null, so the caller keeps it.
+        assertNull(downloadFileName("", null, "whatever.mkv", "mkv"))
+        assertNull(downloadFileName("Title", null, "x", ""))
+        // The clean name still reads back as the same episode (film), so a title page keeps recognising the file.
+        assertEquals(Ep(1, 4), episodeOfFile("1923 S01E04 [720p].mkv", "1923"))
+        assertNull(episodeOfFile("Interstellar (2014) [1080p].mkv", "Interstellar"))
+    }
 }

@@ -173,3 +173,25 @@ fun duplicateSaved(saved: List<SavedId>, wantImdb: String?, wantEp: Ep?, season:
     if (wantImdb == null || season != null || tagCount > 1) return null
     return saved.firstOrNull { isCopyOf(it.imdb, it.kind, it.label, it.name, wantImdb, wantEp) }
 }
+
+private val RELEASE_YEAR = Regex("""\b(19|20)\d{2}\b""")
+
+/**
+ * A clean, readable name for a kept video file — "Interstellar (2014) [1080p].mkv", "1923 S01E04 [1080p].mkv" — built
+ * from the [title] the app already knows and the release's own [releaseName] (for the film's year and the resolution),
+ * keeping [ext]. An episode keeps its SxxEyy tag so the app still reads the episode back from the file name (see
+ * [episodeOfFile]), which is what lets a title page still recognise the download and show its source; a film takes the
+ * year when the release states one. Null when there's nothing better than the release name to offer — no title, or no
+ * extension — so the caller leaves the file as it was.
+ */
+fun downloadFileName(title: String, ep: Ep?, releaseName: String, ext: String): String? {
+    val clean = title.trim().trimEnd('-', '–', '—', '.', ',', ':', ';', '|', ' ').trim()
+    if (clean.isBlank() || ext.isBlank()) return null
+    val core = when {
+        ep != null -> "$clean ${episodeTag(ep.season, ep.episode)}"
+        else -> RELEASE_YEAR.find(releaseName)?.value?.let { "$clean ($it)" } ?: clean
+    }
+    // A resolution reads well in a file name; a CAM tag doesn't, so it's left off.
+    val res = quality(releaseName)?.takeIf { it != "CAM" }
+    return (if (res != null) "$core [$res]" else core) + "." + ext
+}
