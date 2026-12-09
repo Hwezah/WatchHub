@@ -1581,6 +1581,13 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
             set(settings.copy(navLabels = it))
         }
 
+        ToggleSection("Combine YouTube & Browser", "One tab-bar slot for both; long-press it to switch between them.", settings.navCombineWeb,
+            info = "On, YouTube and Browser share a single slot in the tab bar, freeing room. The slot shows whichever of the two you " +
+                "last opened; press and hold it to switch to the other. Off (the default), each keeps its own slot.",
+        ) {
+            set(settings.copy(navCombineWeb = it))
+        }
+
         Section("Tab Bar Look", "Frosted: the bar's own colour with grain. Glass: what scrolls behind shows through, blurred. Gradient: washed with the accent.",
             info = "How the tab bar's background is drawn. Frosted paints the bar in its own colour with the app's subtle grain. Glass lets " +
                 "whatever scrolls behind the bar show through, blurred — this needs Android 12 or later and falls back to Frosted on older phones. " +

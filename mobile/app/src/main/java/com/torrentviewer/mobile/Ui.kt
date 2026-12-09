@@ -1085,6 +1085,29 @@ object NavGlass {
     val gradient get() = style == "Gradient"
 }
 
+/**
+ * The shared YouTube/Browser slot. When "Combine YouTube & Browser" is on (Settings → Appearance) the bar shows one
+ * slot for the two; [slot] is the one it currently stands for. A long-press on it flips to [other]; moving to either
+ * web tab by any route keeps [slot] in step through [show], so the icon always matches where you are. Remembered.
+ */
+object NavWebSlot {
+    private const val KEY = "navWebSlot"
+    var slot by androidx.compose.runtime.mutableStateOf(if (com.torrentviewer.core.Kv.global(KEY) == "BROWSER") Tab.BROWSER else Tab.YOUTUBE)
+        private set
+
+    /** The web tab the slot is not currently showing — what a long-press would switch to. */
+    val other get() = if (slot == Tab.BROWSER) Tab.YOUTUBE else Tab.BROWSER
+
+    /** Point the slot at a web tab (ignores any other tab), and remember it. */
+    fun show(t: Tab) {
+        if (t != Tab.YOUTUBE && t != Tab.BROWSER) return
+        slot = t
+        com.torrentviewer.core.Kv.setGlobal(KEY, t.name)
+    }
+
+    fun swap() = show(other)
+}
+
 object HeaderEdge {
     private const val KEY = "headerEdgeFade"
     var fade by androidx.compose.runtime.mutableStateOf(com.torrentviewer.core.Kv.global(KEY) == "1")

@@ -150,7 +150,10 @@ private fun tabs() = Tab.entries.filter { it != Tab.ADDONS || !Kids.on }
  * Addons into Settings — leaving six in one row. [allTabs] (Settings → Appearance → Show every tab): all of them, in
  * two rows, as it was.
  */
-private fun navTabs(allTabs: Boolean) = tabs().filter { allTabs || (it != Tab.FILES && it != Tab.ADDONS) }
+private fun navTabs(allTabs: Boolean, combineWeb: Boolean = false) = tabs()
+    .filter { allTabs || (it != Tab.FILES && it != Tab.ADDONS) }
+    // Combined: the two web tabs share one slot, so drop whichever the slot isn't currently showing.
+    .filter { !combineWeb || (it != Tab.YOUTUBE && it != Tab.BROWSER) || it == NavWebSlot.slot }
 
 /** What is stacked over the tabs: a title, a whole shelf, or the downloads (reached from Library). */
 sealed interface Page {
@@ -600,6 +603,9 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
     }
     // Any other way the tab changes (a link, a notification): the same.
     LaunchedEffect(tab) { focus.clearFocus(force = true) }
+    // When the YouTube/Browser slot is combined, keep it pointed at whichever web tab you're on, by whatever route you
+    // reached it (a tap, a deep link, the mini-player) — so the one slot's icon always matches where you are.
+    LaunchedEffect(tab) { if (settings.navCombineWeb) NavWebSlot.show(tab) }
     // Settings → Lock → Immediately: going to another tab or page locks it again (the owner's choice).
     LaunchedEffect(tab, pages.size) {
         // A code asked for a tab we've since moved away from (by a route other than the tab bar — a deep link, Back, the
@@ -622,7 +628,7 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
     Box(Modifier.fillMaxSize()) {
         if (isWide()) {
             Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal))) {
-                NavRail(tab, me, choose, onProfile = { switching = true })
+                NavRail(tab, me, choose, onProfile = { switching = true }, combineWeb = settings.navCombineWeb)
                 Box(Modifier.weight(1f).fillMaxHeight()) { host(body) }
             }
         } else if (settings.navStyle == "pill") {
@@ -711,7 +717,7 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
                     pillShown && OpenSheets.count == 0,
                     Modifier.align(Alignment.BottomCenter),
                     enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
-                ) { PillBar(tab, choose, haze = haze.takeIf { glass }, allTabs = settings.navAllTabs) }
+                ) { PillBar(tab, choose, haze = haze.takeIf { glass }, allTabs = settings.navAllTabs, combineWeb = settings.navCombineWeb) }
                 // A Tube video dropped down keeps playing here, above the bar; a tap opens it again in Tube.
                 if (TubeSession.playing.isEmpty()) TubeMiniPlayer(onOpen = { tab = Tab.YOUTUBE; TubeSession.expand() })
             }
@@ -719,7 +725,7 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f).fillMaxWidth()) { host(body) }
                 // The fixed bar, too, stands down in the Browser: the page browses full screen (the owner's choice).
-                if (tab != Tab.BROWSER) TabBar(tab, choose, allTabs = settings.navAllTabs, labels = settings.navLabels)
+                if (tab != Tab.BROWSER) TabBar(tab, choose, allTabs = settings.navAllTabs, labels = settings.navLabels, combineWeb = settings.navCombineWeb)
             }
         }
 
@@ -843,11 +849,13 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
 
 /** Portrait: the tabs along the bottom, the one you are on white with the TV rail's red tick. */
 @Composable
-private fun TabBar(tab: Tab, onTab: (Tab) -> Unit, allTabs: Boolean, labels: Boolean) {
+private fun TabBar(tab: Tab, onTab: (Tab) -> Unit, allTabs: Boolean, labels: Boolean, combineWeb: Boolean) {
     // All tabs: two rows of four, with their labels (eight don't fit one row on a phone). The compact default: one row of
     // six, labels on or off (Settings → Appearance → Tab labels).
-    val rows = if (allTabs) navTabs(true).chunked(4) else listOf(navTabs(false))
-    val perRow = if (allTabs) 4 else 6
+    val rows = if (allTabs) navTabs(true, combineWeb).chunked(4) else listOf(navTabs(false, combineWeb))
+    // Two-row mode keeps cells a quarter wide (a kids profile's short row then pads with spacers); the one-row compact
+    // bar spreads however many tabs it has across the full width, so a combined web slot leaves no trailing gap.
+    val perRow = if (allTabs) 4 else (rows.firstOrNull()?.size ?: 6)
     val withLabels = allTabs || labels
     Column(
         Modifier.fillMaxWidth().background(Ink.bg)
@@ -858,7 +866,12 @@ private fun TabBar(tab: Tab, onTab: (Tab) -> Unit, allTabs: Boolean, labels: Boo
     Row(Modifier.fillMaxWidth().height(if (withLabels) 54.dp else 48.dp)) {
         row.forEach { t ->
             val on = t == tab
-            Tap({ onTab(t) }, Modifier.weight(1f).fillMaxHeight(), RoundedCornerShape(0.dp)) {
+            val shared = combineWeb && (t == Tab.YOUTUBE || t == Tab.BROWSER)
+            Tap(
+                { onTab(t) }, Modifier.weight(1f).fillMaxHeight(), RoundedCornerShape(0.dp),
+                onLongClick = if (shared) ({ val next = NavWebSlot.other; NavWebSlot.swap(); onTab(next) }) else null,
+                longClickLabel = if (shared) "Switch to ${NavWebSlot.other.label}" else null,
+            ) {
                 Box {
                     if (on) Box(Modifier.align(Alignment.TopCenter).width(22.dp).height(3.dp).clip(RoundedCornerShape(bottomStart = 2.dp, bottomEnd = 2.dp)).background(Ink.accent))
                     Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -880,14 +893,14 @@ private fun TabBar(tab: Tab, onTab: (Tab) -> Unit, allTabs: Boolean, labels: Boo
  * on a capsule of the accent. One flat colour a little lighter than the page's cards, with the grain over it, no rim.
  */
 @Composable
-private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifier, haze: dev.chrisbanes.haze.HazeState? = null, allTabs: Boolean) {
+private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifier, haze: dev.chrisbanes.haze.HazeState? = null, allTabs: Boolean, combineWeb: Boolean) {
     // Dark: near pitch black, a breath above the page's own black, its parts toned down to match (the owner's choice:
     // dark, muted, nothing that clashes with the pages behind). Light: as it was.
     val face = if (Ink.isDark) NAV_DARK else Ink.surface2
     // A very faint edge in the colour of the line between its rows (the owner's choice).
     val edge = Ink.text.copy(alpha = if (Ink.isDark) 0.05f else 0.08f)
     // The compact six in one squircle row is the default; "Show every tab" brings back the two-row panel below.
-    if (!allTabs) return PillBarCompact(tab, onTab, modifier, haze, face, edge)
+    if (!allTabs) return PillBarCompact(tab, onTab, modifier, haze, face, edge, combineWeb)
     Column(
         // Just wider than the pages' content (16 dp in), clear of the screen's edges (the owner's choice).
         modifier.navigationBarsPadding().padding(start = 10.dp, end = 10.dp, bottom = 10.dp).fillMaxWidth()
@@ -920,7 +933,7 @@ private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifie
     ) {
         // No code row in the nav any more (the owner's choice): the pad is its own sheet, opened from the locked page's
         // green "Tap to unlock".
-        navTabs(true).chunked(4).forEachIndexed { i, row ->
+        navTabs(true, combineWeb).chunked(4).forEachIndexed { i, row ->
             // Between the two rows: a thin, quiet line, short of the panel's edges (the owner's choice: 90% wide). The ＋ for
             // a copied link moved to the Library's heading (the owner's choice). A dot sits at its centre: a tap flips the
             // theme between light and dark (the owner's choice — a dot, not a switch).
@@ -939,8 +952,13 @@ private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifie
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 row.forEach { t ->
                     val on = t == tab
+                    val shared = combineWeb && (t == Tab.YOUTUBE || t == Tab.BROWSER)
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        Tap({ onTab(t) }, shape = RoundedCornerShape(14.dp)) {
+                        Tap(
+                            { onTab(t) }, shape = RoundedCornerShape(14.dp),
+                            onLongClick = if (shared) ({ val next = NavWebSlot.other; NavWebSlot.swap(); onTab(next) }) else null,
+                            longClickLabel = if (shared) "Switch to ${NavWebSlot.other.label}" else null,
+                        ) {
                             Box(
                                 // The chosen tab's capsule in the accent the viewer picked.
                                 // Slim enough to stay clear of the line between the rows and the panel's top and bottom.
@@ -964,7 +982,7 @@ private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifie
  * shape), with roomier padding. The light/dark dot sits in the top-right padding, out of the icons' way.
  */
 @Composable
-private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, haze: dev.chrisbanes.haze.HazeState?, face: Color, edge: Color) {
+private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, haze: dev.chrisbanes.haze.HazeState?, face: Color, edge: Color, combineWeb: Boolean) {
     // Not a full pill (that would be ~half the height); a soft squircle, as the owner's reference.
     val shape = RoundedCornerShape(26.dp)
     Box(
@@ -1002,10 +1020,15 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
             contentAlignment = Alignment.Center,
         ) { Box(Modifier.size(7.dp).clip(CircleShape).background(Ink.accent)) }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            navTabs(false).forEach { t ->
+            navTabs(false, combineWeb).forEach { t ->
                 val on = t == tab
+                val shared = combineWeb && (t == Tab.YOUTUBE || t == Tab.BROWSER)
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    Tap({ onTab(t) }, shape = RoundedCornerShape(15.dp)) {
+                    Tap(
+                        { onTab(t) }, shape = RoundedCornerShape(15.dp),
+                        onLongClick = if (shared) ({ val next = NavWebSlot.other; NavWebSlot.swap(); onTab(next) }) else null,
+                        longClickLabel = if (shared) "Switch to ${NavWebSlot.other.label}" else null,
+                    ) {
                         Box(
                             // The chosen tab's filled squircle, in the colour chosen in Settings → Appearance.
                             Modifier.clip(RoundedCornerShape(13.dp)).background(if (on) NavActive.fill else Color.Transparent)
@@ -1039,7 +1062,7 @@ private fun ComingSoon(t: Tab) {
 
 /** Landscape: the TV's collapsed rail down the left — avatar on top, the tabs in the middle. */
 @Composable
-private fun NavRail(tab: Tab, who: Profile, onTab: (Tab) -> Unit, onProfile: () -> Unit) {
+private fun NavRail(tab: Tab, who: Profile, onTab: (Tab) -> Unit, onProfile: () -> Unit, combineWeb: Boolean) {
     Column(
         // Eight tabs are taller than a phone held sideways: the rail scrolls, centred when they fit.
         Modifier.width(76.dp).fillMaxHeight().background(Ink.bg).grain().statusBarsPadding()
@@ -1047,9 +1070,14 @@ private fun NavRail(tab: Tab, who: Profile, onTab: (Tab) -> Unit, onProfile: () 
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // No avatar here either (the owner's choice): profiles are switched from Settings.
-        tabs().forEach { t ->
+        navTabs(true, combineWeb).forEach { t ->
             val on = t == tab
-            Tap({ onTab(t) }, Modifier.fillMaxWidth().height(54.dp), RoundedCornerShape(0.dp)) {
+            val shared = combineWeb && (t == Tab.YOUTUBE || t == Tab.BROWSER)
+            Tap(
+                { onTab(t) }, Modifier.fillMaxWidth().height(54.dp), RoundedCornerShape(0.dp),
+                onLongClick = if (shared) ({ val next = NavWebSlot.other; NavWebSlot.swap(); onTab(next) }) else null,
+                longClickLabel = if (shared) "Switch to ${NavWebSlot.other.label}" else null,
+            ) {
                 Box {
                     if (on) Box(Modifier.align(Alignment.CenterStart).width(3.dp).height(22.dp).clip(RoundedCornerShape(2.dp)).background(Ink.accent))
                     Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {

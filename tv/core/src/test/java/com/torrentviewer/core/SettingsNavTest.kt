@@ -12,12 +12,14 @@ class SettingsNavTest {
         val s = SettingsStore.fromJson(JSONObject())
         assertTrue("labels default on", s.navLabels)
         assertFalse("all-tabs default off (the compact six)", s.navAllTabs)
+        assertFalse("combine web default off", s.navCombineWeb)
         assertEquals("bar", s.navStyle)
     }
 
     @Test fun readsStoredValues() {
-        val s = SettingsStore.fromJson(JSONObject().put("navLabels", false).put("navAllTabs", true))
+        val s = SettingsStore.fromJson(JSONObject().put("navLabels", false).put("navAllTabs", true).put("navCombineWeb", true))
         assertFalse(s.navLabels)
         assertTrue(s.navAllTabs)
+        assertTrue(s.navCombineWeb)
     }
 }
