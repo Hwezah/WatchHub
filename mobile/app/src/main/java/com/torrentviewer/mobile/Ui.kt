@@ -856,10 +856,13 @@ fun TitleCard(
 /** Posters, for search results, lists and whole shelves. */
 @Composable
 fun PosterCard(title: Title, onClick: () -> Unit, modifier: Modifier = Modifier, sub: String? = null, onLongClick: (() -> Unit)? = null) {
-    // A poster shows the offline mark when we hold a finished file for its title.
+    // A poster shows the offline mark when we hold a finished file for its title, and a "NEW" tag when a followed
+    // show has episodes out since it was last opened ([NewEpisodes]).
     val saved by Downloads.savedImdbs.collectAsState()
+    val fresh by com.torrentviewer.core.NewEpisodes.freshShows.collectAsState()
     val downloaded = title.imdb?.let { it.isNotBlank() && it in saved } == true
-    TitleCard(title.poster ?: title.wide, title.title, onClick, modifier, info = sub, onLongClick = onLongClick, rating = title.rating, downloaded = downloaded)
+    val isNew = title.imdb.isNotBlank() && title.imdb in fresh
+    TitleCard(title.poster ?: title.wide, title.title, onClick, modifier, info = sub, badge = if (isNew) "NEW" else null, onLongClick = onLongClick, rating = title.rating, downloaded = downloaded)
 }
 
 /** Cards still on their way: the same shape, gently pulsing. */

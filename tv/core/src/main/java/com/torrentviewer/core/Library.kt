@@ -1,5 +1,7 @@
 package com.torrentviewer.core
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -175,6 +177,14 @@ object NewEpisodes {
 
     data class Fresh(val title: Title, val count: Int)
 
+    private val _freshShows = MutableStateFlow<Set<String>>(emptySet())
+
+    /**
+     * The followed shows (by imdb) that have episodes out since last seen, for a "NEW" tag on their cards wherever they
+     * appear. Filled each time Home checks [fresh], and a show drops out the moment its page is opened ([markSeen]).
+     */
+    val freshShows: StateFlow<Set<String>> = _freshShows
+
     private fun day() = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
 
     /** Specials (season 0) are not new episodes, and Cinemeta lists episodes ahead of their air date. */
@@ -212,6 +222,7 @@ object NewEpisodes {
         val known = read()
         val (fresh, next) = compare(titles, known)
         if (next.size != known.size) write(next)
+        _freshShows.value = fresh.map { it.title.imdb }.toSet()
         return fresh
     }
 
@@ -221,5 +232,7 @@ object NewEpisodes {
         val known = read()
         val aired = airedCount(t)
         if (known[t.imdb] != aired) write(known + (t.imdb to aired))
+        // Opened, so it's no longer new to the viewer: drop its tag at once.
+        if (t.imdb in _freshShows.value) _freshShows.value = _freshShows.value - t.imdb
     }
 }
