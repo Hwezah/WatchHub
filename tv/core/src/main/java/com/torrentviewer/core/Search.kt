@@ -273,6 +273,29 @@ fun quality(name: String): String? = when {
     else -> null
 }
 
+// The feature tags a release names beyond its resolution. Word edges are letters and digits only, so "dv" catches
+// " DV " and ".DV." but not "DVDRip", and "HDR" in "HDR10+" is read as HDR10+, not plain HDR.
+private val T_DV = Regex("""(?<![a-z0-9])(dolby.?vision|dovi|dv)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val T_HDR10P = Regex("""(?<![a-z0-9])(hdr10\+|hdr10plus)""", RegexOption.IGNORE_CASE)
+private val T_HDR = Regex("""(?<![a-z0-9])hdr(?:10)?(?![a-z0-9+])""", RegexOption.IGNORE_CASE)
+private val T_HEVC = Regex("""(?<![a-z0-9])(hevc|x265|h\.?265)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+
+/**
+ * The extra quality features a release's name states, beyond its resolution ([quality]): Dolby Vision, then HDR10+
+ * or plain HDR, then HEVC — in that display order, each at most once. Empty when it names none, so a row can show
+ * "DV · HEVC" without repeating the resolution the pills already sort by.
+ */
+fun streamTags(name: String): List<String> {
+    val out = ArrayList<String>(3)
+    if (T_DV.containsMatchIn(name)) out += "DV"
+    when {
+        T_HDR10P.containsMatchIn(name) -> out += "HDR10+"
+        T_HDR.containsMatchIn(name) -> out += "HDR"
+    }
+    if (T_HEVC.containsMatchIn(name)) out += "HEVC"
+    return out
+}
+
 private val SIZE_IN_NAME = Regex("""(?<![a-z0-9.])(\d{1,4}(?:\.\d{1,3})?)\s?(TB|GB|MB)(?![a-z])""", RegexOption.IGNORE_CASE)
 
 /**

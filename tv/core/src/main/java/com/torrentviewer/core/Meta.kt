@@ -28,6 +28,23 @@ data class Episode(
     val runtime: String? = null,
 )
 
+/**
+ * Whether an episode aired recently enough to flag as "NEW": its [released] date (Cinemeta's ISO string, or a bare
+ * yyyy-MM-dd) falls within [withinDays] before [nowMillis] and is not in the future. False when the date is missing
+ * or unparseable, so a catalog that gives no dates simply shows no badges. The date is read in UTC, as Cinemeta writes it.
+ */
+fun airedRecently(released: String?, nowMillis: Long, withinDays: Int = 14): Boolean {
+    val day = released?.trim()?.take(10) ?: return false
+    if (!Regex("""\d{4}-\d{2}-\d{2}""").matches(day)) return false
+    val aired = runCatching {
+        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.parse(day)?.time
+    }.getOrNull() ?: return false
+    val age = nowMillis - aired
+    // Counted from the start of the aired day, so an episode out today (age up to ~a day) still reads as new, and the
+    // window runs a full [withinDays] days plus that day. Future dates (age negative) are never new.
+    return age >= 0 && age < (withinDays + 1).toLong() * 24 * 60 * 60 * 1000
+}
+
 /** A browsable title, from Stremio's public Cinemeta (no API key needed). */
 data class Title(
     val imdb: String,

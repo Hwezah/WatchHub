@@ -1253,6 +1253,14 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                         else if (seen > 0.02 && seen < com.torrentviewer.core.WATCHED_AT) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = 0.3f))) {
                             Box(Modifier.fillMaxWidth(seen.toFloat()).fillMaxHeight().background(Ink.accent))
                         }
+                        // "NEW" for an episode that aired within the last couple of weeks (where the catalog gives a date),
+                        // drawn last so it sits over the art and the dimming, in the accent the viewer chose.
+                        val isNew = remember(ep.id, ep.released) { com.torrentviewer.core.airedRecently(ep.released, System.currentTimeMillis()) }
+                        if (isNew) Text(
+                            "NEW",
+                            Modifier.align(Alignment.TopStart).padding(5.dp).clip(RoundedCornerShape(3.dp)).background(Ink.accent).padding(horizontal = 5.dp, vertical = 1.dp),
+                            style = Type.meta.copy(fontSize = 9.sp, color = Ink.onAccent, fontWeight = FontWeight.Bold),
+                        )
                     }
                 }
                 // Beside the picture, centred on it (the owner's choice): the name across the whole width, and under it the
@@ -1343,6 +1351,18 @@ fun Source(hit: Hit, modifier: Modifier = Modifier, runtimeSeconds: Double = 0.0
                     hit.name,
                     if (scrolling) Modifier else Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 2000, spacing = androidx.compose.foundation.MarqueeSpacing(28.dp), velocity = 40.dp),
                     style = Type.label.copy(fontSize = 14.sp, color = if (active) Ink.good else Ink.text),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                // The quality features the release names beyond its resolution (the pills above already sort by that):
+                // Dolby Vision, HDR, HEVC — plain orange text, pipe-separated, on one line that scrolls if it overflows
+                // (and holds still, ellipsised, while the list itself is being scrolled, as the name does).
+                val qualityTags = remember(hit.release) { com.torrentviewer.core.streamTags(hit.release) }
+                if (qualityTags.isNotEmpty()) Text(
+                    qualityTags.joinToString("  |  "),
+                    if (scrolling) Modifier.padding(top = 3.dp)
+                    else Modifier.padding(top = 3.dp).basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 2000, spacing = androidx.compose.foundation.MarqueeSpacing(28.dp), velocity = 40.dp),
+                    style = Type.meta.copy(fontSize = 11.sp, color = Ink.warn, fontWeight = FontWeight.Bold),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
