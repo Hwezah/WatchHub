@@ -966,6 +966,23 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
             PipeChoices(CACHE_CAPS.map { it.toString() to cacheCapLabel(it) }, settings.cacheCapMb.toString()) { set(settings.copy(cacheCapMb = it.toInt())) }
         }
 
+        Section("Cached pages", "Home rows, genres and charts kept on the phone so they open at once. Trimmed on its own; clear it to free space now.",
+            info = "To open instantly, WatchHub keeps the browse lists it has fetched — catalogues, genres, their filtered views and the top " +
+                "charts — on the phone for about a week. It is trimmed automatically at launch (old and least-used lists first), so it never " +
+                "grows without bound. Clearing it now frees that space; the lists simply refetch the next time you open them. It is separate " +
+                "from the film storage above and does not touch your profiles, downloads or addons.",
+        ) {
+            var size by remember { mutableStateOf(com.torrentviewer.core.Kv.metaCacheBytes()) }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (size > 0) com.torrentviewer.core.bytes(size) else "Empty", Modifier.weight(1f), style = Type.meta.copy(color = Ink.muted))
+                Button(
+                    "Clear cached pages",
+                    { com.torrentviewer.core.Kv.clearMetaCache(); com.torrentviewer.core.Meta.clearMemory(); size = 0; watch.notes.tryEmit("Cached pages cleared") },
+                    icon = L.drawable.lucide_ic_trash_2, compact = true,
+                )
+            }
+        }
+
         Section("Buffer before playing", "Larger starts slower but is steadier on a weak swarm.",
             info = "How much of a torrent to gather before playback starts. A larger buffer takes a little longer to begin but is steadier " +
                 "on a weak or slow swarm, so it's less likely to pause and rebuffer. A smaller one starts faster on a healthy swarm.",

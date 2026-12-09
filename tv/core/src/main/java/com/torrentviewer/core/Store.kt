@@ -87,7 +87,13 @@ object Kv {
      * Big and rebuilt from the network: a file each. The prefs rewrite everything they hold on every
      * change, so with shelves in them each saved resume point serialised megabytes on a 2GB TV.
      */
-    fun cached(key: String): String? = runCatching { cacheFile(key).takeIf { it.exists() }?.readText() }.getOrNull()
+    fun cached(key: String): String? = runCatching {
+        cacheFile(key).takeIf { it.exists() }?.also {
+            // Touch it so the sweep's least-recently-used order reflects reads, not just writes. The TTL itself is the
+            // "at" stamp inside the file, not this mtime, so re-touching never makes a stale copy look fresh.
+            it.setLastModified(System.currentTimeMillis())
+        }?.readText()
+    }.getOrNull()
 
     fun cache(key: String, value: String) {
         runCatching {
@@ -95,6 +101,29 @@ object Kv {
             val fresh = java.io.File(file.path + ".new").apply { writeText(value) }
             fresh.renameTo(file)
         }
+    }
+
+    /** How much the meta-cache holds on disk right now, in bytes. */
+    fun metaCacheBytes(): Long = runCatching { cacheDir.listFiles()?.sumOf { it.length() } ?: 0L }.getOrDefault(0L)
+
+    /**
+     * Trim the meta-cache to [capBytes] and drop anything abandoned longer than [maxAgeMs], by [cacheEvictions]. Safe
+     * to call off the main thread at launch: it only reads file stats and deletes, never touches what a fetch is writing
+     * (those land under a ".new" name first). Default cap 64 MB, default age two weeks — twice the browse TTL, so a copy
+     * is only evicted by age once it is well past being served stale.
+     */
+    fun sweepCache(capBytes: Long = 64L * 1024 * 1024, maxAgeMs: Long = 14L * 24 * 60 * 60 * 1000) {
+        runCatching {
+            val files = cacheDir.listFiles()?.filterNot { it.name.endsWith(".new") } ?: return
+            val entries = files.map { CacheEntry(it.name, it.length(), it.lastModified()) }
+            val drop = cacheEvictions(entries, System.currentTimeMillis(), capBytes, maxAgeMs).toHashSet()
+            files.filter { it.name in drop }.forEach { it.delete() }
+        }
+    }
+
+    /** Empty the whole meta-cache from disk (the in-memory copies are the caller's to clear). */
+    fun clearMetaCache() {
+        runCatching { cacheDir.listFiles()?.forEach { it.delete() } }
     }
 
     fun wipeProfile(id: String) {
@@ -271,6 +300,28 @@ fun SettingsStore.resizeSubtitles(step: Int): SubtitleStyle =
 val CACHE_CAPS = listOf(0, 2048, 4096, 8192, 16384)
 
 fun cacheCapLabel(mb: Int) = if (mb == 0) "Auto" else "${mb / 1024} GB"
+
+/** One file in the meta-cache, for the sweep: its name, size in bytes and when it was last read or written. */
+data class CacheEntry(val id: String, val bytes: Long, val touchedAt: Long)
+
+/**
+ * Which meta-cache files to delete to keep it within bounds, given everything in it. First everything last touched
+ * more than [maxAgeMs] ago (long abandoned, past any serve-stale window); then, if what is left still exceeds
+ * [capBytes], the least-recently-touched until it fits. Pure, so it is unit-tested; the caller does the deleting.
+ */
+fun cacheEvictions(entries: List<CacheEntry>, nowMs: Long, capBytes: Long, maxAgeMs: Long): List<String> {
+    val old = entries.filter { nowMs - it.touchedAt > maxAgeMs }.map { it.id }.toMutableList()
+    val oldSet = old.toHashSet()
+    var total = entries.filter { it.id !in oldSet }.sumOf { it.bytes }
+    if (capBytes > 0 && total > capBytes) {
+        for (e in entries.filter { it.id !in oldSet }.sortedBy { it.touchedAt }) {
+            if (total <= capBytes) break
+            old += e.id
+            total -= e.bytes
+        }
+    }
+    return old
+}
 
 internal const val GENRES_KEY = "genres"
 

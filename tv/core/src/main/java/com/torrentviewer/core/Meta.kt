@@ -225,6 +225,9 @@ object Meta {
         }
     }
 
+    /** Drop every in-memory snapshot (the disk copies are [Kv.clearMetaCache]'s to remove): a full cache clear. */
+    fun clearMemory() = memory.clear()
+
     /** Shelves already in memory, for painting a remount on its first frame. */
     @Suppress("UNCHECKED_CAST")
     fun peekCatalog(kind: String, genre: String?): List<Title>? = memory["shelf:$kind:${genre.orEmpty()}"] as List<Title>?

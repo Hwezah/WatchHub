@@ -40,6 +40,9 @@ object Services {
         if (::engine.isInitialized) return
         Kv.init(context)
         SettingsStore.load()
+        // Trim the browse-page cache to its bounds at launch, off the main thread: it is one file per catalogue, genre
+        // and filter, so without this it only ever grows. Abandoned and least-recently-used files go; fresh ones stay.
+        AppScope.launch(Dispatchers.IO) { runCatching { Kv.sweepCache() } }
         com.torrentviewer.core.AiSearch.refresh()
         Profiles.load()
         com.torrentviewer.core.Simkl.clientId = BuildConfig.SIMKL_CLIENT_ID
