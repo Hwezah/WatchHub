@@ -1110,11 +1110,12 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
                                 contentAlignment = Alignment.Center,
                             ) { Lc(t.icon, tint = if (on) NavActive.tint else Ink.muted, size = if (t == Tab.YOUTUBE) 26.dp else 23.dp) }
                         }
-                        // The light/dark flip: a plain accent dot that sits like a badge on the Settings tab. Aligned to the
-                        // squircle's top-right corner and nudged 4dp out, so it reads as belonging to the gear, not the bar's
-                        // edge. Its 16dp tap target overflows the 7dp dot for easy hits; it's drawn last, so it takes taps there.
+                        // The light/dark flip: a plain accent dot that rides the gear's top-right corner like a badge (the
+                        // owner's ask — "top right corner"). Anchored to the squircle's top-right, then nudged up and out so
+                        // it hangs just off the corner: clear of the filled squircle, and well clear of the bar's edges. Its
+                        // 16dp tap target overflows the 7dp dot for easy hits; it's drawn last, so it takes taps there.
                         if (t == Tab.SETTINGS) Box(
-                            Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp).requiredSize(16.dp).clip(CircleShape)
+                            Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-7).dp).requiredSize(16.dp).clip(CircleShape)
                                 .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {
                                     val s = com.torrentviewer.core.SettingsStore.value.value
                                     com.torrentviewer.core.SettingsStore.save(s.copy(themeMode = if (Ink.isDark) "light" else "dark"))
