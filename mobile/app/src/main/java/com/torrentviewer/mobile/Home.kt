@@ -751,9 +751,10 @@ private fun HeroCover(pager: PagerState, slides: List<com.torrentviewer.core.Her
     val wide = isWide()
     val height = if (wide) (LocalConfiguration.current.screenHeightDp * 0.82f).dp
     else (LocalConfiguration.current.screenWidthDp * 1.10f).dp + if (HeaderEdge.fade) 0.dp else 150.dp
-    // Real flanking cards: the owner wants to see the next and previous slide on either side, filling the side margins
-    // rather than peeking as thin slivers. A wide content padding reserves that margin, and the neighbours are barely
-    // downscaled so they fill it (a card's worth of art each side) instead of leaving an empty gap.
+    // Exactly one flanking card each side: the owner wants to see the *second* slide peeking left and right, but never a
+    // third. The side margin (peek) is kept well under a card's width, so only the immediate neighbours ever reach the
+    // screen — a pager only partially shows the pages adjacent to the centre, so a third card can't appear. The peek is
+    // held modest so the centre card keeps its size; the neighbours read as cards (not slivers) through a bold slice.
     val peek = if (wide) 96.dp else 46.dp
     HorizontalPager(
         pager, Modifier.fillMaxWidth().height(height).statusBarsPadding(),
@@ -761,17 +762,17 @@ private fun HeroCover(pager: PagerState, slides: List<com.torrentviewer.core.Her
         key = { slides.getOrNull(it)?.title?.imdb ?: it },
     ) { page ->
         val slide = slides.getOrNull(page) ?: return@HorizontalPager
-        // 0 at the centred card, 1 at a full page away: the neighbours shrink and dim a touch by how far off-centre they
-        // sit, so the centre still reads as the main card and the swipe glides. Kept gentle (0.9 / 0.55) so the side
-        // cards stay large enough to fill the margin rather than shrinking into a sliver with a gap beside them.
+        // 0 at the centred card, 1 at a full page away: the neighbour shrinks and dims only a little by how far off-centre
+        // it sits, so the second card reads clearly (not a faint hidden sliver) while the centre still leads. Gentle
+        // values (0.92 / 0.72) keep the side card bright and near full-height so it fills its margin.
         val off = kotlin.math.abs((pager.currentPage - page) + pager.currentPageOffsetFraction).coerceIn(0f, 1f)
         HeroCoverCard(
             slide, onOpen, onOrder,
             Modifier.fillMaxSize().graphicsLayer {
-                val s = androidx.compose.ui.util.lerp(0.9f, 1f, 1f - off)
+                val s = androidx.compose.ui.util.lerp(0.92f, 1f, 1f - off)
                 scaleX = s
                 scaleY = s
-                alpha = androidx.compose.ui.util.lerp(0.55f, 1f, 1f - off)
+                alpha = androidx.compose.ui.util.lerp(0.72f, 1f, 1f - off)
             },
         )
     }
