@@ -579,7 +579,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                     }
                 } else if (!wide) {
                     Box(Modifier.fillMaxWidth().aspectRatio(1.1f).onGloballyPositioned { heroPx = it.size.height }) {
-                        art?.let { Artwork(it, title.title, Modifier.fillMaxSize().bottomScrim(0.6f), fill = false) }
+                        art?.let { Artwork(it, title.title, Modifier.fillMaxSize().heroShade(0.6f), fill = false) }
                         // Centred under the art, which is cropped from its centre.
                         TitleMark(title, Modifier.align(Alignment.BottomCenter).padding(horizontal = EDGE).widthIn(max = 280.dp), maxHeight = 72.dp, style = Type.display, centred = true)
                         if (heroPlay) Tap(heroPlayAction, Modifier.align(Alignment.Center), shape = CircleShape) { Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Color.White, size = 112.dp) }

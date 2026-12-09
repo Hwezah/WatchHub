@@ -713,6 +713,32 @@ fun BottomSheet(
 }
 
 /**
+ * A black shadow rising from the foot of artwork (and, with [topFade], under the status bar) so white text reads over
+ * it in every theme — the cinematic hero backing, like Netflix's. Unlike [bottomScrim] it never fades the art to the
+ * page colour, which came out as a washed-out pale band in light mode (the owner's note) and swallowed white facts. The
+ * art stays visible through the shadow; [from] is where the bottom shadow begins as a fraction of the height. Use this
+ * for a hero whose title and facts are white and sit wholly over the picture; [bottomScrim] still suits a header whose
+ * text straddles the art-and-page edge (a watch order's), where fading into the page keeps that text legible.
+ */
+fun Modifier.heroShade(from: Float = 0.45f, topFade: Boolean = true): Modifier = drawWithContent {
+    drawContent()
+    if (topFade) {
+        val top = size.height * 0.28f
+        drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.7f), 0.5f to Color.Black.copy(alpha = 0.3f), 1f to Color.Transparent, endY = top), size = Size(size.width, top))
+    }
+    val start = size.height * from
+    drawRect(
+        Brush.verticalGradient(
+            0f to Color.Transparent, 0.35f to Color.Black.copy(alpha = 0.45f),
+            0.7f to Color.Black.copy(alpha = 0.78f), 1f to Color.Black.copy(alpha = 0.95f),
+            startY = start, endY = size.height,
+        ),
+        topLeft = Offset(0f, start),
+        size = Size(size.width, size.height - start),
+    )
+}
+
+/**
  * Fades artwork into the page at the bottom, and darkens the top for the status bar.
  * The art itself fades out, eased, rather than a flat page colour being painted over it:
  * that colour has none of the page's grain, and showed as a band where the hero ended.

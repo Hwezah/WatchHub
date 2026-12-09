@@ -301,7 +301,7 @@ fun TitleMark(title: Title, modifier: Modifier = Modifier, maxHeight: Dp = 110.d
 }
 
 @Composable
-fun ImdbBadge(rating: String) {
+fun ImdbBadge(rating: String, onDark: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             "IMDb",
@@ -309,7 +309,8 @@ fun ImdbBadge(rating: String) {
             style = Type.overline.copy(color = Color.Black, fontWeight = FontWeight.Black, letterSpacing = 0.sp, fontSize = 11.sp),
         )
         Spacer(Modifier.width(6.dp))
-        Text(rating, style = Type.meta.copy(color = Ink.text, fontWeight = FontWeight.SemiBold))
+        // [onDark]: the rating sits over a dark hero shade, so it's white rather than the page's ink.
+        Text(rating, style = Type.meta.copy(color = if (onDark) Color.White else Ink.text, fontWeight = FontWeight.SemiBold))
     }
 }
 
@@ -319,7 +320,10 @@ fun ImdbBadge(rating: String) {
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun Facts(title: Title, modifier: Modifier = Modifier, centred: Boolean = false, release: String? = null) {
+fun Facts(title: Title, modifier: Modifier = Modifier, centred: Boolean = false, release: String? = null, onDark: Boolean = false) {
+    // [onDark]: the facts sit over a dark hero shade (a black-gradient hero), so they're white in every theme rather
+    // than the page's ink, which would vanish on the shade in light mode. Default off keeps the on-page look elsewhere.
+    val factColor = if (onDark) Color.White.copy(alpha = 0.9f) else Ink.text.copy(alpha = 0.85f)
     // [release]: whether a film is out at home or still in cinemas, on a line of its own under the facts.
     Column(modifier, horizontalAlignment = if (centred) Alignment.CenterHorizontally else Alignment.Start) {
         // [centred]: each line in the middle when it wraps (the phone's centred headers), rather than from the left.
@@ -327,13 +331,13 @@ fun Facts(title: Title, modifier: Modifier = Modifier, centred: Boolean = false,
             horizontalArrangement = if (centred) Arrangement.Center else Arrangement.Start, verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             title.rating?.let {
-                Row(Modifier.align(Alignment.CenterVertically).padding(end = 14.dp)) { ImdbBadge(it) }
+                Row(Modifier.align(Alignment.CenterVertically).padding(end = 14.dp)) { ImdbBadge(it, onDark = onDark) }
             }
             title.facts().forEachIndexed { i, fact ->
                 Text(
                     (if (i > 0) "  •  " else "") + fact,
                     Modifier.align(Alignment.CenterVertically),
-                    style = Type.meta.copy(color = Ink.text.copy(alpha = 0.85f)),
+                    style = Type.meta.copy(color = factColor),
                     maxLines = 1,
                     softWrap = false,
                 )
@@ -343,7 +347,7 @@ fun Facts(title: Title, modifier: Modifier = Modifier, centred: Boolean = false,
             Text(
                 it,
                 Modifier.padding(top = 6.dp),
-                style = Type.meta.copy(color = Ink.text.copy(alpha = 0.85f)),
+                style = Type.meta.copy(color = factColor),
                 textAlign = if (centred) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
             )
         }
