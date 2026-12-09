@@ -244,6 +244,11 @@ data class Settings(
     val simultaneousDownloads: Int = 2,
     /** Which resolutions a season batch downloads by default (Settings → Preferred download); empty is the smart per-episode pick. */
     val batchResolutions: Set<String> = emptySet(),
+    /**
+     * Source rows show the fuller "community" quality chips (resolution, HDR/DV, codec, audio, source) instead of the
+     * default plain quality tags (Settings → Appearance). Off by default. The TV ignores it.
+     */
+    val qualityChips: Boolean = false,
 )
 
 /** Subtitle text; [size] is one of [SUB_SIZES]' keys. The Expo build's names and values. */
@@ -332,6 +337,7 @@ object SettingsStore {
         leaveOut = o.strings("leaveOut"),
         simultaneousDownloads = o.optInt("simultaneousDownloads", 2).coerceIn(1, 8),
         batchResolutions = o.strings("batchResolutions").toSet(),
+        qualityChips = o.optBoolean("qualityChips", false),
     )
 
     /** Over what is stored, not instead of it: the TV and the phone each keep fields the other never reads. */
@@ -345,7 +351,7 @@ object SettingsStore {
             .put("playbackRate", next.playbackRate.toDouble()).put("playerScale", next.playerScale).put("streamWholeFile", next.wholeFile).put("themeMode", next.themeMode).put("autoSkipIntro", next.autoSkipIntro).put("navStyle", next.navStyle).put("navLabels", next.navLabels).put("navAllTabs", next.navAllTabs).put("navCombineWeb", next.navCombineWeb).put("accent", next.accent)
             .put("builtInHome", next.builtInHome).put("heroStyle", next.heroStyle).put("hiddenShelves", JSONArray(next.hiddenShelves))
             .put("dlQuality", next.dlQuality).put("dlCodec", next.dlCodec).put("dlFormat", next.dlFormat).put("dlSubs", next.dlSubs).put("dlSource", next.dlSource).put("dlDirect", next.dlDirect).put("streamQuality", next.streamQuality).put("tubeQuality", next.tubeQuality).put("plainSurfaces", next.plainSurfaces).put("aiProvider", next.aiProvider).put("aiModel", next.aiModel)
-            .put("secureDns", next.secureDns).put("hideFewSeeds", next.hideFewSeeds).put("leaveOut", JSONArray(next.leaveOut)).put("simultaneousDownloads", next.simultaneousDownloads).put("batchResolutions", JSONArray(next.batchResolutions.toList()))
+            .put("secureDns", next.secureDns).put("hideFewSeeds", next.hideFewSeeds).put("leaveOut", JSONArray(next.leaveOut)).put("simultaneousDownloads", next.simultaneousDownloads).put("batchResolutions", JSONArray(next.batchResolutions.toList())).put("qualityChips", next.qualityChips)
         Kv.setGlobal("settings", o.toString())
         Kv.set(GENRES_KEY, JSONArray(next.genres).toString())
     }

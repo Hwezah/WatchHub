@@ -1623,6 +1623,13 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
         ) {
             HeaderEdge.choose(it)
         }
+        ToggleSection("Community quality badges", "Source rows show the fuller coloured chip set — resolution, HDR/DV, codec, audio, source.", settings.qualityChips,
+            info = "Off (the default), each source row shows just the extra quality it names — Dolby Vision, HDR, HEVC — as plain orange text. " +
+                "On, the row shows the fuller set of coloured chips, as Nuvio does: the resolution, dynamic range (DV/HDR/HDR10+), codec " +
+                "(HEVC/AV1/x264), the main audio (Atmos/TrueHD/DTS/DDP) and the source (REMUX/BluRay/WEB/HDTV), each read from the release name.",
+        ) {
+            set(settings.copy(qualityChips = it))
+        }
 
         // "Genres on the home screen" is gone from here (the owner's choice); the choice already made still stands.
         // Read by the lists opened from Home (a genre's, a row's "See all"); kept app-wide, as the phone's taste.

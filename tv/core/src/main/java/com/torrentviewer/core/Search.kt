@@ -296,6 +296,61 @@ fun streamTags(name: String): List<String> {
     return out
 }
 
+// The fuller "community" chip set, beyond the DV/HDR/HEVC tags above: codec, audio and source, each bounded by word
+// edges so a token inside a word (the "web" in "webserver") isn't matched.
+private val C_AV1 = Regex("""(?<![a-z0-9])av1(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val C_X264 = Regex("""(?<![a-z0-9])(x264|h\.?264|avc)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+// Audio codecs: only a leading word edge — channel digits often follow ("DDP5.1", "TrueHD.7.1", "DTS-HD"), so no
+// trailing guard, which would otherwise reject them.
+private val A_ATMOS = Regex("""(?<![a-z0-9])atmos""", RegexOption.IGNORE_CASE)
+private val A_TRUEHD = Regex("""(?<![a-z0-9])true.?hd""", RegexOption.IGNORE_CASE)
+private val A_DTS = Regex("""(?<![a-z0-9])dts""", RegexOption.IGNORE_CASE)
+private val A_DDP = Regex("""(?<![a-z0-9])(ddp|dd\+|eac3|e[-.]ac[-.]?3)""", RegexOption.IGNORE_CASE)
+private val S_REMUX = Regex("""(?<![a-z0-9])remux(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val S_BLURAY = Regex("""(?<![a-z0-9])(blu.?ray|bdrip|brrip|bd25|bd50)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val S_WEB = Regex("""(?<![a-z0-9])(web.?dl|web.?rip|webrip|web)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val S_HDTV = Regex("""(?<![a-z0-9])hdtv(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+
+/** What a [StreamChip] describes, so the UI can tint each kind without the core knowing any colours. */
+enum class ChipKind { RES, HDR, CODEC, AUDIO, SOURCE }
+
+/** One quality chip from a release name: its [label] to show, and its [kind] for the UI to colour. */
+data class StreamChip(val label: String, val kind: ChipKind)
+
+/**
+ * The full set of quality chips a release's name states, in display order: resolution, dynamic range (DV / HDR10+ /
+ * HDR), codec (HEVC / AV1 / x264), the most notable audio (Atmos / TrueHD / DTS / DDP) and the source (REMUX / BluRay
+ * / WEB / HDTV). One chip per category at most, so a row stays short. This is the opt-in "community badges" view; the
+ * default row uses [streamTags]. Empty when the name states nothing recognisable.
+ */
+fun streamChips(name: String): List<StreamChip> {
+    val out = ArrayList<StreamChip>(6)
+    quality(name)?.let { out += StreamChip(it, ChipKind.RES) }
+    if (T_DV.containsMatchIn(name)) out += StreamChip("DV", ChipKind.HDR)
+    when {
+        T_HDR10P.containsMatchIn(name) -> out += StreamChip("HDR10+", ChipKind.HDR)
+        T_HDR.containsMatchIn(name) -> out += StreamChip("HDR", ChipKind.HDR)
+    }
+    when {
+        T_HEVC.containsMatchIn(name) -> out += StreamChip("HEVC", ChipKind.CODEC)
+        C_AV1.containsMatchIn(name) -> out += StreamChip("AV1", ChipKind.CODEC)
+        C_X264.containsMatchIn(name) -> out += StreamChip("x264", ChipKind.CODEC)
+    }
+    when {
+        A_ATMOS.containsMatchIn(name) -> out += StreamChip("Atmos", ChipKind.AUDIO)
+        A_TRUEHD.containsMatchIn(name) -> out += StreamChip("TrueHD", ChipKind.AUDIO)
+        A_DTS.containsMatchIn(name) -> out += StreamChip("DTS", ChipKind.AUDIO)
+        A_DDP.containsMatchIn(name) -> out += StreamChip("DDP", ChipKind.AUDIO)
+    }
+    when {
+        S_REMUX.containsMatchIn(name) -> out += StreamChip("REMUX", ChipKind.SOURCE)
+        S_BLURAY.containsMatchIn(name) -> out += StreamChip("BluRay", ChipKind.SOURCE)
+        S_WEB.containsMatchIn(name) -> out += StreamChip("WEB", ChipKind.SOURCE)
+        S_HDTV.containsMatchIn(name) -> out += StreamChip("HDTV", ChipKind.SOURCE)
+    }
+    return out
+}
+
 private val SIZE_IN_NAME = Regex("""(?<![a-z0-9.])(\d{1,4}(?:\.\d{1,3})?)\s?(TB|GB|MB)(?![a-z])""", RegexOption.IGNORE_CASE)
 
 /**

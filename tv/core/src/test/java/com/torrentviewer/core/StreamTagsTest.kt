@@ -37,4 +37,33 @@ class StreamTagsTest {
         // Whatever order the name lists them, the tags come out DV, then HDR(10+), then HEVC.
         assertEquals(listOf("DV", "HDR10+", "HEVC"), streamTags("Movie.2160p.x265.HDR10+.Dolby.Vision.WEB-DL"))
     }
+
+    // --- the fuller community chip set ---
+
+    private fun chips(name: String) = streamChips(name).map { it.label }
+
+    @Test fun chipsCoverEveryCategoryInOrder() {
+        // Resolution, dynamic range, codec, audio, source — one per category, in that order.
+        assertEquals(
+            listOf("4K", "DV", "HEVC", "Atmos", "REMUX"),
+            chips("Movie.2160p.BluRay.REMUX.HEVC.DV.Atmos.TrueHD-GRP"),
+        )
+    }
+
+    @Test fun chipsPickOnePerCategory() {
+        // x264 + WEB-DL + DDP, no resolution/HDR stated.
+        assertEquals(listOf("x264", "DDP", "WEB"), chips("Show.S01E01.WEB-DL.DDP5.1.x264-GRP"))
+    }
+
+    @Test fun chipsKindsAreTagged() {
+        val c = streamChips("Movie.1080p.x265.DTS.BluRay")
+        assertEquals(ChipKind.RES, c[0].kind)
+        assertEquals(ChipKind.CODEC, c[1].kind)
+        assertEquals(ChipKind.AUDIO, c[2].kind)
+        assertEquals(ChipKind.SOURCE, c[3].kind)
+    }
+
+    @Test fun chipsEmptyWhenNothingStated() {
+        assertEquals(emptyList<String>(), chips("Just A Title"))
+    }
 }
