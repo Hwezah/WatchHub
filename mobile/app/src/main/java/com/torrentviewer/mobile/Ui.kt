@@ -435,12 +435,14 @@ fun Field(
     focus: androidx.compose.ui.focus.FocusRequester? = null,
     /** No box behind it, and the masked digits spread wider: the lock's pad on the page itself. */
     bare: Boolean = false,
+    /** The box's height. 50 dp by default; drop to a button's 44 dp where the two sit side by side and must line up. */
+    height: Dp = 50.dp,
 ) {
     var focused by remember { mutableStateOf(false) }
     // Very faint (the owner's choice): enough to show where the typing goes, not a frame.
     val ring by animateColorAsState(if (focused) Ink.text.copy(alpha = 0.16f) else Color.Transparent, Motion.effects(), label = "ring")
     Row(
-        (if (bare) modifier.height(50.dp) else modifier.height(50.dp).clip(PILL).background(if (focused) Ink.text.copy(alpha = 0.12f) else QUIET_FILL).border(1.dp, ring, PILL)).padding(horizontal = 14.dp),
+        (if (bare) modifier.height(height) else modifier.height(height).clip(PILL).background(if (focused) Ink.text.copy(alpha = 0.12f) else QUIET_FILL).border(1.dp, ring, PILL)).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         leading?.let {

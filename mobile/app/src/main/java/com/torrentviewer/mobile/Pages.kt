@@ -1111,7 +1111,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
                 "out of backups — re-enter it once after a restore.",
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Field(key, { key = it.trim() }, if (subdl.isNotEmpty()) "••••••••••••" else "Your SubDL API key", Modifier.weight(1f), secret = true)
+                Field(key, { key = it.trim() }, if (subdl.isNotEmpty()) "••••••••••••" else "Your SubDL API key", Modifier.weight(1f), secret = true, height = 44.dp)
                 Spacer(Modifier.width(10.dp))
                 Button("Save", {
                     if (key.isEmpty()) watch.notes.tryEmit("Paste your SubDL key first")
@@ -1120,7 +1120,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
                         key = ""
                         watch.notes.tryEmit("SubDL key saved")
                     }
-                }, icon = L.drawable.lucide_ic_key)
+                }, icon = L.drawable.lucide_ic_lock_keyhole)
             }
             if (subdl.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.End) {
                 Button("Remove key", {
@@ -1147,7 +1147,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Field(torboxKey, { torboxKey = it.trim() }, if (torbox.isNotEmpty()) "••••••••••••" else "Your TorBox API key", Modifier.weight(1f), secret = true)
+                Field(torboxKey, { torboxKey = it.trim() }, if (torbox.isNotEmpty()) "••••••••••••" else "Your TorBox API key", Modifier.weight(1f), secret = true, height = 44.dp)
                 Spacer(Modifier.width(10.dp))
                 Button("Save", {
                     if (torboxKey.isEmpty()) watch.notes.tryEmit("Paste your TorBox key first")
@@ -1156,7 +1156,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
                         torboxKey = ""
                         watch.notes.tryEmit("TorBox key saved")
                     }
-                }, icon = L.drawable.lucide_ic_key)
+                }, icon = L.drawable.lucide_ic_lock_keyhole)
             }
             if (torbox.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.End) {
                 Button("Remove key", {
@@ -1375,7 +1375,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
                     "this phone and left out of backups, so you re-enter it once after a restore.",
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Field(aiKey, { aiKey = it.trim() }, if (saved) "••••••••••••" else "Your ${p.label} API key", Modifier.weight(1f), secret = true)
+                    Field(aiKey, { aiKey = it.trim() }, if (saved) "••••••••••••" else "Your ${p.label} API key", Modifier.weight(1f), secret = true, height = 44.dp)
                     Spacer(Modifier.width(10.dp))
                     Button("Save", {
                         if (aiKey.isEmpty()) watch.notes.tryEmit("Paste your ${p.label} key first")
@@ -1385,7 +1385,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
                             saved = true
                             watch.notes.tryEmit("${p.label} key saved")
                         }
-                    }, icon = L.drawable.lucide_ic_key)
+                    }, icon = L.drawable.lucide_ic_lock_keyhole)
                 }
                 if (saved) {
                     var testing by remember(p) { mutableStateOf(false) }

@@ -1061,7 +1061,7 @@ private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifie
 
 /**
  * The compact floating bar: the six tabs in one row on a squircle panel (rounded, but short of a full pill — the owner's
- * shape), with roomier padding. The light/dark dot sits in the top-right padding, out of the icons' way.
+ * shape), with roomier padding. The light/dark dot sits centred in the right-hand gap, out of the icons' way.
  */
 @Composable
 private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, haze: dev.chrisbanes.haze.HazeState?, face: Color, edge: Color, combineWeb: Boolean) {
@@ -1089,12 +1089,12 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
             // layout space and never makes one side wider than another.
             .padding(12.dp),
     ) {
-        // The light/dark flip: a plain accent dot overlaid in the top-right corner. It's a sibling of the icon row, so it
+        // The light/dark flip: a plain accent dot overlaid in the right-hand gap. It's a sibling of the icon row, so it
         // takes no layout space and leaves the four paddings equal. Its 16dp tap target overflows the 7dp dot for easy hits.
         Box(
-            // Nudged up and out into the corner padding (the owner's ask) so the dot sits in the middle of the pill's
-            // padding band rather than at the inner edge, clear of the icon row.
-            Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = (-7).dp).requiredSize(16.dp).clip(CircleShape)
+            // Centred vertically in the bar and set in the gap the active icon's background leaves to its right (the
+            // owner's ask) — the middle of the leftover padding, not the top corner. +10dp lands the dot in that gap.
+            Modifier.align(Alignment.CenterEnd).offset(x = 10.dp).requiredSize(16.dp).clip(CircleShape)
                 .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {
                     val s = com.torrentviewer.core.SettingsStore.value.value
                     com.torrentviewer.core.SettingsStore.save(s.copy(themeMode = if (Ink.isDark) "light" else "dark"))
