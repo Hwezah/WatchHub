@@ -68,6 +68,16 @@ fun airedRecently(released: String?, nowMillis: Long, withinDays: Int = 14): Boo
     return age >= 0 && age < (withinDays + 1).toLong() * 24 * 60 * 60 * 1000
 }
 
+/**
+ * Whether a shelf's answer is worth remembering for the week the browse cache keeps things.
+ *
+ * An addon that builds its lists when asked (Xperience, AIOMetadata) can answer with nothing while it is still
+ * building, and a hiccup upstream reads exactly the same way. Neither is a real week of emptiness, so an empty shelf
+ * is never written to the cache nor served back from it — the next visit asks again. Without this one such answer
+ * left a genre's Shows grid saying "Nothing on this shelf right now" for seven days, however well the addon was set up.
+ */
+fun shelfWorthCaching(titles: List<Title>): Boolean = titles.isNotEmpty()
+
 /** A browsable title, from Stremio's public Cinemeta (no API key needed). */
 data class Title(
     val imdb: String,
@@ -223,7 +233,7 @@ object Meta {
      * thread past the memory: callers are on it, and a chart alone parses megabytes of JSON, which
      * on the TV held pages still and left a third of the frames late.
      */
-    private suspend fun <T> remember(key: String, read: (String) -> T, write: (T) -> String, ttl: Long = TTL, fetch: suspend () -> T): T {
+    private suspend fun <T> remember(key: String, read: (String) -> T, write: (T) -> String, ttl: Long = TTL, keep: (T) -> Boolean = { true }, fetch: suspend () -> T): T {
         @Suppress("UNCHECKED_CAST")
         (memory[key] as T?)?.let { return it }
         return withContext(Dispatchers.Default) {
@@ -232,17 +242,25 @@ object Meta {
                 runCatching {
                     val o = JSONObject(raw)
                     val value = read(o.getString("value"))
-                    if (System.currentTimeMillis() - o.getLong("at") < ttl) {
-                        memory[key] = value as Any
-                        return@withContext value
+                    // A snapshot [keep] turns down — an empty shelf — is one that never really came. Ignore it and ask
+                    // again, so one bad answer can't leave a row empty for the whole week it was cached for, and a
+                    // viewer already holding such a snapshot heals on their next visit rather than waiting it out.
+                    if (keep(value)) {
+                        if (System.currentTimeMillis() - o.getLong("at") < ttl) {
+                            memory[key] = value as Any
+                            return@withContext value
+                        }
+                        stale = value
                     }
-                    stale = value
                 }
             }
             try {
                 val value = fetch()
-                memory[key] = value as Any
-                Kv.cache(STORE + key, JSONObject().put("at", System.currentTimeMillis()).put("value", write(value)).toString())
+                // Only an answer worth keeping is remembered; an empty one is left unsaved, so the next ask retries.
+                if (keep(value)) {
+                    memory[key] = value as Any
+                    Kv.cache(STORE + key, JSONObject().put("at", System.currentTimeMillis()).put("value", write(value)).toString())
+                }
                 value
             } catch (e: Exception) {
                 stale ?: throw e
@@ -262,7 +280,7 @@ object Meta {
 
     /** A [genre] starting [ADDON_SHELF] is one of the viewer's addons' catalogues, by [Addons.shelves]' key. */
     suspend fun catalog(kind: String, genre: String? = null): List<Title> = runCatching {
-        remember("shelf:$kind:${genre.orEmpty()}", ::titlesFrom, ::titlesJson, BROWSE_TTL) {
+        remember("shelf:$kind:${genre.orEmpty()}", ::titlesFrom, ::titlesJson, BROWSE_TTL, ::shelfWorthCaching) {
             if (genre?.startsWith(ADDON_SHELF) == true) {
                 val (addon, list) = Addons.shelf(genre) ?: error("addon gone")
                 // An addon that builds its lists on request (AIOMetadata, Xperience) can take a while on the first ask:
