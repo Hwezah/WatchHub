@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -46,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
@@ -135,8 +137,6 @@ class HomeState {
     val list = LazyListState()
     val rows = HashMap<String, LazyListState>()
     val loaded = mutableStateMapOf<String, List<Title>>()
-    /** The picture each Genres tile wears, by its list's key: claimed once, so no two tiles share one. */
-    val genreArt = mutableStateMapOf<String, String>()
     /** Rows fetching their next page, by key. */
     val paging = mutableStateMapOf<String, Boolean>()
     var heroCount by mutableIntStateOf(0)
@@ -340,7 +340,7 @@ fun HomeScreen(state: HomeState, watch: Watch, who: Profile, onOpen: (Title) -> 
                 item(key = "genres") {
                     Rail("Genres") {
                         LazyRow(state = state.row("genres"), contentPadding = PaddingValues(horizontal = EDGE), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(genres, key = { it.second }) { (name, key) -> GenreTile(name, kind, key, state.genreArt) { onShelf(Shelf(name, kind, key)) } }
+                            items(genres, key = { it.second }) { (name, key) -> GenreTile(name, kind, key) { onShelf(Shelf(name, kind, key)) } }
                         }
                     }
                 }
@@ -439,25 +439,37 @@ fun ReleasesSheet(all: List<Item>, watch: Watch, onDismiss: () -> Unit) {
 }
 
 /**
- * One genre as a wide picture tile: a backdrop from the genre's list, darkened at the foot, its name over it.
- * The list is fetched when the tile first shows, and kept as Home's rows are. Each tile takes the first picture
- * no other tile has ([taken], kept while Home is): a big film sits in half the genres, and every tile wore its face.
+ * One genre as a wide tile with its first posters fanned like a hand of cards, the genre's name beneath.
+ * The posters come from the genre's list (fetched when the tile first shows, cached by Meta as Home's rows are);
+ * the first lies upright on top, the next two tilt out behind it. While the list is still loading, or carries no
+ * poster art, the tile is a plain dark card with just the name — the row keeps its rhythm either way.
  */
 @Composable
-private fun GenreTile(name: String, kind: String, key: String, taken: MutableMap<String, String>, onOpen: () -> Unit) {
-    fun claim(titles: List<Title>?): String? {
-        taken[key]?.let { return it }
-        val pictures = titles.orEmpty().mapNotNull { it.backdrop ?: it.poster }.ifEmpty { return null }
-        val used = taken.values.toSet()
-        return (pictures.firstOrNull { it !in used } ?: pictures.first()).also { taken[key] = it }
-    }
-    val art by produceState(taken[key], key) {
-        if (value == null) value = claim(Meta.peekCatalog(kind, key) ?: Meta.catalog(kind, key))
+private fun GenreTile(name: String, kind: String, key: String, onOpen: () -> Unit) {
+    val posters by produceState<List<String>>(emptyList(), key) {
+        value = (Meta.peekCatalog(kind, key) ?: Meta.catalog(kind, key)).orEmpty().mapNotNull { it.poster }.distinct().take(3)
     }
     Tap(onOpen, Modifier.width(220.dp).aspectRatio(16f / 9f), RoundedCornerShape(6.dp)) {
-        Box(Modifier.fillMaxSize().background(Ink.surface)) {
-            art?.let { Artwork(it, name, Modifier.fillMaxSize()) }
-            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f))))
+        Box(Modifier.fillMaxSize().background(Ink.surface), contentAlignment = Alignment.Center) {
+            // The fan sits above the name strip; the tilts and sideways offsets grow symmetrically from the top card.
+            if (posters.isNotEmpty()) {
+                val spread = listOf(0f, -12f, 12f)
+                Box(Modifier.padding(bottom = 16.dp), contentAlignment = Alignment.Center) {
+                    posters.indices.reversed().forEach { i ->
+                        val tilt = spread.getOrElse(i) { 0f }
+                        Artwork(
+                            posters[i], name,
+                            Modifier
+                                .offset(x = (tilt * 2.2f).dp, y = if (i == 0) 0.dp else 4.dp)
+                                .graphicsLayer { rotationZ = tilt }
+                                .size(width = 52.dp, height = 78.dp)
+                                .shadow(6.dp, RoundedCornerShape(4.dp))
+                                .clip(RoundedCornerShape(4.dp)),
+                        )
+                    }
+                }
+            }
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.78f))))
             Text(
                 sentenceCase(name), Modifier.align(Alignment.BottomStart).padding(12.dp),
                 // The app's own type, as its rows' names are: no capitals all through, no spacing out, not heavy.
