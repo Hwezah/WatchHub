@@ -206,19 +206,41 @@ fun agoText(at: Long, now: Long = System.currentTimeMillis()): String {
 data class TubeEpisode(val series: String, val key: String, val season: Int, val number: Int)
 
 /**
- * The episode markers a YouTube title uses, tried in this order (the first that matches wins, so "Episode 5" is read
- * as episode 5, not the "#" in a later "#1"). "SxxEyy" carries a season; the rest are a plain number. Word boundaries
- * keep "ep" out of "recap" and "part" out of "apart".
+ * "SxxEyy", the only marker that carries a season. Tried first by [tubeEpisode], so a stated season is kept rather
+ * than the title being read as a plain numbered episode.
  */
-private val EPISODE_MARKERS = listOf(
-    Regex("""\bS(\d{1,3})\s*[\s·:xX-]?\s*E(\d{1,4})\b""", RegexOption.IGNORE_CASE),
-    Regex("""\bepisode\s*#?\s*(\d{1,4})\b""", RegexOption.IGNORE_CASE),
+private val SEASON_EPISODE = Regex("""\bS(\d{1,3})\s*[\s·:xX-]?\s*E(\d{1,4})\b""", RegexOption.IGNORE_CASE)
+
+/** "episode" as sorted letters, for [looksLikeEpisode] to compare a word against. */
+private val EPISODE_SPELLING = "episode".toList().sorted()
+
+/**
+ * "Episode 43" with the word spelled loosely: group 1 is the word, group 2 the number. The word itself is only
+ * accepted once [looksLikeEpisode] agrees, so this pattern can be generous without reading "Epic 5" as an episode.
+ */
+private val EPISODE_WORD = Regex("""\b(ep[a-z]{1,7})\.?\s*#?\s*(\d{1,4})\b""", RegexOption.IGNORE_CASE)
+
+/** The plainer markers, tried after the two above. Word boundaries keep "ep" out of "recap" and "part" out of "apart". */
+private val PLAIN_MARKERS = listOf(
     Regex("""\bep\.?\s*#?\s*(\d{1,4})\b""", RegexOption.IGNORE_CASE),
     Regex("""\bpart\s*#?\s*(\d{1,4})\b""", RegexOption.IGNORE_CASE),
     Regex("""\bpt\.?\s*#?\s*(\d{1,4})\b""", RegexOption.IGNORE_CASE),
     Regex("""\bchapter\s*#?\s*(\d{1,4})\b""", RegexOption.IGNORE_CASE),
     Regex("""#(\d{1,4})\b"""),
 )
+
+/**
+ * Whether [word] is "episode", however the uploader spelled it: exactly, or any rearrangement of its letters
+ * ("epsiode", "eposide", "episdoe") — the transpositions people actually type, and a whole channel can carry the same
+ * one ("Gwookya Biri Epsiode 43"). A missed marker drops the series out of Up Next, which is why this is forgiving.
+ *
+ * Judged by letters and length, so "epic", "epilogue" and "episodes" never pass. ponytail: a dropped or added letter
+ * ("epsode", "episodee") still misses; revisit if such titles turn up.
+ */
+fun looksLikeEpisode(word: String): Boolean {
+    val w = word.lowercase(Locale.ROOT)
+    return w.startsWith("ep") && w.length == EPISODE_SPELLING.size && w.toList().sorted() == EPISODE_SPELLING
+}
 
 /** Separators to peel off a series name once the episode marker is cut out of the title. */
 private val TITLE_TRIM = charArrayOf(' ', '-', '–', '—', ':', '|', '.', ',', '(', ')', '[', ']', '{', '}', '#', '•', '·', '"', '\'')
@@ -243,17 +265,30 @@ fun seriesKey(name: String): String =
  */
 fun tubeEpisode(title: String): TubeEpisode? {
     val t = title.trim()
-    for ((i, re) in EPISODE_MARKERS.withIndex()) {
+    // "SxxEyy" first, so a stated season is kept; then "Episode 43" however it is spelled; then the plainer markers,
+    // in their own order (so "Episode 5" wins over a later "#1").
+    SEASON_EPISODE.find(t)?.let { m ->
+        episodeAt(t, m.range, m.groupValues[1].toInt(), m.groupValues[2].toInt())?.let { return it }
+    }
+    EPISODE_WORD.findAll(t).firstOrNull { looksLikeEpisode(it.groupValues[1]) }?.let { m ->
+        episodeAt(t, m.range, 0, m.groupValues[2].toInt())?.let { return it }
+    }
+    for (re in PLAIN_MARKERS) {
         val m = re.find(t) ?: continue
-        val season = if (i == 0) m.groupValues[1].toInt() else 0
-        val number = (if (i == 0) m.groupValues[2] else m.groupValues[1]).toInt()
-        if (number !in 1..9999) continue
-        val series = seriesName(t, m.range).ifBlank { t }
-        val key = seriesKey(series)
-        if (key.isBlank()) continue
-        return TubeEpisode(series, key, season, number)
+        episodeAt(t, m.range, 0, m.groupValues[1].toInt())?.let { return it }
     }
     return null
+}
+
+/**
+ * The episode a marker at [range] states, or null when it names no real episode — a number outside 1..9999 (a year,
+ * "...of 2024", or a huge count) or a title that leaves no series name behind. Null lets the caller try the next marker.
+ */
+private fun episodeAt(title: String, range: IntRange, season: Int, number: Int): TubeEpisode? {
+    if (number !in 1..9999) return null
+    val series = seriesName(title, range).ifBlank { title }
+    val key = seriesKey(series)
+    return if (key.isBlank()) null else TubeEpisode(series, key, season, number)
 }
 
 /**

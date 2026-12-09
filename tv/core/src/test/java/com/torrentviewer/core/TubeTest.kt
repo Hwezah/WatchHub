@@ -111,6 +111,33 @@ class TubeTest {
         assertNull(tubeEpisode("recap of the season"))
     }
 
+    @Test fun episodeWordSurvivesTheUploadersTypo() {
+        // A channel can carry the same transposition through every upload; the series must still be read.
+        assertEquals(TubeEpisode("Gwookya Biri", "gwookya biri", 0, 43), tubeEpisode("Gwookya Biri Epsiode 43"))
+        assertEquals(7, tubeEpisode("Some Show Eposide 7")?.number)
+        assertEquals(2, tubeEpisode("Some Show Episdoe 2")?.number)
+        assertEquals(true, looksLikeEpisode("Epsiode"))
+        assertEquals(true, looksLikeEpisode("episode"))
+        // Words that merely start "ep" are not episodes, however they are followed by a number.
+        assertEquals(false, looksLikeEpisode("epic"))
+        assertEquals(false, looksLikeEpisode("epilogue"))
+        assertEquals(false, looksLikeEpisode("episodes"))
+        assertNull(tubeEpisode("Epic 5 minute workout"))
+    }
+
+    @Test fun followingEpisodesStayInNumberOrderDespiteTheTypo() {
+        fun ep(id: String, title: String) = TubeVideo(id, title, "X", "https://www.youtube.com/channel/UCX")
+        val current = ep("e43", "Gwookya Biri Epsiode 43")
+        val pool = listOf(
+            ep("e48", "Gwookya Biri Epsiode 48"),
+            ep("e44", "Gwookya Biri Epsiode 44"),
+            ep("e77", "Gwookya Biri Epsiode 77"),
+            ep("e40", "Gwookya Biri Epsiode 40"), // before this one: left out
+        )
+        // 44 leads, not whatever YouTube happened to relate first.
+        assertEquals(listOf("e44", "e48", "e77"), followingEpisodes(current, pool).map { it.id })
+    }
+
     @Test fun followingSeriesEpisodes() {
         fun ep(id: String, title: String) = TubeVideo(id, title, "X", "https://www.youtube.com/channel/UCX")
         val current = ep("a", "The Boys - Episode 2")
