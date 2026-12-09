@@ -62,11 +62,11 @@ fun castContext(context: Context): CastContext? = runCatching {
 }.getOrNull()
 
 /**
- * The Cast button. MediaRouter's device chooser is an AppCompat dialog, and this app's
- * theme is plain Material — so the button gets an AppCompat context of its own.
+ * The Cast button. MediaRouter's device chooser is an AppCompat dialog, so the button gets an AppCompat context of its
+ * own — [Theme.Watchly.CastButton], which carries mediaRouteTheme so the chooser renders dark and red to match the app.
  */
 fun castButton(context: Context): MediaRouteButton =
-    MediaRouteButton(ContextThemeWrapper(context, androidx.appcompat.R.style.Theme_AppCompat_NoActionBar)).also {
+    MediaRouteButton(ContextThemeWrapper(context, com.torrentviewer.mobile.R.style.Theme_Watchly_CastButton)).also {
         runCatching { CastButtonFactory.setUpMediaRouteButton(context.applicationContext, it) }
     }
 
