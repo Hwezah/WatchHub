@@ -626,6 +626,20 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
         else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
     }
 
+    // The fixed "bar" nav styles (gradient and plain) make the Browser's bottom nav ride the page's scroll the way the
+    // floating pill already does (the owner's ask): it's up while a page is blank or still painting, so there's always a
+    // way off the tab, then slides away as the page is read down and comes back on the way up. Kept above the nav-style
+    // branches so both bar looks share it; the pill style has its own pillShown and leaves this untouched.
+    var browserNavShown by remember { mutableStateOf(true) }
+    LaunchedEffect(tab, Browser.url, Browser.painted, Browser.loading) {
+        if (tab == Tab.BROWSER) browserNavShown = Browser.url.isBlank() || Browser.loading || !Browser.painted
+    }
+    val browserTabNow by androidx.compose.runtime.rememberUpdatedState(tab)
+    LaunchedEffect(Unit) {
+        launch { androidx.compose.runtime.snapshotFlow { Browser.goingUp }.drop(1).collect { if (browserTabNow == Tab.BROWSER) browserNavShown = true } }
+        androidx.compose.runtime.snapshotFlow { Browser.goingDown }.drop(1).collect { if (browserTabNow == Tab.BROWSER && Browser.url.isNotBlank() && Browser.painted) browserNavShown = false }
+    }
+
     Box(Modifier.fillMaxSize()) {
         if (isWide()) {
             Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal))) {
@@ -732,13 +746,30 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
             // scrim, same as the floating look (the owner's choice: no bar background anywhere in Gradient).
             Box(Modifier.fillMaxSize()) {
                 host(body)
-                if (tab != Tab.BROWSER) GradientBar(tab, choose, Modifier.align(Alignment.BottomCenter), allTabs = settings.navAllTabs, combineWeb = settings.navCombineWeb)
+                // The Browser's nav floats over the page and rides its scroll (the owner's ask), like the floating pill;
+                // every other tab keeps the fixed bar.
+                if (tab == Tab.BROWSER) AnimatedVisibility(
+                    browserNavShown && OpenSheets.count == 0,
+                    Modifier.align(Alignment.BottomCenter),
+                    enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
+                ) { GradientBar(tab, choose, allTabs = settings.navAllTabs, combineWeb = settings.navCombineWeb) }
+                else GradientBar(tab, choose, Modifier.align(Alignment.BottomCenter), allTabs = settings.navAllTabs, combineWeb = settings.navCombineWeb)
+            }
+        } else if (tab == Tab.BROWSER) {
+            // The Browser browses full-screen with its nav floating over the page and riding its scroll (the owner's ask),
+            // rather than the fixed bar standing down and leaving no way off the tab.
+            Box(Modifier.fillMaxSize()) {
+                host(body)
+                AnimatedVisibility(
+                    browserNavShown && OpenSheets.count == 0,
+                    Modifier.align(Alignment.BottomCenter),
+                    enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
+                ) { TabBar(tab, choose, allTabs = settings.navAllTabs, labels = settings.navLabels, combineWeb = settings.navCombineWeb) }
             }
         } else {
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f).fillMaxWidth()) { host(body) }
-                // The fixed bar, too, stands down in the Browser: the page browses full screen (the owner's choice).
-                if (tab != Tab.BROWSER) TabBar(tab, choose, allTabs = settings.navAllTabs, labels = settings.navLabels, combineWeb = settings.navCombineWeb)
+                TabBar(tab, choose, allTabs = settings.navAllTabs, labels = settings.navLabels, combineWeb = settings.navCombineWeb)
             }
         }
 
