@@ -1264,7 +1264,7 @@ private fun Pill(text: String, tint: Color) {
 private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?, busy: Boolean, selected: Boolean, seen: Double, saved: Boolean = false, modifier: Modifier, onPlay: () -> Unit, onSources: () -> Unit, onDownload: () -> Unit, onStory: () -> Unit) {
     Tap(onPlay, modifier.fillMaxWidth(), RoundedCornerShape(0.dp)) {
         Column(Modifier.padding(horizontal = EDGE, vertical = 10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.Top) {
                 Box(Modifier.width(132.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(4.dp))) {
                     Box {
                         Artwork(ep.thumbnail ?: fallback, ep.name, Modifier.fillMaxSize(), fallback = fallback)
@@ -1287,8 +1287,8 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                         )
                     }
                 }
-                // Beside the picture, centred on it (the owner's choice): the name across the whole width, and under it the
-                // date · time · rating line with the info and sources buttons at the far right of the same line.
+                // Beside the picture, aligned to its top (the owner's choice): the name across the whole width, and under
+                // it the date · time · rating line with the info and sources buttons at the far right of the same line.
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     // A notch smaller and lighter than before (the owner's ask, portrait): 14sp at the label's Medium weight.
                     Text("$number. ${ep.name}", style = Type.label.copy(fontSize = 14.sp, lineHeight = 18.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
