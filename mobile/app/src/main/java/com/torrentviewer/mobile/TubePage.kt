@@ -875,7 +875,16 @@ private fun WatchPage(start: TubeVideo, onClose: () -> Unit, onOpen: (TubeVideo)
     }
     LaunchedEffect(start.id, round) {
         error = null
-        runCatching { Tube.details(start.id) }.onSuccess { d ->
+        // YouTube's first answer often doesn't come — a cold InnerTube client, a dropped connection — and the owner
+        // was left tapping reload by hand every time. Try twice more, a moment apart, before saying it failed.
+        var got = runCatching { Tube.details(start.id) }
+        var attempt = 1
+        while (got.isFailure && attempt < 3) {
+            delay(500L * attempt)
+            got = runCatching { Tube.details(start.id) }
+            attempt++
+        }
+        got.onSuccess { d ->
             upNext.clear(); upNext += d.related.filter { it.id != start.id }
             details = d
             // 720p or the nearest below: sharp on a phone, half 1080p's data. Live: its HLS.
