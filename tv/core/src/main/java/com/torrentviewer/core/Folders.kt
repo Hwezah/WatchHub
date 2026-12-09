@@ -10,6 +10,16 @@ package com.torrentviewer.core
 const val GRABBER_ROOT = "Grabber!"
 
 /**
+ * The hidden root folder: dot-prefixed so file managers leave it out of their default listing and Android's media
+ * scanner skips it, keeping finished downloads out of the Gallery. Its own name (not the shared [GRABBER_ROOT]), so the
+ * Grabber app's folder is left untouched. Used when the owner turns on "Hide downloads".
+ */
+const val HIDDEN_ROOT = ".WatchHub"
+
+/** Which root folder (under the phone's Download folder) finished downloads go in: the shared, visible one, or the hidden one when [hide]. */
+fun downloadRoot(hide: Boolean): String = if (hide) HIDDEN_ROOT else GRABBER_ROOT
+
+/**
  * The folders made up front (paths under [GRABBER_ROOT]), so the layout is there from the start, and kept when emptied.
  * Films, shows and YouTube inside Video, as the Grabber app names it (the owner's layout); Browser with its own Video,
  * Audio, Documents… for anything the Browser saved.

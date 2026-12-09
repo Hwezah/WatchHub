@@ -101,6 +101,16 @@ class FoldersTest {
     }
 
     @Test
+    fun downloadRootSwitchesOnHiding() {
+        assertEquals(GRABBER_ROOT, downloadRoot(false))
+        assertEquals(HIDDEN_ROOT, downloadRoot(true))
+        // The hidden name is dot-prefixed (media scanner skips it, file managers hide it) and is its own name, not the shared one.
+        assertTrue(HIDDEN_ROOT.startsWith("."))
+        assertFalse(GRABBER_ROOT.startsWith("."))
+        assertTrue(HIDDEN_ROOT != GRABBER_ROOT)
+    }
+
+    @Test
     fun aSavedCopyIsItsFilmOrEpisode() {
         assertTrue(isCopyOf("tt1", "movie", "Interstellar", "Interstellar.2014.720p.mkv", "tt1", null))
         assertFalse(isCopyOf("tt2", "movie", "Interstellar", "Interstellar.2014.720p.mkv", "tt1", null))

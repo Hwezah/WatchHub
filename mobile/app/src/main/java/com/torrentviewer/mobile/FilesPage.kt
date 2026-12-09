@@ -57,7 +57,6 @@ import com.torrentviewer.core.Spinner
 import com.torrentviewer.core.episodeOfFile
 import com.torrentviewer.core.inLibrary
 import com.torrentviewer.core.lookupName
-import com.torrentviewer.core.GRABBER_ROOT
 import com.torrentviewer.core.Ink
 import com.torrentviewer.core.Lc
 import com.torrentviewer.core.NaturalOrder
@@ -236,7 +235,7 @@ fun FilesScreen(watch: Watch, onBack: (() -> Unit)? = null) {
     var carry by rememberSaveable { mutableStateOf<String?>(null) }
     var carryCopy by rememberSaveable { mutableStateOf(false) }
     val carried = carry?.let { File(it) }?.takeIf { it.exists() }
-    val place = (listOf(GRABBER_ROOT) + trail).joinToString(" › ")
+    val place = (listOf(root.name) + trail).joinToString(" › ")
     fun say(note: String) { watch.notes.tryEmit(note) }
 
     BackHandler(LocalShown.current && (trail.isNotEmpty() || carried != null)) { if (trail.isNotEmpty()) trail = trail.dropLast(1) else carry = null }
@@ -299,7 +298,7 @@ fun FilesScreen(watch: Watch, onBack: (() -> Unit)? = null) {
                 Lc(L.drawable.lucide_ic_arrow_left, Modifier.padding(8.dp), tint = Ink.text, size = 24.dp)
             }
             // Spread across the width (the owner's choice), each part a tap back to that folder; the one here in bold.
-            val parts = listOf(GRABBER_ROOT) + trail
+            val parts = listOf(root.name) + trail
             Row(Modifier.weight(1f).padding(start = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 parts.forEachIndexed { i, name ->
                     if (i > 0) Text("›", style = Type.meta.copy(color = Ink.faint, fontSize = 20.sp))

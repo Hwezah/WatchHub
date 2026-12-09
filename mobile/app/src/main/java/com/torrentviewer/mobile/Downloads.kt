@@ -2,6 +2,8 @@ package com.torrentviewer.mobile
 
 import com.torrentviewer.core.libraryFolders
 import com.torrentviewer.core.GRABBER_ROOT
+import com.torrentviewer.core.HIDDEN_ROOT
+import com.torrentviewer.core.downloadRoot
 import com.torrentviewer.core.GRABBER_FOLDERS
 import com.torrentviewer.core.relaid
 import com.torrentviewer.core.rebased
@@ -309,18 +311,56 @@ object Downloads {
 
     private fun pieceDir() = File(if (sdCard) cardRoot(null) ?: app.getExternalFilesDir(null) ?: app.filesDir else app.getExternalFilesDir(null) ?: app.filesDir, "downloads").apply { mkdirs() }
 
+    /** The download root with the given folder [name], in the same place keepDir() would put it (card, else public Download, else app-own). */
+    private fun rootNamed(name: String): File =
+        (if (sdCard) cardRoot(Environment.DIRECTORY_DOWNLOADS)?.let { File(it, name) } else null)
+            ?: File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), name)
+                .takeIf { runCatching { it.mkdirs(); it.exists() && it.canWrite() }.getOrDefault(false) }
+            ?: File(app.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: app.filesDir, name)
+
     /**
-     * The public Download/Grabber! folder, shared with the Grabber app and visible in the phone's Files app (the owner's
-     * layout): Video (Movies, Shows, YouTube), Audio and Browser under it ([GRABBER_FOLDERS]). The card's, if chosen; else the app's own.
+     * The finished-downloads root: the public Download/Grabber! folder, shared with the Grabber app and visible in the
+     * phone's Files app (the owner's layout) — or, when "Hide downloads" is on, the hidden Download/.WatchHub folder with
+     * a .nomedia marker. Video (Movies, Shows, YouTube), Audio and Browser under it ([GRABBER_FOLDERS]). The card's, if chosen; else the app's own.
      */
     fun keepDir(): File {
-        val root = (if (sdCard) cardRoot(Environment.DIRECTORY_DOWNLOADS)?.let { File(it, GRABBER_ROOT) } else null)
-            ?: File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), GRABBER_ROOT)
-                .takeIf { runCatching { it.mkdirs(); it.exists() && it.canWrite() }.getOrDefault(false) }
-            ?: File(app.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: app.filesDir, GRABBER_ROOT)
+        val name = downloadRoot(SettingsStore.value.value.hideDownloads)
+        val root = rootNamed(name)
         root.mkdirs()
+        // A .nomedia marker in the hidden root keeps its videos out of the Gallery even if a file manager un-hides dot-folders.
+        if (name == HIDDEN_ROOT) runCatching { File(root, ".nomedia").takeIf { !it.exists() }?.createNewFile() }
         GRABBER_FOLDERS.forEach { runCatching { File(root, it).mkdirs() } }
         return root
+    }
+
+    /**
+     * Move already-finished downloads between the shared visible root and the hidden one when the owner flips "Hide
+     * downloads". Same-volume renames per entry (instant, no copy). Refused while a transfer is live ([busy]) so nothing
+     * finishes mid-move; in-progress files sit in the app's private scratch area and aren't touched either way. After a
+     * move the media scanner is asked to re-read both roots, so freshly hidden videos drop out of the Gallery and
+     * freshly shown ones come back. Returns false (nothing done) if busy or the old root has nothing to move.
+     */
+    suspend fun migrateHidden(hide: Boolean): Boolean = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        if (!::app.isInitialized || busy) return@withContext false
+        val from = rootNamed(downloadRoot(!hide))
+        val to = rootNamed(downloadRoot(hide))
+        if (from == to || !from.isDirectory) return@withContext false
+        val entries = from.listFiles().orEmpty().filter { it.name != ".nomedia" }
+        if (entries.isEmpty()) return@withContext false
+        to.mkdirs()
+        if (hide) runCatching { File(to, ".nomedia").takeIf { !it.exists() }?.createNewFile() }
+        var moved = 0
+        for (entry in entries) runCatching { moveInto(entry, File(to, entry.name)); moved++ }
+            .onFailure { Log.w(TAG, "hide-migrate ${entry.name}: ${it.message}") }
+        rescan(from); rescan(to)
+        moved > 0
+    }
+
+    /** Ask Android's media scanner to re-read [dir] so Gallery/Photos pick up what moved in or drop what moved out. */
+    private fun rescan(dir: File) {
+        runCatching {
+            android.media.MediaScannerConnection.scanFile(app, arrayOf(dir.absolutePath), null, null)
+        }
     }
 
     private fun safe(name: String) = name.replace(Regex("[\\\\/:*?\"<>|]+"), "_").trim().ifBlank { "Download" }
@@ -602,7 +642,7 @@ object Downloads {
 
     /** Empty folders a removed file leaves behind, up to the layout's own ([GRABBER_FOLDERS] or the root): gone. */
     private fun pruneEmpty(from: File?) {
-        val keep = GRABBER_FOLDERS.map { it.substringAfterLast('/') }.toSet() + GRABBER_ROOT + "Watchly"
+        val keep = GRABBER_FOLDERS.map { it.substringAfterLast('/') }.toSet() + GRABBER_ROOT + HIDDEN_ROOT + "Watchly"
         var dir = from
         while (dir != null && dir.name !in keep && dir.name != BIN_DIR && dir.listFiles().isNullOrEmpty()) {
             dir.delete(); dir = dir.parentFile
@@ -1031,7 +1071,7 @@ object Downloads {
         // Leaves no empty show folder behind.
         var dir = f.file.parentFile?.takeIf { prune }
         // Not the Grabber! folder itself or its Video, Movies, Shows… folders: only a show's or season's own.
-        val keep = GRABBER_FOLDERS.map { it.substringAfterLast('/') }.toSet() + GRABBER_ROOT + "Watchly"
+        val keep = GRABBER_FOLDERS.map { it.substringAfterLast('/') }.toSet() + GRABBER_ROOT + HIDDEN_ROOT + "Watchly"
         while (dir != null && dir.name !in keep && dir.listFiles().isNullOrEmpty()) {
             dir.delete()
             dir = dir.parentFile

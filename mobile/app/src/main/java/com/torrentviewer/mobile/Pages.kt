@@ -1232,6 +1232,33 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
                 )
                 Solo { m -> Chip("Allow Background Downloads", false, onClick = { Downloads.askUnrestricted(context) }, m, tall = true) }
             }
+            // Hide finished downloads from the Gallery and file managers (the owner's ask): shown by default, in the shared folder.
+            SettingBody(
+                "Hide downloads",
+                "Keep finished downloads out of the Gallery and hidden from file managers' default view — kept on the phone, " +
+                    "in a dot-folder (.WatchHub) that most file managers show only with “Show hidden” on." +
+                    if (Downloads.busy || watch.phase != Phase.IDLE) " Switchable once nothing is downloading or playing." else "",
+                info = "When on, WatchHub saves finished films and episodes under a hidden folder (.WatchHub) with a .nomedia marker, so " +
+                    "they don't appear in your Gallery or Photos and file managers leave them out of the default listing — they're still on " +
+                    "the phone, reachable by turning on “Show hidden files”.\n\n" +
+                    "Flipping this moves the downloads you already have between the visible folder (Grabber!, shared with the Grabber app) and " +
+                    "the hidden one. The move is instant and reversible, but while hiding is on the Grabber app won't list those files. Off keeps " +
+                    "downloads shown, in the shared Grabber! folder. New downloads follow whichever way this is set.",
+            ) {
+                Toggle(settings.hideDownloads, { on ->
+                    if (Downloads.busy || watch.phase != Phase.IDLE) watch.notes.tryEmit("Finish or stop downloads and playback first.")
+                    else {
+                        set(settings.copy(hideDownloads = on))
+                        com.torrentviewer.core.AppScope.launch {
+                            val moved = Downloads.migrateHidden(on)
+                            watch.notes.tryEmit(
+                                if (on) (if (moved) "Downloads hidden and moved to the hidden folder." else "New downloads will be hidden.")
+                                else (if (moved) "Downloads shown again in the shared folder." else "New downloads will be shown."),
+                            )
+                        }
+                    }
+                })
+            }
             if (Downloads.hasCard) {
                 Text(
                     "Save to the SD card's app folder instead of the phone. Files there go if the app is uninstalled." +
