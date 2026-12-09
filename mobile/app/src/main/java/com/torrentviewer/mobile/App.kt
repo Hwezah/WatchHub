@@ -753,7 +753,14 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
                     Modifier.align(Alignment.BottomCenter),
                     enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
                 ) { GradientBar(tab, choose, allTabs = settings.navAllTabs, combineWeb = settings.navCombineWeb) }
-                else GradientBar(tab, choose, Modifier.align(Alignment.BottomCenter), allTabs = settings.navAllTabs, combineWeb = settings.navCombineWeb)
+                // Gradient's bar has no surface, so the page runs under it — which meant it also sat on top of an open
+                // sheet and swallowed the buttons along its foot (the owner caught this on "Download season"). It steps
+                // aside for a sheet now, the same as the floating pill does.
+                else AnimatedVisibility(
+                    OpenSheets.count == 0,
+                    Modifier.align(Alignment.BottomCenter),
+                    enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
+                ) { GradientBar(tab, choose, allTabs = settings.navAllTabs, combineWeb = settings.navCombineWeb) }
             }
         } else if (tab == Tab.BROWSER) {
             // The Browser browses full-screen with its nav floating over the page and riding its scroll (the owner's ask),
