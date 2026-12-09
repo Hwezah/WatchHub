@@ -788,12 +788,16 @@ private fun HeroCover(slides: List<com.torrentviewer.core.HeroSlide>, onOpen: (T
                 // The centred card draws on top; each neighbour sits behind it.
                 .zIndex(1f - dist)
                 .graphicsLayer {
-                    val s = androidx.compose.ui.util.lerp(0.80f, 1f, 1f - dist)
+                    // Neighbours stay close to full height (0.93), not shrunk to 0.80 — against this tall card a bigger
+                    // shrink left them as short stubs with dark gaps top and bottom; the owner wants them nearly as tall as
+                    // the centre, so their rounded top and bottom corners read as a full card peeking (their reference).
+                    val s = androidx.compose.ui.util.lerp(0.93f, 1f, 1f - dist)
                     scaleX = s
                     scaleY = s
-                    // Pull each neighbour inward so the centre overlaps it and only a sliver sneaks out (0.60 of a card's
-                    // width per step) — a real coverflow tuck, not two cards sitting apart with a gap.
-                    translationX = -offset * size.width * 0.60f
+                    // Pull each neighbour inward so the wide centre overlaps it and only a sliver sneaks out — a real
+                    // coverflow tuck, not two cards sitting apart with a gap. A touch more tuck (0.64) keeps the now-taller,
+                    // slightly wider neighbours hidden to the same sliver.
+                    translationX = -offset * size.width * 0.64f
                     // The centre rides a soft shadow; the neighbours lie almost flat.
                     shadowElevation = androidx.compose.ui.util.lerp(2.dp.toPx(), 20.dp.toPx(), 1f - dist)
                     shape = RoundedCornerShape(16.dp)
