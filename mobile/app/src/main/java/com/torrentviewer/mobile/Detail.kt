@@ -580,8 +580,11 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                 val clean = !wide && !HeaderEdge.fade
                 if (clean) {
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.fillMaxWidth().aspectRatio(0.88f).onGloballyPositioned { heroPx = it.size.height }) {
-                            art?.let { Artwork(it, title.title, Modifier.fillMaxSize(), fill = false) }
+                        // The title's own poster rather than the wide background art, and a notch taller than it was (0.88 →
+                        // 0.80 — not the full 2:3 of a poster, which would eat the page). The background stays the fallback
+                        // for a title whose addon carries no poster.
+                        Box(Modifier.fillMaxWidth().aspectRatio(0.80f).onGloballyPositioned { heroPx = it.size.height }) {
+                            (title.poster ?: art)?.let { Artwork(it, title.title, Modifier.fillMaxSize(), fill = false) }
                             TitleMark(title, Modifier.align(Alignment.BottomCenter).padding(horizontal = EDGE, vertical = 16.dp).widthIn(max = 280.dp), maxHeight = 72.dp, style = Type.display, centred = true)
                             if (heroPlay) Tap(heroPlayAction, Modifier.align(Alignment.Center), shape = CircleShape) { Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Color.White, size = 112.dp) }
                         }
