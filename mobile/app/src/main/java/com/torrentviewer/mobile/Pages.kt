@@ -169,9 +169,11 @@ fun CatalogScreen(shelf: Shelf, onOpen: (Title) -> Unit, onBack: () -> Unit) {
     val source = if (sort == Sort.RATING && genreKey?.startsWith(ADDON_SHELF) != true) TOP_SHELF + genreKey.orEmpty() else genreKey
     var titles by remember(source, kind) { mutableStateOf(if (missing) emptyList() else Meta.peekCatalog(kind, source)) }
     LaunchedEffect(source, kind) { if (!missing && titles.isNullOrEmpty()) titles = Meta.catalog(kind, source) }
-    // An addon's list shows its last ten years only (the owner's choice: it runs back to silent films); the built-in
-    // shelves are this week's popular and IMDb's best, whatever their age.
-    val recentOnly = genreKey?.startsWith(ADDON_SHELF) == true
+    // An addon's film list shows its last ten years only (the owner's choice: it runs back to silent films); the built-in
+    // shelves are this week's popular and IMDb's best, whatever their age. Series carry only their debut year, so the
+    // same window wrongly drops shows that began earlier but are still airing (a Thriller series from 2014, say) and
+    // empties the Shows grid — so it applies to films only; series show the whole addon list, newest debut first.
+    val recentOnly = genreKey?.startsWith(ADDON_SHELF) == true && kind == "movie"
     val thisYear = remember { java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) }
     // Cartoons and anime hidden when asked (Settings → No Animation Results) — not in a list that is them.
     val drawnList = shelf.title.contains("Anim", true) || genreKey.orEmpty().contains("Anim", true)
