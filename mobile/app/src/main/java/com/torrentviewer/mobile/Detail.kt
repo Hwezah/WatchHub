@@ -152,9 +152,15 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
         } ?: if (initial.kind == "movie") Meta.title(initial.imdb, "tv")?.takeIf { it.isSeries } else null
         found?.let { title = it }
         if (art == null) art = title.wide
-        // A new series Cinemeta lists no episodes for yet: TMDB's, so it has episodes and a season download.
+        // A new series Cinemeta lists no episodes for yet gets TMDB's outright; a series Cinemeta does list, but without
+        // a running time or score on each episode (its usual shape), has those filled in from TMDB's season data so the
+        // rows show "42 min · 8.1" instead of a bare title. Both go through one cached TMDB lookup, off the main thread.
         val t = title
-        if (t.isSeries && t.episodes.isEmpty()) com.torrentviewer.core.Tmdb.episodes(t.imdb).takeIf { it.isNotEmpty() }?.let { title = t.copy(episodes = it) }
+        if (t.isSeries && (t.episodes.isEmpty() || t.episodes.any { it.runtime == null || it.rating == null })) {
+            com.torrentviewer.core.Tmdb.episodes(t.imdb).takeIf { it.isNotEmpty() }?.let {
+                title = t.copy(episodes = if (t.episodes.isEmpty()) it else com.torrentviewer.core.withEpisodeMeta(t.episodes, it))
+            }
+        }
         episodesChecked = true
     }
     // Rating, cast and what's like it. Without a key or a connection the page is as it was.

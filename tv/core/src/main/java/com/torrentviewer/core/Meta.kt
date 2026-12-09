@@ -29,6 +29,29 @@ data class Episode(
 )
 
 /**
+ * Fills each episode's missing per-episode facts from [extra], matched by (season, episode). Cinemeta lists a series'
+ * episodes but usually without a running time or score on each one, so the rows under a season read as a bare title;
+ * TMDB's season endpoint ([parseTmdbSeason]) carries both, so the detail page merges them in to show "42 min · 8.1".
+ * Only gaps are filled — the base episode keeps its own id, name, overview, thumbnail and air date whenever it has
+ * them — so a full Cinemeta entry is never overwritten with TMDB's, and a base episode with no match in [extra] is
+ * left exactly as it was. Pure, so a change to the merge rule is caught by a unit test rather than only on a device.
+ */
+fun withEpisodeMeta(base: List<Episode>, extra: List<Episode>): List<Episode> {
+    if (extra.isEmpty()) return base
+    val by = extra.associateBy { it.season to it.episode }
+    return base.map { e ->
+        val x = by[e.season to e.episode] ?: return@map e
+        e.copy(
+            overview = e.overview ?: x.overview,
+            thumbnail = e.thumbnail ?: x.thumbnail,
+            released = e.released ?: x.released,
+            rating = e.rating ?: x.rating,
+            runtime = e.runtime ?: x.runtime,
+        )
+    }
+}
+
+/**
  * Whether an episode aired recently enough to flag as "NEW": its [released] date (Cinemeta's ISO string, or a bare
  * yyyy-MM-dd) falls within [withinDays] before [nowMillis] and is not in the future. False when the date is missing
  * or unparseable, so a catalog that gives no dates simply shows no badges. The date is read in UTC, as Cinemeta writes it.

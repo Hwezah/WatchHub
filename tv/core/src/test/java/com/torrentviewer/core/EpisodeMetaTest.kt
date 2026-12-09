@@ -43,6 +43,37 @@ class EpisodeMetaTest {
         assertNull(episodeScoreLabel(""))
     }
 
+    @Test fun fillsMissingRuntimeAndRatingFromExtra() {
+        val base = listOf(Episode("tt1:1:1", 1, 1, "Pilot", null, null, "2020-01-01"))
+        val extra = listOf(Episode("x", 1, 1, "Pilot (TMDB)", "Synopsis", "thumb.jpg", "2020-01-02", rating = "8.1", runtime = "42 min"))
+        val out = withEpisodeMeta(base, extra).first()
+        // Gaps filled from TMDB…
+        assertEquals("8.1", out.rating)
+        assertEquals("42 min", out.runtime)
+        assertEquals("Synopsis", out.overview)
+        assertEquals("thumb.jpg", out.thumbnail)
+        // …but the base keeps its own id, name and air date (never overwritten by TMDB's).
+        assertEquals("tt1:1:1", out.id)
+        assertEquals("Pilot", out.name)
+        assertEquals("2020-01-01", out.released)
+    }
+
+    @Test fun keepsBaseValuesWhenItAlreadyHasThem() {
+        val base = listOf(Episode("tt1:1:1", 1, 1, "Pilot", "Mine", "mine.jpg", "2020-01-01", rating = "9.0", runtime = "60 min"))
+        val extra = listOf(Episode("x", 1, 1, "Other", "Theirs", "theirs.jpg", "2019-01-01", rating = "1.0", runtime = "1 min"))
+        val out = withEpisodeMeta(base, extra).first()
+        assertEquals("9.0", out.rating)
+        assertEquals("60 min", out.runtime)
+        assertEquals("Mine", out.overview)
+    }
+
+    @Test fun leavesUnmatchedAndEmptyAlone() {
+        val base = listOf(Episode("tt1:2:5", 2, 5, "Later", null, null, null))
+        // No episode for season 2 episode 5 in the extra, and an empty extra: both return the base untouched.
+        assertEquals(base, withEpisodeMeta(base, listOf(Episode("x", 1, 1, "A", null, null, null, "7.0", "20 min"))))
+        assertEquals(base, withEpisodeMeta(base, emptyList()))
+    }
+
     @Test fun episodesRoundTripRatingAndRuntime() {
         val t = Title(
             imdb = "tt1", kind = "tv", title = "Show",
