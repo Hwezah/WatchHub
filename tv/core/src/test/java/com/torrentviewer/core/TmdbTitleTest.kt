@@ -25,6 +25,22 @@ class TmdbTitleTest {
         assertEquals(listOf(TmdbCard(1, "movie", "Batman", "https://image.tmdb.org/t/p/w342/b.jpg", "1989")), t.similar)
     }
 
+    @Test fun aFilmsPlainFactsFillInForANewTitle() {
+        val json = """{"overview":"A hero's tale.","genres":[{"id":28,"name":"Action"},{"id":12,"name":"Adventure"}],
+          "runtime":128,"backdrop_path":"/wide.jpg"}"""
+        val t = parseTmdbTitle(json, "movie")
+        assertEquals("A hero's tale.", t.overview)
+        assertEquals(listOf("Action", "Adventure"), t.genres)
+        assertEquals("128 min", t.runtime)
+        assertEquals("https://image.tmdb.org/t/p/w780/wide.jpg", t.backdrop)
+    }
+
+    @Test fun aSeriesRuntimeComesFromEpisodeRunTime() {
+        val t = parseTmdbTitle("""{"episode_run_time":[0,42],"genres":[]}""", "tv")
+        assertEquals("42 min", t.runtime)
+        assertNull(parseTmdbTitle("{}", "movie").runtime)
+    }
+
     @Test fun aSeriesHasItsRatingElsewhere() {
         val json = """{"content_ratings":{"results":[{"iso_3166_1":"DE","rating":"16"},{"iso_3166_1":"US","rating":"TV-MA"}]}}"""
         assertEquals("TV-MA", parseTmdbTitle(json, "tv").certificate)

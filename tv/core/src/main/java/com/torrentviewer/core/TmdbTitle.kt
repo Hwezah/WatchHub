@@ -23,6 +23,15 @@ data class TmdbTitle(
     val directors: List<CastMember> = emptyList(),
     val cinemas: String? = null,
     val digital: String? = null,
+    /**
+     * The handful of plain facts Cinemeta would carry, so a page can borrow them when Cinemeta hasn't heard of the
+     * title yet (a brand-new film or show): [overview] its synopsis, [genres] its genre names, [runtime] as the
+     * "NN min" string the row labels expect, and [backdrop] a wide image URL. Each null/empty when TMDB omits it.
+     */
+    val overview: String? = null,
+    val genres: List<String> = emptyList(),
+    val runtime: String? = null,
+    val backdrop: String? = null,
 )
 
 /** TMDB's release types: 2 limited and 3 wide in cinemas; 4 digital, 5 disc and 6 TV are all at home. */
@@ -135,7 +144,14 @@ fun parseTmdbTitle(json: String, kind: String): TmdbTitle {
     val directors = (o.optJSONObject("credits")?.optJSONArray("crew")?.objects().orEmpty().filter { it.optString("job") == "Director" } +
         o.optJSONArray("created_by")?.objects().orEmpty())
         .map { CastMember(it.optInt("id"), it.optString("name"), null, null) }.distinctBy { it.id }
-    return TmdbTitle(certificateOf(o, kind), cast, similar, directors, firstRelease(o, CINEMA_TYPES), firstRelease(o, HOME_TYPES))
+    val genres = o.optJSONArray("genres")?.objects().orEmpty().mapNotNull { it.str("name") }
+    // A film carries a single "runtime"; a series carries an "episode_run_time" list — its first is the usual length.
+    val minutes = o.optInt("runtime").takeIf { it > 0 } ?: o.optJSONArray("episode_run_time")?.let { a -> (0 until a.length()).map { a.optInt(it) }.firstOrNull { it > 0 } }
+    val runtime = minutes?.let { "$it min" }
+    return TmdbTitle(
+        certificateOf(o, kind), cast, similar, directors, firstRelease(o, CINEMA_TYPES), firstRelease(o, HOME_TYPES),
+        overview = o.str("overview"), genres = genres, runtime = runtime, backdrop = image("w780", o.str("backdrop_path")),
+    )
 }
 
 /** /person with combined_credits appended: what they're in, best known first, each title once. */

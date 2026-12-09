@@ -159,6 +159,23 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
     }
     // Rating, cast and what's like it. Without a key or a connection the page is as it was.
     val tmdb by produceState<com.torrentviewer.core.TmdbTitle?>(null, initial.imdb) { value = com.torrentviewer.core.Tmdb.title(initial.imdb, initial.kind) }
+    // Cinemeta hasn't heard of a brand-new title, so its page would be a bare poster and year. TMDB (fetched just above)
+    // does know it, so borrow the plain facts it carries — synopsis, genres, runtime, backdrop — but only the ones the
+    // title is still missing, so a full Cinemeta entry is never overwritten with TMDB's.
+    LaunchedEffect(tmdb) {
+        val m = tmdb ?: return@LaunchedEffect
+        val t = title
+        val merged = t.copy(
+            plot = t.plot ?: m.overview,
+            genres = t.genres.ifEmpty { m.genres },
+            runtime = t.runtime ?: m.runtime,
+            backdrop = t.backdrop ?: m.backdrop,
+        )
+        if (merged != t) {
+            title = merged
+            if (art == null) art = merged.wide
+        }
+    }
     val certificate = tmdb?.certificate
     val release = releaseOf(tmdb, initial.isSeries)
     if (com.torrentviewer.core.Kids.on && com.torrentviewer.core.tooOldForKids(certificate)) {
