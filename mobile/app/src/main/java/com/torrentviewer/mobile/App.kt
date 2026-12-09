@@ -1222,8 +1222,14 @@ private fun Layer(shown: Boolean, z: Float, opaque: Boolean = false, fade: Boole
     // [fade] off: shown or not at once. A WebView inside a layer being faded is drawn off-screen first, and on many
     // phones that comes out as blank frames — the flicker the owner saw opening the Browser on a page.
     val alpha = if (fade) faded else if (shown) 1f else 0f
+    // The graphicsLayer is applied ONLY while this layer is partly transparent (fading, or hidden at 0). A WebView
+    // inside a Compose graphicsLayer renders as a blank white page on many phones even at full opacity, because the
+    // layer's RenderNode doesn't composite the WebView's own hardware draw — this was the Browser's every-site blank
+    // page (the URL loaded, nothing painted). At full opacity we drop the layer entirely so the WebView draws straight
+    // to the window; zIndex keeps the stacking order on its own, without needing a layer.
     Box(
-        Modifier.fillMaxSize().zIndex(z).graphicsLayer { this.alpha = alpha }
+        Modifier.fillMaxSize().zIndex(z)
+            .then(if (alpha >= 0.999f) Modifier else Modifier.graphicsLayer { this.alpha = alpha })
             .then(if (opaque) Modifier.background(Ink.bg).grain() else Modifier)
             .then(if (shown) Modifier else Modifier.blockTouches()),
     ) { content() }
