@@ -769,7 +769,7 @@ private fun HeroCover(slides: List<com.torrentviewer.core.HeroSlide>, onOpen: (T
     else (LocalConfiguration.current.screenWidthDp * 1.10f).dp + if (HeaderEdge.fade) 0.dp else 150.dp
     val screenW = LocalConfiguration.current.screenWidthDp
     // The centre card is wide (the owner's ask); the side padding is the strip its tucked-behind neighbours sneak through.
-    val cardW = (screenW * 0.88f).dp
+    val cardW = (screenW * 0.84f).dp
     val sidePad = ((screenW.dp - cardW) / 2).coerceAtLeast(0.dp)
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
     HorizontalPager(
