@@ -341,9 +341,18 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
         }
     }
 
+    /** We already hold this exact film or episode: say where it is and don't start a second copy. Packs and bare links never match. */
+    fun alreadyGrabbed(job: DownloadJob): Boolean {
+        if (!Downloads.alreadyHave(job)) return false
+        watch.notes.tryEmit("Already downloaded — it's in your Downloads")
+        return true
+    }
+
     /** Keep a release on the phone, in the Downloads tab. */
     fun keep(hit: Hit, ep: Episode?) {
-        Downloads.add(downloadJob(hit, title, ep))
+        val job = downloadJob(hit, title, ep)
+        if (alreadyGrabbed(job)) return
+        Downloads.add(job)
         watch.notes.tryEmit("Downloading ${ep?.let { "${title.title} · ${episodeTag(it.season, it.episode)}" } ?: title.title} — see Downloads")
     }
 
@@ -385,8 +394,11 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
             else if (external) {
                 ExternalDownloaders.note(openInDownloader(context, pick, what, to), many = false)?.let { watch.notes.tryEmit(it) }
             } else {
-                Downloads.add(downloadJob(pick, title, ep))
-                watch.notes.tryEmit("Downloading $what · ${describePick(pick)}")
+                val job = downloadJob(pick, title, ep)
+                if (!alreadyGrabbed(job)) {
+                    Downloads.add(job)
+                    watch.notes.tryEmit("Downloading $what · ${describePick(pick)}")
+                }
             }
         }
     }
@@ -978,11 +990,14 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
             onSave = { choice, name, referer, paused, subs ->
                 val job = choice.tag as DownloadJob
                 val headers = if (referer.isEmpty()) job.headers.filterKeys { !it.equals("referer", true) } else job.headers.filterKeys { !it.equals("referer", true) } + ("Referer" to referer)
-                Downloads.add(job.copy(titleName = if (name != job.label) name else job.titleName, headers = headers, paused = paused))
-                watch.notes.tryEmit(if (paused) "Added, paused — see Downloads" else "Downloading $heading — see Downloads")
-                if (subs.isNotEmpty()) scope.launch {
-                    val n = Downloads.saveSubtitles(subs, heading)
-                    if (n > 0) watch.notes.tryEmit("Saved $n subtitle${if (n == 1) "" else "s"} beside it")
+                val finalJob = job.copy(titleName = if (name != job.label) name else job.titleName, headers = headers, paused = paused)
+                if (!alreadyGrabbed(finalJob)) {
+                    Downloads.add(finalJob)
+                    watch.notes.tryEmit(if (paused) "Added, paused — see Downloads" else "Downloading $heading — see Downloads")
+                    if (subs.isNotEmpty()) scope.launch {
+                        val n = Downloads.saveSubtitles(subs, heading)
+                        if (n > 0) watch.notes.tryEmit("Saved $n subtitle${if (n == 1) "" else "s"} beside it")
+                    }
                 }
             },
             onDismiss = { fileFor = null },
@@ -1004,7 +1019,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
             // Internal or external, as every download asks.
             onDownload = { h -> downloadFor = h to ep },
             // Queue it held paused — straight into Downloads, no start (the owner's ask).
-            onQueue = { h -> Downloads.add(downloadJob(h, title, ep).copy(paused = true)); watch.notes.tryEmit("Queued, paused — see Downloads") },
+            onQueue = { h -> downloadJob(h, title, ep).copy(paused = true).let { if (!alreadyGrabbed(it)) { Downloads.add(it); watch.notes.tryEmit("Queued, paused — see Downloads") } } },
             say = { watch.notes.tryEmit(it) },
             onDismiss = { actions = null },
         )

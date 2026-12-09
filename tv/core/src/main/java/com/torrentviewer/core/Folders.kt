@@ -158,3 +158,18 @@ fun isCopyOf(imdb: String?, kind: String?, label: String?, fileName: String, wan
     val ep = episodeOfFile(fileName, label)
     return if (wantEp == null) ep == null && kind != "tv" else ep == wantEp
 }
+
+/** A saved copy's identity — its title's [imdb] and [kind], the [label] its download carried, and its [name] on disk — enough to tell what film or episode it is. */
+data class SavedId(val imdb: String?, val kind: String?, val label: String?, val name: String)
+
+/**
+ * Among the copies already [saved], the one that a fresh single download of the film [wantImdb] ([wantEp] null) or its
+ * episode [wantEp] would merely duplicate, or null. The guard stays out of the way where a second copy is reasonable:
+ * a pack (a whole [season], or [tagCount] over one — some of its episodes may be new) and a grab with no [wantImdb]
+ * (a bare link, a browser or YouTube save) are never duplicates here. Pure so the rule is unit-tested; the caller
+ * passes only copies still on disk, since a file the viewer deleted is theirs to fetch again.
+ */
+fun duplicateSaved(saved: List<SavedId>, wantImdb: String?, wantEp: Ep?, season: Int?, tagCount: Int): SavedId? {
+    if (wantImdb == null || season != null || tagCount > 1) return null
+    return saved.firstOrNull { isCopyOf(it.imdb, it.kind, it.label, it.name, wantImdb, wantEp) }
+}

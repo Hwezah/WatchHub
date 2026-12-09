@@ -522,6 +522,18 @@ object Downloads {
     fun savedEpisodes(imdb: String): Set<com.torrentviewer.core.Ep> =
         _finished.value.filter { it.imdb == imdb && it.file.isFile }.mapNotNull { com.torrentviewer.core.episodeOfFile(it.name, it.label) }.toSet()
 
+    /**
+     * Whether a fresh single download of [job] would just duplicate a finished copy still on the phone — the film by
+     * its imdb, or the one episode. Packs and grabs with no imdb never match (see [com.torrentviewer.core.duplicateSaved]);
+     * a copy the viewer deleted doesn't count, so it can always be fetched again. The queue's own re-adds are caught by
+     * uri in [add]; this catches the "I already downloaded that" case the uri can't see.
+     */
+    fun alreadyHave(job: DownloadJob): Boolean {
+        val ep = job.epNumber?.let { com.torrentviewer.core.Ep(job.epSeason ?: 1, it) }
+        val onDisk = _finished.value.filter { it.file.isFile }.map { com.torrentviewer.core.SavedId(it.imdb, it.kind, it.label, it.name) }
+        return com.torrentviewer.core.duplicateSaved(onDisk, job.imdb, ep, job.season, job.tags.size) != null
+    }
+
     /** [from] moved or renamed to [to] (a file, or a folder and all in it): the downloads list and Continue Watching follow it there. */
     fun moved(from: File, to: File) {
         val list = _finished.value

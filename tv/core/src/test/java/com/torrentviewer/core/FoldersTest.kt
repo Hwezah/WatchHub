@@ -2,6 +2,7 @@ package com.torrentviewer.core
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -121,5 +122,22 @@ class FoldersTest {
         assertFalse(isCopyOf("tt9", "tv", "1923 · S01E04", "1923.S01E04.720p.mkv", "tt9", Ep(1, 5)))
         // An episode is never the film.
         assertFalse(isCopyOf("tt9", "tv", "1923 · S01E04", "1923.S01E04.720p.mkv", "tt9", null))
+    }
+
+    @Test
+    fun aSingleGrabWontDuplicateACopyWeHold() {
+        val saved = listOf(
+            SavedId("tt1", "movie", "Interstellar", "Interstellar.2014.720p.mkv"),
+            SavedId("tt9", "tv", "1923 · S01E04", "1923.S01E04.720p.mkv"),
+        )
+        // The film we hold, and its exact episode, are duplicates; a different film or episode isn't.
+        assertNotNull(duplicateSaved(saved, "tt1", null, null, 0))
+        assertNull(duplicateSaved(saved, "tt2", null, null, 0))
+        assertNotNull(duplicateSaved(saved, "tt9", Ep(1, 4), null, 1))
+        assertNull(duplicateSaved(saved, "tt9", Ep(1, 5), null, 1))
+        // A pack (a whole season, or more than one episode at once) and a grab with no imdb are never guarded here.
+        assertNull(duplicateSaved(saved, "tt1", null, 1, 0))
+        assertNull(duplicateSaved(saved, "tt9", Ep(1, 4), null, 2))
+        assertNull(duplicateSaved(saved, null, null, null, 0))
     }
 }
