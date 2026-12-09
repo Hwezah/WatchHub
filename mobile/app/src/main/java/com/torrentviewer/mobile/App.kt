@@ -937,6 +937,7 @@ private fun TabBar(tab: Tab, onTab: (Tab) -> Unit, allTabs: Boolean, labels: Boo
  * bottom over a black scrim that rises out of the page's foot, so they read over whatever is scrolling past (the owner's
  * choice — no capsule, no panel, no accent wash; white for the tab you're on, dimmed white for the rest). Honours "Show
  * every tab" (two rows of four) and the combined web slot (long-press swaps YouTube ⇄ Browser), same as the other looks.
+ * The light/dark dot rides the gear's top-right corner here too, so the flip is in the same place in every look.
  */
 @Composable
 private fun GradientBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifier, allTabs: Boolean, combineWeb: Boolean) {
@@ -962,6 +963,17 @@ private fun GradientBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Mod
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Lc(t.icon, tint = if (on) Color.White else Color.White.copy(alpha = 0.55f), size = if (t == Tab.YOUTUBE) 27.dp else 24.dp)
+                            // The light/dark flip, as a badge off the gear's top-right — the same dot the other looks carry
+                            // (the owner's ask: Gradient was the one dock missing it). There's no squircle here, so it hangs
+                            // off the icon itself. Its 16 dp tap target overflows the 7 dp dot; drawn last, so it takes taps.
+                            if (t == Tab.SETTINGS) Box(
+                                Modifier.align(Alignment.TopEnd).offset(x = 9.dp, y = (-5).dp).requiredSize(16.dp).clip(CircleShape)
+                                    .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {
+                                        val s = com.torrentviewer.core.SettingsStore.value.value
+                                        com.torrentviewer.core.SettingsStore.save(s.copy(themeMode = if (Ink.isDark) "light" else "dark"))
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) { Box(Modifier.size(7.dp).clip(CircleShape).background(Ink.accent)) }
                         }
                     }
                 }
