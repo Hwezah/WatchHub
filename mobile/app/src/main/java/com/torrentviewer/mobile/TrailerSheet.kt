@@ -403,6 +403,8 @@ internal fun TrailerControls(playback: TrailerPlayback?) {
     var dragging by remember { mutableStateOf<Float?>(null) }
     var shownAt by remember { mutableStateOf(0L) }
     var visible by remember { mutableStateOf(false) }
+    // A brief seek flash after a double tap: -1 rewound, +1 jumped ahead; cleared after a moment.
+    var seekFlash by remember { mutableStateOf(0) }
     LaunchedEffect(playback) {
         while (true) {
             playback?.poll { now, total, stopped ->
@@ -414,14 +416,40 @@ internal fun TrailerControls(playback: TrailerPlayback?) {
             kotlinx.coroutines.delay(300)
         }
     }
+    LaunchedEffect(seekFlash) { if (seekFlash != 0) { kotlinx.coroutines.delay(500); seekFlash = 0 } }
+    // Current time read live inside the gesture, so a double tap seeks from where the video is now.
+    val liveAt = androidx.compose.runtime.rememberUpdatedState(dragging ?: at)
+    val liveLength = androidx.compose.runtime.rememberUpdatedState(length)
     Box(
-        Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, indication = null) {
-            // Hidden: the first tap only shows them. Shown: it plays or pauses.
-            if (visible) playback?.toggle()
-            shownAt = System.currentTimeMillis()
-            visible = true
+        Modifier.fillMaxSize().pointerInput(playback) {
+            detectTapGestures(
+                onDoubleTap = { o ->
+                    // Left third rewinds 10s, right third jumps 10s ahead, the middle plays or pauses — as the big player.
+                    val third = size.width / 3f
+                    when {
+                        liveLength.value <= 0f -> playback?.toggle()
+                        o.x < third -> { val to = (liveAt.value - 10f).coerceAtLeast(0f); playback?.seek(to); at = to; seekFlash = -1 }
+                        o.x > third * 2 -> { val to = (liveAt.value + 10f).coerceAtMost(liveLength.value); playback?.seek(to); at = to; seekFlash = 1 }
+                        else -> playback?.toggle()
+                    }
+                    shownAt = System.currentTimeMillis()
+                    visible = true
+                },
+                onTap = {
+                    // Hidden: the first tap only shows them. Shown: it plays or pauses.
+                    if (visible) playback?.toggle()
+                    shownAt = System.currentTimeMillis()
+                    visible = true
+                },
+            )
         },
     ) {
+        if (seekFlash != 0) Box(
+            Modifier.align(if (seekFlash < 0) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 40.dp)
+                .background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(14.dp),
+        ) {
+            Lc(if (seekFlash < 0) L.drawable.lucide_ic_rewind else L.drawable.lucide_ic_fast_forward, tint = Color.White, size = 26.dp)
+        }
         if (visible && length > 0f) {
             Box(Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = 0.45f), CircleShape).padding(14.dp)) {
                 Lc(if (paused) L.drawable.lucide_ic_play else R.drawable.ic_pause_bars, tint = Color.White, size = 28.dp)

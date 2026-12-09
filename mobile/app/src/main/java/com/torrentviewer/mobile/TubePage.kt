@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -824,6 +826,8 @@ private fun WatchPage(start: TubeVideo, onClose: () -> Unit, onOpen: (TubeVideo)
     var error by remember(start.id) { mutableStateOf<String?>(null) }
     var round by remember(start.id) { mutableIntStateOf(0) }
     var full by remember { mutableStateOf(false) }
+    // Full screen: fills the screen, cropping the letterbox bars off a video that isn't the screen's shape (the owner's ask).
+    var zoom by remember { mutableStateOf(false) }
     var quality by remember(start.id) { mutableStateOf<TubeQuality?>(null) }
     var choosing by remember { mutableStateOf(false) }
     /** The player's own small menu: quality and speed, nothing else (no YouTube controls). */
@@ -916,7 +920,7 @@ private fun WatchPage(start: TubeVideo, onClose: () -> Unit, onOpen: (TubeVideo)
                 val q = quality
                 when {
                     // The owner's choice: a finished video does not jump to the next by itself — Up Next is a list to tap.
-                    q != null && d != null -> TubePlayer(d.video, q, speed, autoplay = !resumed, full = showFull, onEnded = {})
+                    q != null && d != null -> TubePlayer(d.video, q, speed, autoplay = !resumed, full = showFull, fill = zoom && showFull, onEnded = {})
                     error != null -> Artwork(start.thumb, start.title, Modifier.fillMaxSize())
                     else -> {
                         Artwork(start.thumb, start.title, Modifier.fillMaxSize())
@@ -933,6 +937,10 @@ private fun WatchPage(start: TubeVideo, onClose: () -> Unit, onOpen: (TubeVideo)
                     // One quiet mark for the player's menu (quality, speed) instead of words on the picture.
                     if (d != null) Tap({ settingsOpen = true }, shape = CircleShape) {
                         Lc(L.drawable.lucide_ic_settings, Modifier.padding(10.dp), tint = Color.White, size = 20.dp)
+                    }
+                    // Full screen only: fill the screen (crop the bars) or fit it (show the whole frame).
+                    if (showFull) Tap({ zoom = !zoom }, shape = CircleShape) {
+                        Lc(if (zoom) L.drawable.lucide_ic_shrink else L.drawable.lucide_ic_expand, Modifier.padding(10.dp), tint = Color.White, size = 20.dp)
                     }
                     Tap({ if (showFull) leaveFull() else full = true }, shape = CircleShape) {
                         Lc(if (showFull) L.drawable.lucide_ic_minimize else L.drawable.lucide_ic_maximize, Modifier.padding(10.dp), tint = Color.White, size = 20.dp)
@@ -1056,7 +1064,7 @@ private fun TubeAction(icon: Int, label: String, on: Boolean = false, onClick: (
  */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-private fun TubePlayer(v: TubeVideo, q: TubeQuality, speed: Float, autoplay: Boolean, full: Boolean, onEnded: () -> Unit) {
+private fun TubePlayer(v: TubeVideo, q: TubeQuality, speed: Float, autoplay: Boolean, full: Boolean, fill: Boolean = false, onEnded: () -> Unit) {
     val ctx = LocalContext.current
     // Tube's one player (background play): it lives in [TubeEngine], so leaving the app doesn't stop it.
     val player = remember { TubeEngine.player(ctx) }
@@ -1130,8 +1138,14 @@ private fun TubePlayer(v: TubeVideo, q: TubeQuality, speed: Float, autoplay: Boo
             }
         }
     }
-    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-        AndroidView(factory = { c -> android.view.TextureView(c).also { player.setVideoTextureView(it) } }, modifier = Modifier.aspectRatio(ratio))
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).clipToBounds(), contentAlignment = Alignment.Center) {
+        // Fill (crop) scales the fitted frame up until its letterboxed side covers the screen; fit leaves it at 1.
+        val container = constraints.maxWidth.toFloat() / constraints.maxHeight.coerceAtLeast(1)
+        val scale = if (fill && ratio > 0f && container > 0f) maxOf(container / ratio, ratio / container).takeIf { it.isFinite() } ?: 1f else 1f
+        AndroidView(
+            factory = { c -> android.view.TextureView(c).also { player.setVideoTextureView(it) } },
+            modifier = Modifier.aspectRatio(ratio).graphicsLayer { scaleX = scale; scaleY = scale },
+        )
         // The seek bar and play/pause, inside the safe area in full screen so the bar stays on the screen.
         if (shown) Box(Modifier.fillMaxSize().then(if (full) Modifier.safeDrawingPadding() else Modifier)) { TrailerControls(remember(player) { ExoPlayback(player) }) }
         else Spinner(size = 40.dp)
