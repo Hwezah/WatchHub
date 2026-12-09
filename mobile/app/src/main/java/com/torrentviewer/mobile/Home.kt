@@ -25,8 +25,10 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -301,8 +303,11 @@ fun HomeScreen(state: HomeState, watch: Watch, who: Profile, onOpen: (Title) -> 
         LazyColumn(state = state.list, contentPadding = PaddingValues(bottom = NAV_CLEARANCE), verticalArrangement = Arrangement.spacedBy(22.dp)) {
             item(key = "hero") {
                 if (slides.isEmpty()) Box(Modifier.fillMaxWidth().height(if (isWide()) 320.dp else 390.dp))
-                else if (settings.heroStyle == "stack") HeroStack(slides, onOpen, onOrder)
-                else Hero(state.hero, slides, onOpen, onOrder)
+                else when (settings.heroStyle) {
+                    "stack" -> HeroStack(slides, onOpen, onOrder)
+                    "cover" -> HeroCover(state.hero, slides, onOpen, onOrder)
+                    else -> Hero(state.hero, slides, onOpen, onOrder)
+                }
             }
             if (resumable.isNotEmpty() || fromStremio.isNotEmpty()) item(key = "resume") {
                 Rail("Continue Watching") {
@@ -653,8 +658,9 @@ private fun HeroStack(slides: List<com.torrentviewer.core.HeroSlide>, onOpen: (T
     val depth = minOf(3, count - 1)
     val peek = 12.dp
     val cardH = height - peek * depth
-    Box(Modifier.fillMaxWidth().height(height).statusBarsPadding().padding(horizontal = EDGE)) {
-        // The cards behind, deepest first so the front lands on top: each pushed down a notch and drawn a touch narrower.
+    Box(Modifier.fillMaxWidth().height(height).statusBarsPadding()) {
+        // The cards behind, deepest first so the front lands on top: each pushed down a notch and drawn a touch narrower,
+        // so the next one peeks below the front (the owner's choice: a swipe reveals the card below).
         for (j in depth downTo 1) {
             val s = slides[(cur + j) % count].title
             val bg = s.wide ?: "https://images.metahub.space/background/medium/${s.imdb}/img"
@@ -666,29 +672,104 @@ private fun HeroStack(slides: List<com.torrentviewer.core.HeroSlide>, onOpen: (T
                 Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.35f + j * 0.12f)))
             }
         }
-        // The front card: its own picture, logo and facts, and a button that plays or opens the order.
-        HeroCard(slides[cur], Modifier.align(Alignment.TopCenter).fillMaxWidth().height(cardH), onOpen, onOrder)
-        // Step arrows, left and right, as in the owner's reference.
-        if (count > 1) {
-            StackArrow(L.drawable.lucide_ic_chevron_left, Modifier.align(Alignment.CenterStart)) { idx = (cur - 1 + count) % count }
-            StackArrow(L.drawable.lucide_ic_chevron_right, Modifier.align(Alignment.CenterEnd)) { idx = (cur + 1) % count }
-        }
-    }
-}
-
-/** A round, dim step button on the stacked hero. */
-@Composable
-private fun StackArrow(@androidx.annotation.DrawableRes icon: Int, modifier: Modifier, onClick: () -> Unit) {
-    Tap(onClick, modifier.padding(horizontal = 6.dp), CircleShape) {
-        Box(Modifier.size(38.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
-            Lc(icon, tint = Color.White, size = 22.dp)
-        }
+        // The front card: full width, no side margin (the owner's choice). A horizontal swipe steps the deck — no arrows
+        // any more — and a plain tap plays it. [HeroCard] consumes the swipe so it never also fires the tap or the list scroll.
+        HeroCard(
+            slides[cur], Modifier.align(Alignment.TopCenter).fillMaxWidth().height(cardH), onOpen, onOrder,
+            onStep = { d -> if (count > 1) idx = ((cur + d) % count + count) % count },
+        )
     }
 }
 
 /** One stacked-hero card: the slide's full entry (logo, facts) over its picture, a franchise tag when it's a journey. */
 @Composable
-private fun HeroCard(slide: com.torrentviewer.core.HeroSlide, modifier: Modifier, onOpen: (Title) -> Unit, onOrder: (com.torrentviewer.core.WatchOrder) -> Unit) {
+private fun HeroCard(slide: com.torrentviewer.core.HeroSlide, modifier: Modifier, onOpen: (Title) -> Unit, onOrder: (com.torrentviewer.core.WatchOrder) -> Unit, onStep: (Int) -> Unit) {
+    val start = slide.title
+    val cached = remember(start.imdb) { Meta.peekTitle(start.imdb, start.kind) }
+    var t by remember(start.imdb) { mutableStateOf(cached ?: start) }
+    var art by remember(start.imdb) { mutableStateOf(cached?.wide) }
+    LaunchedEffect(start.imdb) {
+        if (cached != null) return@LaunchedEffect
+        val full = async { Meta.title(start.imdb, start.kind) }
+        art = (kotlinx.coroutines.withTimeoutOrNull(ART_WAIT_MS) { full.await() } ?: start).wide
+        full.await()?.let { t = it }
+    }
+    val tmdb by produceState<com.torrentviewer.core.TmdbTitle?>(null, start.imdb) { value = com.torrentviewer.core.Tmdb.title(start.imdb, start.kind) }
+    val release = releaseOf(tmdb, t.isSeries)
+    val openTarget: () -> Unit = { slide.order?.let(onOrder) ?: onOpen(t) }
+    // The latest stepper, so the gesture (set up once) always moves from the current card, not the one it was built on.
+    val step = androidx.compose.runtime.rememberUpdatedState(onStep)
+    Box(
+        modifier.clip(RoundedCornerShape(16.dp)).background(Ink.surface)
+            // Tap and swipe share this one node, so there is no parent/child race. The horizontal drag is consumed, so a
+            // swipe reaches neither the tap (play) nor the Home list's vertical scroll — only a real tap plays. The travel
+            // is kept in a local that resets each drag, so there is no cross-card state to go stale.
+            .pointerInput(Unit) {
+                var acc = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { acc = 0f },
+                    onDragEnd = { if (acc <= -48f) step.value(1) else if (acc >= 48f) step.value(-1) },
+                    onDragCancel = { acc = 0f },
+                ) { change, amount -> acc += amount; change.consume() }
+            }
+            .clickable(remember { MutableInteractionSource() }, indication = null) { openTarget() },
+    ) {
+        art?.let { Artwork(it, t.title, Modifier.fillMaxSize().bottomScrim(0.4f), fill = false) }
+        slide.order?.let { FranchiseTag(it, Modifier.align(Alignment.TopStart).padding(14.dp)) }
+        // The big round play on the poster, in the accent — the same billboard play the sliding hero uses, not a labelled
+        // "Watch" pill (the owner's choice: the big in-hero play, on the stacked card too).
+        Tap(openTarget, Modifier.align(Alignment.Center), shape = CircleShape) { Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Ink.accent, size = 96.dp) }
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.widthIn(max = 280.dp), contentAlignment = Alignment.Center) {
+                TitleMark(t, maxHeight = 76.dp, style = Type.display.copy(textAlign = TextAlign.Center), centred = true)
+            }
+            Facts(t.copy(genres = t.genres.take(2)), Modifier.padding(top = 10.dp), centred = true, release = release)
+        }
+    }
+}
+
+/**
+ * The "Coverflow" hero (Settings → Appearance → Home hero): a flanking carousel. The centre poster is inset so its
+ * neighbours peek at its left and right (the owner's ask: poster 2 and 3 beside the active one), and they glide and grow
+ * into the centre as you swipe. A plain pager drives it — the swipe and the dots are its own, so there's no extra gesture
+ * wiring to get wrong. Each card still plays on a tap and carries the big round play.
+ */
+@Composable
+private fun HeroCover(pager: PagerState, slides: List<com.torrentviewer.core.HeroSlide>, onOpen: (Title) -> Unit, onOrder: (com.torrentviewer.core.WatchOrder) -> Unit) {
+    val count = slides.size
+    LaunchedEffect(pager.settledPage, count) {
+        delay(8000)
+        if (count > 1) pager.animateScrollToPage((pager.settledPage + 1) % count)
+    }
+    val wide = isWide()
+    val height = if (wide) (LocalConfiguration.current.screenHeightDp * 0.82f).dp
+    else (LocalConfiguration.current.screenWidthDp * 1.02f).dp + if (HeaderEdge.fade) 0.dp else 150.dp
+    // How far the neighbours peek in from each side; a touch of spacing keeps the cards from touching.
+    val peek = if (wide) 96.dp else 40.dp
+    HorizontalPager(
+        pager, Modifier.fillMaxWidth().height(height).statusBarsPadding(),
+        contentPadding = PaddingValues(horizontal = peek), pageSpacing = 12.dp,
+        key = { slides.getOrNull(it)?.title?.imdb ?: it },
+    ) { page ->
+        val slide = slides.getOrNull(page) ?: return@HorizontalPager
+        // 0 at the centred card, 1 at a full page away: the neighbours shrink and dim by how far off-centre they sit, so
+        // the swipe reads as a glide rather than a jump.
+        val off = kotlin.math.abs((pager.currentPage - page) + pager.currentPageOffsetFraction).coerceIn(0f, 1f)
+        HeroCoverCard(
+            slide, onOpen, onOrder,
+            Modifier.fillMaxSize().graphicsLayer {
+                val s = androidx.compose.ui.util.lerp(0.9f, 1f, 1f - off)
+                scaleX = s
+                scaleY = s
+                alpha = androidx.compose.ui.util.lerp(0.5f, 1f, 1f - off)
+            },
+        )
+    }
+}
+
+/** One Coverflow card: the slide's picture, logo, facts and the big round play; a tap plays it, as the stacked card does. */
+@Composable
+private fun HeroCoverCard(slide: com.torrentviewer.core.HeroSlide, onOpen: (Title) -> Unit, onOrder: (com.torrentviewer.core.WatchOrder) -> Unit, modifier: Modifier) {
     val start = slide.title
     val cached = remember(start.imdb) { Meta.peekTitle(start.imdb, start.kind) }
     var t by remember(start.imdb) { mutableStateOf(cached ?: start) }
@@ -705,8 +786,6 @@ private fun HeroCard(slide: com.torrentviewer.core.HeroSlide, modifier: Modifier
     Box(modifier.clip(RoundedCornerShape(16.dp)).background(Ink.surface).clickable(remember { MutableInteractionSource() }, indication = null) { openTarget() }) {
         art?.let { Artwork(it, t.title, Modifier.fillMaxSize().bottomScrim(0.4f), fill = false) }
         slide.order?.let { FranchiseTag(it, Modifier.align(Alignment.TopStart).padding(14.dp)) }
-        // The big round play on the poster, in the accent — the same billboard play the sliding hero uses, not a labelled
-        // "Watch" pill (the owner's choice: the big in-hero play, on the stacked card too).
         Tap(openTarget, Modifier.align(Alignment.Center), shape = CircleShape) { Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Ink.accent, size = 96.dp) }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.widthIn(max = 280.dp), contentAlignment = Alignment.Center) {

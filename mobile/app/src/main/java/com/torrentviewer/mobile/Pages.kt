@@ -1625,12 +1625,12 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
         ) {
             BarChoices(NavActive.ICONS, NavActive.ICONS.indexOf(NavActive.icon)) { NavActive.chooseIcon(NavActive.ICONS[it]) }
         }
-        Section("Home hero", "The big picture at the top of Home: ${when (settings.heroStyle) { "slide" -> "Slide"; "stack" -> "Stacked"; else -> "Still" }}.",
-            info = "How the top of Home behaves. Still is one fixed billboard of a top pick — calm and quiet. Slide is a carousel that moves " +
-                "through several titles by itself and on a swipe. Stacked shows the same titles as a fanned deck of cards with arrows to step " +
-                "through. Both carousels also fold in your \"watch order\" franchises as journeys you can open.",
+        Section("Home hero", "The big picture at the top of Home: ${when (settings.heroStyle) { "stack" -> "Stacked"; "cover" -> "Coverflow"; else -> "Slide" }}.",
+            info = "How the top of Home behaves. Slide is a carousel that moves through several titles by itself and on a swipe. Stacked shows the " +
+                "same titles as a fanned deck you swipe to step through, the next card peeking below. Coverflow centres one poster with its " +
+                "neighbours peeking left and right, gliding as you swipe. All three fold in your \"watch order\" franchises as journeys you can open.",
         ) {
-            val styles = listOf("" to "Still", "slide" to "Slide", "stack" to "Stacked")
+            val styles = listOf("slide" to "Slide", "stack" to "Stacked", "cover" to "Coverflow")
             BarChoices(styles.map { it.second }, styles.indexOfFirst { it.first == settings.heroStyle }.coerceAtLeast(0)) {
                 set(settings.copy(heroStyle = styles[it].first))
             }

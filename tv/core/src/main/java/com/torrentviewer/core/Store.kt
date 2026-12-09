@@ -223,12 +223,12 @@ data class Settings(
      */
     val builtInHome: Boolean = true,
     /**
-     * The phone's Home hero ([HERO_STYLES]): "" (the default) a single still billboard of the top pick; "slide" a
-     * carousel that slides through several titles; "stack" the same titles as a fanned deck of cards with arrows. Both
-     * carousels seed a franchise's "watch order" journeys among the titles ([heroSlides]). Opt-in — the owner's ask —
-     * because a still hero is calmer and the carousel is a flourish some won't want.
+     * The phone's Home hero ([HERO_STYLES]): "slide" (the default) a carousel that slides through several titles; "stack"
+     * the same titles as a swipeable fanned deck; "cover" a flanking carousel with the neighbours peeking left and right
+     * of the centred poster. The hero is always a carousel now (the owner dropped the single still billboard); each seeds a
+     * franchise's "watch order" journeys among the titles ([heroSlides]). A stored "" from an older build reads as "slide".
      */
-    val heroStyle: String = "",
+    val heroStyle: String = "slide",
     /** Addon catalogues kept off Home, by their shelf key ([Addon.shelfKey]); the addon still gives streams. */
     val hiddenShelves: List<String> = emptyList(),
     /**
@@ -369,7 +369,7 @@ object SettingsStore {
         navCombineWeb = o.optBoolean("navCombineWeb", false),
         accent = o.optString("accent").takeIf { n -> ACCENT_SHADES.any { it.first == n } } ?: "Red",
         builtInHome = o.optBoolean("builtInHome", true),
-        heroStyle = o.optString("heroStyle").takeIf { it in HERO_STYLES } ?: "",
+        heroStyle = o.optString("heroStyle").takeIf { it in HERO_STYLES } ?: "slide",
         hiddenShelves = o.strings("hiddenShelves"),
         // An older empty value meant the old "Auto"; migrate it to the 1080p default now that Auto is gone.
         dlQuality = (if (o.has("dlQuality")) o.optString("dlQuality") else "1080p").ifEmpty { "1080p" },

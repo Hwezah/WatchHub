@@ -96,8 +96,12 @@ fun homeOrders(orders: List<WatchOrder>, genres: List<String>, seen: Set<String>
     return (if (genres.isEmpty() || orders.all { it.genres.isEmpty() }) ranked else fits.ifEmpty { ranked }).take(size)
 }
 
-/** The Home hero's styles ([Settings.heroStyle]): "" a single still billboard, "slide" a sliding carousel, "stack" a fanned deck. */
-val HERO_STYLES = listOf("", "slide", "stack")
+/**
+ * The Home hero's styles ([Settings.heroStyle]): "slide" a sliding carousel, "stack" a swipeable fanned deck, "cover" a
+ * flanking carousel (the neighbours peek left and right of the centred poster). No still single-billboard any more
+ * (the owner's choice: the hero is always a carousel); a stored "" falls back to "slide".
+ */
+val HERO_STYLES = listOf("slide", "stack", "cover")
 
 /**
  * A Home hero slide: a [title] to show, and when [order] isn't null a franchise's "watch order" journey — the slide
