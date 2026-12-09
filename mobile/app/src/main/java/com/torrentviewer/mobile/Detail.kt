@@ -1264,7 +1264,7 @@ private fun Pill(text: String, tint: Color) {
 private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?, busy: Boolean, selected: Boolean, seen: Double, saved: Boolean = false, modifier: Modifier, onPlay: () -> Unit, onSources: () -> Unit, onDownload: () -> Unit, onStory: () -> Unit) {
     Tap(onPlay, modifier.fillMaxWidth(), RoundedCornerShape(0.dp)) {
         Column(Modifier.padding(horizontal = EDGE, vertical = 10.dp)) {
-            Row(verticalAlignment = Alignment.Top) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(132.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(4.dp))) {
                     Box {
                         Artwork(ep.thumbnail ?: fallback, ep.name, Modifier.fillMaxSize(), fallback = fallback)
@@ -1287,13 +1287,14 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                         )
                     }
                 }
-                // Beside the picture, aligned to its top (the owner's choice): the name across the whole width, and under
-                // it the date · time · rating line with the info and sources buttons at the far right of the same line.
+                // Beside the picture, centred on it (the owner's choice): the name across the whole width, and under it the
+                // date · time · rating line with the info and sources buttons at the far right of the same line. The whole
+                // block is measured as it's drawn (no draw-only offset on the meta line), so it centres true on the thumbnail.
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     // A notch smaller and lighter than before (the owner's ask, portrait): 14sp at the label's Medium weight.
                     Text("$number. ${ep.name}", style = Type.label.copy(fontSize = 14.sp, lineHeight = 18.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    // The meta line sits a notch closer under the name (the owner's ask).
-                    Row(Modifier.offset(y = (-2).dp), verticalAlignment = Alignment.CenterVertically) {
+                    // Date · time · rating, a touch under the name.
+                    Row(Modifier.padding(top = 1.dp), verticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                             // On the phone: it plays from the saved copy, with no searching and no data.
                             if (saved) Lc(L.drawable.lucide_ic_hard_drive, Modifier.padding(end = 6.dp).semantics { contentDescription = "Downloaded" }, tint = Ink.download, size = 13.dp)
