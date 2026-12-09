@@ -769,6 +769,8 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
     var query by rememberSaveable { mutableStateOf("") }
     /** A setting's ⓘ sheet: its title and full explanation, or null when closed. */
     var info by remember { mutableStateOf<Pair<String, String>?>(null) }
+    /** The Fusion badge URLs import sheet (Appearance), open or not; hoisted here so it overlays the whole screen. */
+    var showFusionBadges by remember { mutableStateOf(false) }
     val update by Updates.release.collectAsState()
     val appContext = LocalContext.current
     /** Something to read under Last crash report: looked at again each time the list comes back. */
@@ -1656,6 +1658,19 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
         ) {
             set(settings.copy(badgesPlain = it))
         }
+        // Community "Fusion" badge packs (Nuvio's format): while one is on, its pre-styled pictures replace the chips
+        // above on source rows. Only meaningful with the chip set on, so it sits under it. The sheet is hoisted to the
+        // screen's top level (as the other sheets are) so it overlays the whole screen rather than the scrolled panel.
+        if (settings.qualityChips) Section(
+            "Fusion badge URLs",
+            "Import Nuvio-style badge packs; while one is on, their pictures replace the chips above on source rows.",
+            info = "Community badge packs in Nuvio's \"Fusion\" format: each is a JSON file of pre-styled picture badges " +
+                "and the release-name rules that pick them. Import up to three by URL; while a pack is on, a source row " +
+                "shows its matched pictures (resolution, HDR, codec, audio, source) in place of the chips above, and with " +
+                "no pack imported the chips show. The pictures are code and images from whoever made the pack, so only import URLs you trust.",
+        ) {
+            FusionManageButton { showFusionBadges = true }
+        }
 
         // "Genres on the home screen" is gone from here (the owner's choice); the choice already made still stands.
         // Read by the lists opened from Home (a genre's, a row's "See all"); kept app-wide, as the phone's taste.
@@ -1708,6 +1723,9 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
         }
     }
     }
+
+    // The Fusion badge URLs import sheet (Appearance → Fusion badge URLs), over the whole screen as every other sheet.
+    if (showFusionBadges) FusionBadgesSheet(watch) { showFusionBadges = false }
 
     // The ⓘ next to any setting: its full explanation, up from the bottom as every other sheet.
     info?.let { (t, b) ->

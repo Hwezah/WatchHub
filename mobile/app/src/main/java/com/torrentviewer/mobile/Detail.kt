@@ -841,7 +841,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                 // The cast icon at the far right, as wide as the back button so a centred name sits in the true middle;
                 // an empty 40dp box on phones with no Cast keeps that balance. Casts the same default pick as the big Play.
                 Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                    CastControl(resolve = { castResult() }, onNote = { watch.notes.tryEmit(it) }, size = 26.dp)
+                    CastControl(resolve = { castResult() }, onNote = { watch.notes.tryEmit(it) }, size = 23.dp)
                 }
             }
         } else {
@@ -1392,8 +1392,19 @@ fun Source(hit: Hit, modifier: Modifier = Modifier, runtimeSeconds: Double = 0.0
                 // as plain pipe-separated text with no backgrounds.
                 val chipsMode by com.torrentviewer.core.SettingsStore.value.collectAsState()
                 if (chipsMode.qualityChips) {
-                    val chips = remember(hit.release) { com.torrentviewer.core.streamChips(hit.release) }
-                    if (chips.isNotEmpty()) QualityChips(chips, chipsMode.badgesPlain, Modifier.padding(top = 4.dp))
+                    // With a Fusion badge pack on (Settings → Appearance → Fusion badge URLs), its pre-styled pictures
+                    // replace the built-in chips here. fusion is null only when no pack is enabled — then the chips show;
+                    // a non-null but empty list means the row matched no badge, so it shows nothing.
+                    val fusionPacks by com.torrentviewer.core.FusionStore.packs.collectAsState()
+                    val fusion = remember(hit.release, fusionPacks) {
+                        fusionPacks.filter { it.enabled }.takeIf { it.isNotEmpty() }?.let { com.torrentviewer.core.fusionBadgesFor(hit.release, it) }
+                    }
+                    if (fusion != null) {
+                        if (fusion.isNotEmpty()) FusionBadgeRow(fusion, Modifier.padding(top = 4.dp))
+                    } else {
+                        val chips = remember(hit.release) { com.torrentviewer.core.streamChips(hit.release) }
+                        if (chips.isNotEmpty()) QualityChips(chips, chipsMode.badgesPlain, Modifier.padding(top = 4.dp))
+                    }
                 } else {
                     val qualityTags = remember(hit.release) { com.torrentviewer.core.streamTags(hit.release) }
                     if (qualityTags.isNotEmpty()) Text(
