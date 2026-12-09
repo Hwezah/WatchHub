@@ -85,6 +85,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -848,7 +849,11 @@ private fun TabBar(tab: Tab, onTab: (Tab) -> Unit, allTabs: Boolean, labels: Boo
     val rows = if (allTabs) navTabs(true).chunked(4) else listOf(navTabs(false))
     val perRow = if (allTabs) 4 else 6
     val withLabels = allTabs || labels
-    Column(Modifier.fillMaxWidth().background(Ink.bg).grain().navigationBarsPadding()) {
+    Column(
+        Modifier.fillMaxWidth().background(Ink.bg)
+            .then(if (NavGlass.gradient) Modifier.background(Brush.verticalGradient(0f to Ink.accent.copy(alpha = if (Ink.isDark) 0.28f else 0.16f), 0.9f to Color.Transparent)) else Modifier)
+            .grain().navigationBarsPadding(),
+    ) {
     rows.forEach { row ->
     Row(Modifier.fillMaxWidth().height(if (withLabels) 54.dp else 48.dp)) {
         row.forEach { t ->
@@ -894,13 +899,18 @@ private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifie
             // Flat, no edge (the owner's choice). Light theme: a deeper paper than the page, so it reads apart from it.
             // Glass: what scrolls behind blurred and tinted with the bar's colour, part see-through (Settings → Appearance).
             .then(
-                if (NavGlass.glass && haze != null) Modifier.hazeEffect(
-                    haze,
-                    dev.chrisbanes.haze.HazeStyle(
-                        backgroundColor = Ink.bg, tint = dev.chrisbanes.haze.HazeTint(face.copy(alpha = if (Ink.isDark) 0.82f else 0.55f)),
-                        blurRadius = 26.dp, noiseFactor = 0.06f, fallbackTint = dev.chrisbanes.haze.HazeTint(face.copy(alpha = if (Ink.isDark) 0.97f else 0.92f)),
-                    ),
-                ) else Modifier.background(face).grain(),
+                when {
+                    NavGlass.glass && haze != null -> Modifier.hazeEffect(
+                        haze,
+                        dev.chrisbanes.haze.HazeStyle(
+                            backgroundColor = Ink.bg, tint = dev.chrisbanes.haze.HazeTint(face.copy(alpha = if (Ink.isDark) 0.82f else 0.55f)),
+                            blurRadius = 26.dp, noiseFactor = 0.06f, fallbackTint = dev.chrisbanes.haze.HazeTint(face.copy(alpha = if (Ink.isDark) 0.97f else 0.92f)),
+                        ),
+                    )
+                    NavGlass.gradient -> Modifier.background(face)
+                        .background(Brush.verticalGradient(0f to Ink.accent.copy(alpha = if (Ink.isDark) 0.32f else 0.20f), 0.85f to Color.Transparent)).grain()
+                    else -> Modifier.background(face).grain()
+                },
             )
             .border(1.dp, edge, RoundedCornerShape(20.dp))
             // A little more room above, below and between the rows (the owner's choice).
@@ -963,13 +973,18 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
             .then(if (Ink.isDark) Modifier else Modifier.shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f)))
             .clip(shape)
             .then(
-                if (NavGlass.glass && haze != null) Modifier.hazeEffect(
-                    haze,
-                    dev.chrisbanes.haze.HazeStyle(
-                        backgroundColor = Ink.bg, tint = dev.chrisbanes.haze.HazeTint(face.copy(alpha = if (Ink.isDark) 0.82f else 0.55f)),
-                        blurRadius = 26.dp, noiseFactor = 0.06f, fallbackTint = dev.chrisbanes.haze.HazeTint(face.copy(alpha = if (Ink.isDark) 0.97f else 0.92f)),
-                    ),
-                ) else Modifier.background(face).grain(),
+                when {
+                    NavGlass.glass && haze != null -> Modifier.hazeEffect(
+                        haze,
+                        dev.chrisbanes.haze.HazeStyle(
+                            backgroundColor = Ink.bg, tint = dev.chrisbanes.haze.HazeTint(face.copy(alpha = if (Ink.isDark) 0.82f else 0.55f)),
+                            blurRadius = 26.dp, noiseFactor = 0.06f, fallbackTint = dev.chrisbanes.haze.HazeTint(face.copy(alpha = if (Ink.isDark) 0.97f else 0.92f)),
+                        ),
+                    )
+                    NavGlass.gradient -> Modifier.background(face)
+                        .background(Brush.verticalGradient(0f to Ink.accent.copy(alpha = if (Ink.isDark) 0.32f else 0.20f), 0.85f to Color.Transparent)).grain()
+                    else -> Modifier.background(face).grain()
+                },
             )
             .border(1.dp, edge, shape)
             // All four paddings identical (the owner's ask): the theme dot is a corner overlay below, so it adds no

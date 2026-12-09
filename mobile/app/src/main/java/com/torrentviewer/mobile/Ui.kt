@@ -1066,12 +1066,13 @@ object NavActive {
 }
 
 /**
- * The floating tab bar's surface (Settings → Appearance): "Frosted" (the app's grained colour, as it was) or "Glass"
- * — what scrolls behind it blurred live and tinted, as Nuvio's bar. The bar's shape stays the same either way.
+ * The floating tab bar's surface (Settings → Appearance): "Frosted" (the app's grained colour, as it was), "Glass"
+ * — what scrolls behind it blurred live and tinted, as Nuvio's bar — or "Gradient", the bar's face washed with the
+ * accent, brightest along its top edge and fading down, as Discover's. The bar's shape stays the same either way.
  */
 object NavGlass {
     private const val KEY = "navGlass"
-    val CHOICES = listOf("Frosted", "Glass")
+    val CHOICES = listOf("Frosted", "Glass", "Gradient")
     var style by androidx.compose.runtime.mutableStateOf(com.torrentviewer.core.Kv.global(KEY)?.takeIf { it in CHOICES } ?: "Frosted")
         private set
 
@@ -1081,6 +1082,7 @@ object NavGlass {
     }
 
     val glass get() = style == "Glass"
+    val gradient get() = style == "Gradient"
 }
 
 object HeaderEdge {

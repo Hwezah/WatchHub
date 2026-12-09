@@ -1581,9 +1581,10 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
             set(settings.copy(navLabels = it))
         }
 
-        Section("Tab Bar Look", "Frosted: the bar's own colour with the app's grain. Glass: what scrolls behind it shows through, blurred (Android 12 and later).",
+        Section("Tab Bar Look", "Frosted: the bar's own colour with grain. Glass: what scrolls behind shows through, blurred. Gradient: washed with the accent.",
             info = "How the tab bar's background is drawn. Frosted paints the bar in its own colour with the app's subtle grain. Glass lets " +
-                "whatever scrolls behind the bar show through, blurred — this needs Android 12 or later and falls back to Frosted on older phones.",
+                "whatever scrolls behind the bar show through, blurred — this needs Android 12 or later and falls back to Frosted on older phones. " +
+                "Gradient washes the bar's face with your accent colour, brightest along the top edge and fading down.",
         ) {
             BarChoices(NavGlass.CHOICES, NavGlass.CHOICES.indexOf(NavGlass.style)) { NavGlass.choose(NavGlass.CHOICES[it]) }
         }
