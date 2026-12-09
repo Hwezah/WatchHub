@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -1060,7 +1061,9 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
         // The light/dark flip: a plain accent dot overlaid in the top-right corner. It's a sibling of the icon row, so it
         // takes no layout space and leaves the four paddings equal. Its 16dp tap target overflows the 7dp dot for easy hits.
         Box(
-            Modifier.align(Alignment.TopEnd).requiredSize(16.dp).clip(CircleShape)
+            // Nudged up and out into the corner padding (the owner's ask) so the dot sits in the middle of the pill's
+            // padding band rather than at the inner edge, clear of the icon row.
+            Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = (-7).dp).requiredSize(16.dp).clip(CircleShape)
                 .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {
                     val s = com.torrentviewer.core.SettingsStore.value.value
                     com.torrentviewer.core.SettingsStore.save(s.copy(themeMode = if (Ink.isDark) "light" else "dark"))
