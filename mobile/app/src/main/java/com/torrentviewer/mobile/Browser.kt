@@ -82,6 +82,15 @@ class BTab(val id: Long, val incognito: Boolean = false) {
     /** The window a page opened for this tab ([catchPopup]), already loading: taken as the tab's own page, not reloaded. */
     @SuppressLint("StaticFieldLeak")
     var adopt: WebView? = null
+
+    /**
+     * The page's saved back/forward history ([WebView.saveState]), kept when its WebView is given back to free memory
+     * or when its renderer crashes. On rebuild the new page restores it, so the whole history survives and Back still
+     * walks it — without this a restored tab had an empty history and Back did nothing (or closed the tab). Consumed
+     * (restored, then cleared) when the page is remade; cleared when the viewer types a fresh address, so a stale
+     * history is never restored over what they just asked for.
+     */
+    @Volatile var state: android.os.Bundle? = null
 }
 
 /** A page bookmarked or visited. */
@@ -353,6 +362,8 @@ object Browser {
     private fun revive(t: BTab, url: String) {
         if (t !in tabs) return
         kill(t)
+        // A fresh load of [url], not the old history restored over it: the page that wouldn't start is the one to drop.
+        t.state = null
         t.url = url
         t.openedAt = System.currentTimeMillis()
         rebuilt++
@@ -373,7 +384,13 @@ object Browser {
 
     private fun trimPages(keep: BTab) {
         val live = tabs.filter { it.web != null && it !== keep }.sortedByDescending { it.usedAt }
-        live.drop(MAX_LIVE - 1).forEach { kill(it) }
+        live.drop(MAX_LIVE - 1).forEach { saveState(it); kill(it) }
+    }
+
+    /** Keep [t]'s back/forward history before its page is given back or destroyed, so a rebuild restores it ([view]). */
+    private fun saveState(t: BTab) {
+        val w = t.web ?: return
+        runCatching { android.os.Bundle().let { if (w.saveState(it) != null) t.state = it } }
     }
 
     /**
@@ -725,7 +742,15 @@ object Browser {
         t.adopt = null
         val w = adopted ?: WebView(context).also { prepare(it, t.incognito) }
         finishView(w, t)
-        if (t.url.isNotEmpty() && adopted == null) w.loadUrl(t.url)
+        if (adopted == null) {
+            // A page given back for memory (or a crashed one) is rebuilt with its whole history, so Back still walks it;
+            // restoreState reloads the current page itself. Only a fresh load (no saved history) falls back to the URL.
+            val saved = t.state
+            t.state = null
+            if (saved == null || w.restoreState(saved) == null) {
+                if (t.url.isNotEmpty()) w.loadUrl(t.url)
+            }
+        }
         // What the adopted window got to before it was watched: its address, title and progress.
         if (adopted != null) {
             adopted.url?.takeIf { it.isNotBlank() && it != "about:blank" }?.let { t.url = it }
@@ -808,6 +833,8 @@ object Browser {
             override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
                 // A video full screen goes with its page: not left frozen over the app.
                 if (fullScreen) runCatching { exitFull?.invoke() }
+                // Keep the back/forward history across the crash, so the rebuilt page can restore it and Back still works.
+                runCatching { android.os.Bundle().let { if (view.saveState(it) != null) t.state = it } }
                 dead += view
                 runCatching { (view.parent as? ViewGroup)?.removeView(view) }
                 runCatching { view.destroy() }
@@ -1131,7 +1158,8 @@ object Browser {
         val w = tab.web
         tab.openedAt = System.currentTimeMillis()
         tab.stopped = null
-        if (w != null && w !in dead) { w.loadUrl(target); watchStart(tab, target) } else { tab.web = null; tab.url = target; rebuilt++ }
+        // A typed address loads fresh, so a rebuilt page starts on it, not on an old restored history.
+        if (w != null && w !in dead) { w.loadUrl(target); watchStart(tab, target) } else { tab.web = null; tab.state = null; tab.url = target; rebuilt++ }
     }
 
     /** Dark pages: Android's own darkening of light sites, with the app's dark theme. */
