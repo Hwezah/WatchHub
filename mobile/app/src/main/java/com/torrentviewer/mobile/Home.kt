@@ -751,24 +751,27 @@ private fun HeroCover(pager: PagerState, slides: List<com.torrentviewer.core.Her
     val wide = isWide()
     val height = if (wide) (LocalConfiguration.current.screenHeightDp * 0.82f).dp
     else (LocalConfiguration.current.screenWidthDp * 1.10f).dp + if (HeaderEdge.fade) 0.dp else 150.dp
-    // Small peek: the centre poster is big and the neighbours show only as thin slivers at the edges (the owner's ask).
-    val peek = if (wide) 72.dp else 20.dp
+    // Real flanking cards: the owner wants to see the next and previous slide on either side, filling the side margins
+    // rather than peeking as thin slivers. A wide content padding reserves that margin, and the neighbours are barely
+    // downscaled so they fill it (a card's worth of art each side) instead of leaving an empty gap.
+    val peek = if (wide) 96.dp else 46.dp
     HorizontalPager(
         pager, Modifier.fillMaxWidth().height(height).statusBarsPadding(),
-        contentPadding = PaddingValues(horizontal = peek), pageSpacing = 8.dp,
+        contentPadding = PaddingValues(horizontal = peek), pageSpacing = 10.dp,
         key = { slides.getOrNull(it)?.title?.imdb ?: it },
     ) { page ->
         val slide = slides.getOrNull(page) ?: return@HorizontalPager
-        // 0 at the centred card, 1 at a full page away: the neighbours shrink and dim harder by how far off-centre they
-        // sit, so the big centre stands alone and the swipe reads as a glide rather than a jump.
+        // 0 at the centred card, 1 at a full page away: the neighbours shrink and dim a touch by how far off-centre they
+        // sit, so the centre still reads as the main card and the swipe glides. Kept gentle (0.9 / 0.55) so the side
+        // cards stay large enough to fill the margin rather than shrinking into a sliver with a gap beside them.
         val off = kotlin.math.abs((pager.currentPage - page) + pager.currentPageOffsetFraction).coerceIn(0f, 1f)
         HeroCoverCard(
             slide, onOpen, onOrder,
             Modifier.fillMaxSize().graphicsLayer {
-                val s = androidx.compose.ui.util.lerp(0.84f, 1f, 1f - off)
+                val s = androidx.compose.ui.util.lerp(0.9f, 1f, 1f - off)
                 scaleX = s
                 scaleY = s
-                alpha = androidx.compose.ui.util.lerp(0.4f, 1f, 1f - off)
+                alpha = androidx.compose.ui.util.lerp(0.55f, 1f, 1f - off)
             },
         )
     }
@@ -791,7 +794,17 @@ private fun HeroCoverCard(slide: com.torrentviewer.core.HeroSlide, onOpen: (Titl
     val release = releaseOf(tmdb, t.isSeries)
     val openTarget: () -> Unit = { slide.order?.let(onOrder) ?: onOpen(t) }
     Box(modifier.clip(RoundedCornerShape(16.dp)).background(Ink.surface).clickable(remember { MutableInteractionSource() }, indication = null) { openTarget() }) {
-        art?.let { Artwork(it, t.title, Modifier.fillMaxSize().bottomScrim(0.4f, topFade = false), fill = false) }
+        art?.let { Artwork(it, t.title, Modifier.fillMaxSize(), fill = false) }
+        // A shadow cast up from the foot of the card, not a fade into the surface: the art stays visible and the facts
+        // sit on a darkened base. (bottomScrim ate the art's alpha, so the bottom read as a flat tint — the owner's note.)
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.5f).background(
+                Brush.verticalGradient(
+                    0f to Color.Transparent, 0.4f to Color.Black.copy(alpha = 0.35f),
+                    0.75f to Color.Black.copy(alpha = 0.7f), 1f to Color.Black.copy(alpha = 0.9f),
+                ),
+            ),
+        )
         slide.order?.let { FranchiseTag(it, Modifier.align(Alignment.TopStart).padding(14.dp)) }
         Tap(openTarget, Modifier.align(Alignment.Center), shape = CircleShape) { Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Color.White, size = 112.dp) }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
