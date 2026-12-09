@@ -386,15 +386,17 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
     }
 
     /**
-     * A film's one-tap Download opens the "Download file" sheet on the best savable direct link (the owner's ask: show
-     * the grab with Download-now and Add-to-queue, not just a toast that downloads in the background). Only when nothing
-     * direct is loaded yet (or there are only torrents) does it fall back to the old search-and-pick flow.
+     * A film's Download opens the full source-actions sheet (share, copy link, add to queue, download, play, mirrors…)
+     * already pointed at the default pick — the smallest direct-download file at the resolution and format set in
+     * Settings → Preferred download ([preferredPick] over the direct, savable links). The owner's ask: not a one-tap
+     * grab, but that same sheet a source row's ⋯ gives, opened on the preferred link. Only when nothing direct is
+     * loaded yet (or there are only torrents) does it fall back to the search-and-pick flow.
      */
     fun grabFilm() {
         val prefs = downloadPrefs()
         val savable = allowedHits((hits?.takeIf { !busy && episode == null }).orEmpty()).filter { it.direct && canSave(it) }
         val best = preferredPick(savable, prefs) ?: savable.firstOrNull()
-        if (best != null) fileFor = best to null else askFilm = true
+        if (best != null) actions = best to null else askFilm = true
     }
 
     /** An episode's ⬇: first, which downloader; then the release Settings → Preferred download picks. */
@@ -668,8 +670,9 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         // Green tick for My List, red heart for Like — each fills its disc when on.
                         Action(if (inList) L.drawable.lucide_ic_check else L.drawable.lucide_ic_plus, if (inList) "Listed" else "My Listing", { SavedStore.toggle(title) }, modifier = share, on = inList, onColor = Ink.accent)
                         Action(L.drawable.lucide_ic_heart, if (liked) "Liked" else "Like", { SavedStore.toggle(title, "favorite") }, modifier = share, on = liked, onColor = Ink.accent)
-                        // A film's one-tap download (the owner's choice), by Settings → Preferred download: the smallest reasonable
-                        // file at that resolution and format, from every source, links and torrents alike ([preferredPick]).
+                        // A film's Download opens the source-actions sheet (share, copy link, add to queue, download, play…)
+                        // on the default pick: the smallest direct-download file at the resolution and format set in
+                        // Settings → Preferred download ([grabFilm]).
                         if (!title.isSeries) Action(R.drawable.ic_download, "Download", { grabFilm() }, tint = Ink.download, modifier = share)
                         // Always here: Cinemeta's trailer, else TMDB's, played in the card over the page.
                         Action(L.drawable.lucide_ic_film, "Trailer", {
