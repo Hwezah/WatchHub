@@ -614,11 +614,22 @@ object Browser {
         http.newCall(b.build()).execute().use { r -> if (r.isSuccessful) r.body?.string() else null }
     }.getOrNull()
 
-    /** [url]'s size by a HEAD request; -1 unknown. */
+    /** [url]'s size: a HEAD first, then a one-byte ranged GET when that gives none; -1 unknown. */
     private fun sizeOf(url: String, headers: Map<String, String>): Long = runCatching {
         val b = okhttp3.Request.Builder().url(url).head()
         headers.forEach { (k, v) -> runCatching { b.header(k, v) } }
-        http.newCall(b.build()).execute().use { r -> if (r.isSuccessful) r.header("Content-Length")?.toLongOrNull() ?: -1 else -1 }
+        val head = http.newCall(b.build()).execute().use { r -> if (r.isSuccessful) r.header("Content-Length")?.toLongOrNull() ?: -1 else -1 }
+        if (head > 0) return@runCatching head
+        // Many CDNs don't answer HEAD, or send no length on it. A one-byte ranged GET comes back "206 Content-Range:
+        // bytes 0-0/<total>", so the size is read from the header without pulling the body.
+        val g = okhttp3.Request.Builder().url(url).header("Range", "bytes=0-0")
+        headers.forEach { (k, v) -> runCatching { g.header(k, v) } }
+        http.newCall(g.build()).execute().use { r ->
+            if (!r.isSuccessful) -1L
+            else r.header("Content-Range")?.substringAfterLast('/')?.trim()?.toLongOrNull()
+                ?: r.header("Content-Length")?.toLongOrNull()?.takeIf { r.code != 206 }
+                ?: -1L
+        }
     }.getOrDefault(-1)
 
     private fun lengthOf(sec: Double): String {
@@ -687,7 +698,8 @@ object Browser {
      * one file, not whole segments), or a HEAD that gives no length.
      */
     private fun estimateHlsSize(playlist: String, playlistUrl: String, headers: Map<String, String>): Long? {
-        if (playlist.contains("#EXT-X-BYTERANGE", ignoreCase = true)) return null
+        // Byte-range segments write their own lengths in the playlist: sum them for an exact size, no HEAD needed.
+        com.torrentviewer.core.hlsByteRangeTotal(playlist)?.let { return it }
         val segments = playlist.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.toList()
         val first = segments.firstOrNull() ?: return null
         val count = Regex("""#EXTINF""").findAll(playlist).count().coerceAtLeast(segments.size)

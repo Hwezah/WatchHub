@@ -81,6 +81,26 @@ fun isTorrentSource(url: String): Boolean {
 fun magnetFor(hash: String, name: String) =
     withTrackers("magnet:?xt=urn:btih:$hash&dn=${java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20")}")
 
+/**
+ * The exact media size of a byte-range HLS playlist, read straight from the text: each segment carries its length in
+ * an `#EXT-X-BYTERANGE:<length>[@<offset>]` tag, and the init map in an `#EXT-X-MAP:...BYTERANGE="<length>[@<offset>]"`,
+ * so the sizes are already there — no per-segment HEAD needed, which is what the browser otherwise falls back to and
+ * which byte-range streams don't answer usefully (every segment is one sub-range of a single big file). Null when the
+ * playlist has no byte-range tag at all (an ordinary playlist, sized by a segment HEAD instead).
+ */
+fun hlsByteRangeTotal(playlist: String): Long? {
+    val seg = Regex("""#EXT-X-BYTERANGE:(\d+)""", RegexOption.IGNORE_CASE)
+    val map = Regex("""#EXT-X-MAP:[^\r\n]*BYTERANGE="?(\d+)""", RegexOption.IGNORE_CASE)
+    var total = 0L
+    var any = false
+    playlist.lineSequence().forEach { raw ->
+        val line = raw.trim()
+        seg.find(line)?.let { total += it.groupValues[1].toLong(); any = true }
+        map.find(line)?.let { total += it.groupValues[1].toLong(); any = true }
+    }
+    return if (any) total else null
+}
+
 /* -------------------------------------------------------------- episodes */
 
 data class Ep(val season: Int, val episode: Int)
