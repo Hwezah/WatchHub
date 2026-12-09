@@ -841,7 +841,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                 // The cast icon at the far right, as wide as the back button so a centred name sits in the true middle;
                 // an empty 40dp box on phones with no Cast keeps that balance. Casts the same default pick as the big Play.
                 Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                    CastControl(resolve = { castResult() }, onNote = { watch.notes.tryEmit(it) }, size = 20.dp)
+                    CastControl(resolve = { castResult() }, onNote = { watch.notes.tryEmit(it) }, size = 26.dp)
                 }
             }
         } else {
