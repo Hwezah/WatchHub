@@ -1127,7 +1127,7 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
                         // it hangs just off the corner: clear of the filled squircle, and well clear of the bar's edges. Its
                         // 16dp tap target overflows the 7dp dot for easy hits; it's drawn last, so it takes taps there.
                         if (t == Tab.SETTINGS) Box(
-                            Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-7).dp).requiredSize(16.dp).clip(CircleShape)
+                            Modifier.align(Alignment.TopEnd).offset(x = 1.dp, y = (-2).dp).requiredSize(16.dp).clip(CircleShape)
                                 .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {
                                     val s = com.torrentviewer.core.SettingsStore.value.value
                                     com.torrentviewer.core.SettingsStore.save(s.copy(themeMode = if (Ink.isDark) "light" else "dark"))
