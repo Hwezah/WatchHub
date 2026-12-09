@@ -563,7 +563,7 @@ private fun Hero(pager: PagerState, slides: List<com.torrentviewer.core.HeroSlid
             if (wide) {
                 Box(open) {
                     art?.let { Artwork(it, t.title, Modifier.align(Alignment.TopEnd).fillMaxWidth(0.72f).fillMaxHeight().then(if (HeaderEdge.fade) Modifier.heroScrims() else Modifier), fill = false) }
-                    if (slide.order != null) FranchiseTag(slide.order, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = EDGE + 8.dp, top = 8.dp))
+                    slide.order?.let { FranchiseTag(it, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = EDGE + 8.dp, top = 8.dp)) }
                     Column(Modifier.align(Alignment.CenterStart).padding(start = EDGE + 8.dp, top = 40.dp).widthIn(max = 380.dp)) {
                         TitleMark(t, Modifier.widthIn(max = 300.dp), maxHeight = 72.dp, style = Type.display)
                         Facts(t.copy(genres = t.genres.take(2)), Modifier.padding(top = 12.dp), release = release)
@@ -578,7 +578,7 @@ private fun Hero(pager: PagerState, slides: List<com.torrentviewer.core.HeroSlid
                     // The picture runs down to where the buttons start: the logo and facts sit on its foot.
                     Box(Modifier.fillMaxWidth().weight(1f)) {
                         art?.let { Artwork(it, t.title, Modifier.fillMaxSize(), fill = false) }
-                        if (slide.order != null) FranchiseTag(slide.order, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(EDGE))
+                        slide.order?.let { FranchiseTag(it, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(EDGE)) }
                         Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = EDGE, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(Modifier.widthIn(max = 280.dp), contentAlignment = Alignment.Center) {
                                 TitleMark(t, maxHeight = 84.dp, style = Type.display.copy(textAlign = TextAlign.Center), centred = true)
@@ -601,7 +601,7 @@ private fun Hero(pager: PagerState, slides: List<com.torrentviewer.core.HeroSlid
             } else {
                 Box(open) {
                     art?.let { Artwork(it, t.title, Modifier.fillMaxSize().bottomScrim(0.35f), fill = false) }
-                    if (slide.order != null) FranchiseTag(slide.order, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(EDGE))
+                    slide.order?.let { FranchiseTag(it, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(EDGE)) }
                     if (isPortraitPhone()) Tap(openTarget, Modifier.align(Alignment.Center), shape = CircleShape) { Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Ink.accent, size = 104.dp) }
                     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = EDGE, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.widthIn(max = 280.dp), contentAlignment = Alignment.Center) {
@@ -692,7 +692,7 @@ private fun HeroCard(slide: com.torrentviewer.core.HeroSlide, modifier: Modifier
     val openTarget: () -> Unit = { slide.order?.let(onOrder) ?: onOpen(t) }
     Box(modifier.clip(RoundedCornerShape(16.dp)).background(Ink.surface).clickable(remember { MutableInteractionSource() }, indication = null) { openTarget() }) {
         art?.let { Artwork(it, t.title, Modifier.fillMaxSize().bottomScrim(0.4f), fill = false) }
-        if (slide.order != null) FranchiseTag(slide.order, Modifier.align(Alignment.TopStart).padding(14.dp))
+        slide.order?.let { FranchiseTag(it, Modifier.align(Alignment.TopStart).padding(14.dp)) }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.widthIn(max = 280.dp), contentAlignment = Alignment.Center) {
                 TitleMark(t, maxHeight = 76.dp, style = Type.display.copy(textAlign = TextAlign.Center), centred = true)
