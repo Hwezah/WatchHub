@@ -717,9 +717,21 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
                     pillShown && OpenSheets.count == 0,
                     Modifier.align(Alignment.BottomCenter),
                     enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
-                ) { PillBar(tab, choose, haze = haze.takeIf { glass }, allTabs = settings.navAllTabs, combineWeb = settings.navCombineWeb) }
+                ) {
+                // Gradient: no bar of its own — the page runs under plain icons, and a black scrim rising from the bottom
+                // of the content makes them pop (the owner's choice). The other looks are the framed floating pill.
+                if (NavGlass.gradient) GradientBar(tab, choose, allTabs = settings.navAllTabs, combineWeb = settings.navCombineWeb)
+                else PillBar(tab, choose, haze = haze.takeIf { glass }, allTabs = settings.navAllTabs, combineWeb = settings.navCombineWeb)
+            }
                 // A Tube video dropped down keeps playing here, above the bar; a tap opens it again in Tube.
                 if (TubeSession.playing.isEmpty()) TubeMiniPlayer(onOpen = { tab = Tab.YOUTUBE; TubeSession.expand() })
+            }
+        } else if (NavGlass.gradient) {
+            // Gradient with the fixed bar: the page runs to the bottom edge and the plain icons sit over it on a black
+            // scrim, same as the floating look (the owner's choice: no bar background anywhere in Gradient).
+            Box(Modifier.fillMaxSize()) {
+                host(body)
+                if (tab != Tab.BROWSER) GradientBar(tab, choose, Modifier.align(Alignment.BottomCenter), allTabs = settings.navAllTabs, combineWeb = settings.navCombineWeb)
             }
         } else {
             Column(Modifier.fillMaxSize()) {
@@ -859,7 +871,6 @@ private fun TabBar(tab: Tab, onTab: (Tab) -> Unit, allTabs: Boolean, labels: Boo
     val withLabels = allTabs || labels
     Column(
         Modifier.fillMaxWidth().background(Ink.bg)
-            .then(if (NavGlass.gradient) Modifier.background(Brush.verticalGradient(0f to Ink.accent.copy(alpha = if (Ink.isDark) 0.28f else 0.16f), 0.9f to Color.Transparent)) else Modifier)
             .grain().navigationBarsPadding(),
     ) {
     rows.forEach { row ->
@@ -885,6 +896,46 @@ private fun TabBar(tab: Tab, onTab: (Tab) -> Unit, allTabs: Boolean, labels: Boo
         repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
     }
     }
+    }
+}
+
+/**
+ * The "Gradient" look: the nav has no surface of its own. The page runs full height behind it; plain icons sit at the
+ * bottom over a black scrim that rises out of the page's foot, so they read over whatever is scrolling past (the owner's
+ * choice — no capsule, no panel, no accent wash; white for the tab you're on, dimmed white for the rest). Honours "Show
+ * every tab" (two rows of four) and the combined web slot (long-press swaps YouTube ⇄ Browser), same as the other looks.
+ */
+@Composable
+private fun GradientBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifier, allTabs: Boolean, combineWeb: Boolean) {
+    val rows = if (allTabs) navTabs(true, combineWeb).chunked(4) else listOf(navTabs(false, combineWeb))
+    val perRow = if (allTabs) 4 else (rows.firstOrNull()?.size ?: 6)
+    Column(
+        // The scrim fills the whole node — behind the system nav bar too (background before the inset) — fading from clear
+        // at the top to near-black at the foot; the icons then get the nav-bar inset so they sit clear of it.
+        modifier.fillMaxWidth()
+            .background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.92f)))
+            .navigationBarsPadding()
+            .padding(top = 44.dp),
+    ) {
+        rows.forEach { row ->
+            Row(Modifier.fillMaxWidth().height(if (allTabs) 50.dp else 56.dp)) {
+                row.forEach { t ->
+                    val on = t == tab
+                    val shared = combineWeb && (t == Tab.YOUTUBE || t == Tab.BROWSER)
+                    Tap(
+                        { onTab(t) }, Modifier.weight(1f).fillMaxHeight(), RoundedCornerShape(0.dp),
+                        onLongClick = if (shared) ({ val next = NavWebSlot.other; NavWebSlot.swap(); onTab(next) }) else null,
+                        longClickLabel = if (shared) "Switch to ${NavWebSlot.other.label}" else null,
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Lc(t.icon, tint = if (on) Color.White else Color.White.copy(alpha = 0.55f), size = 24.dp)
+                        }
+                    }
+                }
+                // A short row (a kids profile has no Addons) keeps its cells a quarter wide.
+                repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
     }
 }
 
@@ -920,8 +971,6 @@ private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifie
                             blurRadius = 26.dp, noiseFactor = 0.06f, fallbackTint = dev.chrisbanes.haze.HazeTint(face.copy(alpha = if (Ink.isDark) 0.97f else 0.92f)),
                         ),
                     )
-                    NavGlass.gradient -> Modifier.background(face)
-                        .background(Brush.verticalGradient(0f to Ink.accent.copy(alpha = if (Ink.isDark) 0.32f else 0.20f), 0.85f to Color.Transparent)).grain()
                     else -> Modifier.background(face).grain()
                 },
             )
@@ -999,8 +1048,6 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
                             blurRadius = 26.dp, noiseFactor = 0.06f, fallbackTint = dev.chrisbanes.haze.HazeTint(face.copy(alpha = if (Ink.isDark) 0.97f else 0.92f)),
                         ),
                     )
-                    NavGlass.gradient -> Modifier.background(face)
-                        .background(Brush.verticalGradient(0f to Ink.accent.copy(alpha = if (Ink.isDark) 0.32f else 0.20f), 0.85f to Color.Transparent)).grain()
                     else -> Modifier.background(face).grain()
                 },
             )
