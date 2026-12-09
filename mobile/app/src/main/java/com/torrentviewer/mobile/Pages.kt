@@ -1648,6 +1648,14 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
         ) {
             set(settings.copy(qualityChips = it))
         }
+        // Only meaningful with the chip set on: strip the plates and show the same labels as plain pipe-separated text.
+        if (settings.qualityChips) ToggleSection(
+            "Plain badges", "Drop the chip backgrounds — the same labels as plain text, their colours kept, separated by pipes.", settings.badgesPlain,
+            info = "With Community quality badges on, this removes the little coloured plates behind each badge. The same labels " +
+                "(resolution, HDR/DV, codec, audio, source) still show, keeping their colours, laid out as plain pipe-separated text.",
+        ) {
+            set(settings.copy(badgesPlain = it))
+        }
 
         // "Genres on the home screen" is gone from here (the owner's choice); the choice already made still stands.
         // Read by the lists opened from Home (a genre's, a row's "See all"); kept app-wide, as the phone's taste.

@@ -1354,26 +1354,6 @@ fun Source(hit: Hit, modifier: Modifier = Modifier, runtimeSeconds: Double = 0.0
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                // The quality the release names beyond its resolution (the pills above already sort by that). Two looks,
-                // by Settings → Appearance → Quality badges: the default is Dolby Vision / HDR / HEVC as plain orange
-                // text, pipe-separated, on one line that scrolls if it overflows (and holds still while the list is being
-                // scrolled, as the name does). "Community" shows the fuller coloured chip set — resolution, HDR/DV, codec,
-                // audio and source — wrapping onto a second line when there are many.
-                val chipsMode by com.torrentviewer.core.SettingsStore.value.collectAsState()
-                if (chipsMode.qualityChips) {
-                    val chips = remember(hit.release) { com.torrentviewer.core.streamChips(hit.release) }
-                    if (chips.isNotEmpty()) QualityChips(chips, Modifier.padding(top = 4.dp))
-                } else {
-                    val qualityTags = remember(hit.release) { com.torrentviewer.core.streamTags(hit.release) }
-                    if (qualityTags.isNotEmpty()) Text(
-                        qualityTags.joinToString("  |  "),
-                        if (scrolling) Modifier.padding(top = 3.dp)
-                        else Modifier.padding(top = 3.dp).basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 2000, spacing = androidx.compose.foundation.MarqueeSpacing(28.dp), velocity = 40.dp),
-                        style = Type.meta.copy(fontSize = 11.sp, color = Ink.warn, fontWeight = FontWeight.Bold),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
                 Text(
                     // A film's scope is "Episode" only by default — it says nothing there. Seeds are on the right, highlighted.
                     listOfNotNull(
@@ -1386,6 +1366,27 @@ fun Source(hit: Hit, modifier: Modifier = Modifier, runtimeSeconds: Double = 0.0
                     Modifier.padding(top = 2.dp),
                     style = Type.meta.copy(color = Ink.faint, fontSize = 12.sp),
                 )
+                // The quality the release names beyond its resolution (the pills above already sort by that), on the last
+                // line of the row (the owner's choice). Looks, by Settings → Appearance → Quality badges: the default is
+                // Dolby Vision / HDR / HEVC as plain orange text, pipe-separated, on one line that scrolls if it overflows
+                // (and holds still while the list is being scrolled, as the name does). "Community" shows the fuller set —
+                // resolution, HDR/DV, codec, audio and source — as coloured chips, or, with "Plain badges" on, the same set
+                // as plain pipe-separated text with no backgrounds.
+                val chipsMode by com.torrentviewer.core.SettingsStore.value.collectAsState()
+                if (chipsMode.qualityChips) {
+                    val chips = remember(hit.release) { com.torrentviewer.core.streamChips(hit.release) }
+                    if (chips.isNotEmpty()) QualityChips(chips, chipsMode.badgesPlain, Modifier.padding(top = 4.dp))
+                } else {
+                    val qualityTags = remember(hit.release) { com.torrentviewer.core.streamTags(hit.release) }
+                    if (qualityTags.isNotEmpty()) Text(
+                        qualityTags.joinToString("  |  "),
+                        if (scrolling) Modifier.padding(top = 3.dp)
+                        else Modifier.padding(top = 3.dp).basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 2000, spacing = androidx.compose.foundation.MarqueeSpacing(28.dp), velocity = 40.dp),
+                        style = Type.meta.copy(fontSize = 11.sp, color = Ink.warn, fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             Spacer(Modifier.width(10.dp))
             // A direct link says nothing here: only what tells sources apart (a torrent's health, TorBox, another app).
@@ -1410,26 +1411,33 @@ fun Source(hit: Hit, modifier: Modifier = Modifier, runtimeSeconds: Double = 0.0
 /** The fuller "community" quality chips on a source row, each tinted by its kind; wraps onto a second line when many. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun QualityChips(chips: List<com.torrentviewer.core.StreamChip>, modifier: Modifier = Modifier) {
+private fun QualityChips(chips: List<com.torrentviewer.core.StreamChip>, plain: Boolean = false, modifier: Modifier = Modifier) {
+    // The core names a kind, not a colour; the UI maps it to an Ink token so both themes stay in hand.
+    fun tintOf(kind: com.torrentviewer.core.ChipKind) = when (kind) {
+        com.torrentviewer.core.ChipKind.RES -> Ink.accent
+        com.torrentviewer.core.ChipKind.HDR -> Ink.warn
+        com.torrentviewer.core.ChipKind.CODEC -> Ink.good
+        com.torrentviewer.core.ChipKind.AUDIO -> Ink.text
+        com.torrentviewer.core.ChipKind.SOURCE -> Ink.muted
+    }
     androidx.compose.foundation.layout.FlowRow(
         modifier,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (plain) 0.dp else 4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        chips.forEach { chip ->
-            // The core names a kind, not a colour; the UI maps it to an Ink token so both themes stay in hand.
-            val tint = when (chip.kind) {
-                com.torrentviewer.core.ChipKind.RES -> Ink.accent
-                com.torrentviewer.core.ChipKind.HDR -> Ink.warn
-                com.torrentviewer.core.ChipKind.CODEC -> Ink.good
-                com.torrentviewer.core.ChipKind.AUDIO -> Ink.text
-                com.torrentviewer.core.ChipKind.SOURCE -> Ink.muted
+        chips.forEachIndexed { i, chip ->
+            val tint = tintOf(chip.kind)
+            if (plain) {
+                // Plain: the same labels, their colour kept, but no plate — separated by pipes like the default tags.
+                if (i > 0) Text("  |  ", style = Type.meta.copy(fontSize = 10.sp, color = Ink.faint, fontWeight = FontWeight.Bold))
+                Text(chip.label, style = Type.meta.copy(fontSize = 11.sp, color = tint, fontWeight = FontWeight.Bold))
+            } else {
+                Text(
+                    chip.label,
+                    Modifier.clip(RoundedCornerShape(3.dp)).background(tint.copy(alpha = 0.14f)).padding(horizontal = 6.dp, vertical = 1.dp),
+                    style = Type.meta.copy(fontSize = 10.sp, color = tint, fontWeight = FontWeight.Bold),
+                )
             }
-            Text(
-                chip.label,
-                Modifier.clip(RoundedCornerShape(3.dp)).background(tint.copy(alpha = 0.14f)).padding(horizontal = 6.dp, vertical = 1.dp),
-                style = Type.meta.copy(fontSize = 10.sp, color = tint, fontWeight = FontWeight.Bold),
-            )
         }
     }
 }

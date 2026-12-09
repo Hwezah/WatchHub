@@ -452,18 +452,26 @@ fun ReleasesSheet(all: List<Item>, watch: Watch, onDismiss: () -> Unit) {
 @Composable
 private fun GenreTile(name: String, kind: String, key: String, onOpen: () -> Unit) {
     val posters by produceState<List<String>>(emptyList(), key) {
-        value = (Meta.peekCatalog(kind, key) ?: Meta.catalog(kind, key)).orEmpty().mapNotNull { it.poster }.distinct().take(3)
+        value = (Meta.peekCatalog(kind, key) ?: Meta.catalog(kind, key)).orEmpty().mapNotNull { it.poster }.distinct().take(4)
     }
+    // A fourth poster, if there is one, sits behind as the tile's own art, so it doesn't repeat the fan's top card.
+    val back = posters.getOrNull(3) ?: posters.firstOrNull()
+    val fan = posters.take(3)
     Tap(onOpen, Modifier.width(220.dp).aspectRatio(16f / 9f), RoundedCornerShape(6.dp)) {
-        Box(Modifier.fillMaxSize().background(Ink.surface), contentAlignment = Alignment.Center) {
-            // The fan sits above the name strip; the tilts and sideways offsets grow symmetrically from the top card.
-            if (posters.isNotEmpty()) {
+        Box(Modifier.fillMaxSize().background(Ink.surface)) {
+            // The back inlay: a genre poster filling the tile, cropped — not a plain panel (the owner's ask).
+            back?.let { Artwork(it, name, Modifier.fillMaxSize()) }
+            // Fade it to black on the left, under the name, so the text reads cleanly; a lighter foot across the whole tile.
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.88f), 0.55f to Color.Black.copy(alpha = 0.3f), 1f to Color.Transparent)))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.6f))))
+            // The fan, moved to the right of the tile (the owner's ask); the tilts grow symmetrically from the top card.
+            if (fan.isNotEmpty()) {
                 val spread = listOf(0f, -12f, 12f)
-                Box(Modifier.padding(bottom = 16.dp), contentAlignment = Alignment.Center) {
-                    posters.indices.reversed().forEach { i ->
+                Box(Modifier.align(Alignment.CenterEnd).padding(end = 20.dp), contentAlignment = Alignment.Center) {
+                    fan.indices.reversed().forEach { i ->
                         val tilt = spread.getOrElse(i) { 0f }
                         Artwork(
-                            posters[i], name,
+                            fan[i], name,
                             Modifier
                                 .offset(x = (tilt * 2.2f).dp, y = if (i == 0) 0.dp else 4.dp)
                                 .graphicsLayer { rotationZ = tilt }
@@ -474,7 +482,6 @@ private fun GenreTile(name: String, kind: String, key: String, onOpen: () -> Uni
                     }
                 }
             }
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.78f))))
             Text(
                 sentenceCase(name), Modifier.align(Alignment.BottomStart).padding(12.dp),
                 // The app's own type, as its rows' names are: no capitals all through, no spacing out, not heavy.

@@ -22,4 +22,18 @@ class SettingsNavTest {
         assertTrue(s.navAllTabs)
         assertTrue(s.navCombineWeb)
     }
+
+    @Test fun badgeStyleDefaultsAndReads() {
+        assertFalse("quality chips default off", SettingsStore.fromJson(JSONObject()).qualityChips)
+        assertFalse("plain badges default off", SettingsStore.fromJson(JSONObject()).badgesPlain)
+        val s = SettingsStore.fromJson(JSONObject().put("qualityChips", true).put("badgesPlain", true))
+        assertTrue(s.qualityChips)
+        assertTrue(s.badgesPlain)
+    }
+
+    @Test fun heroStyleDefaultsToSlideAndMapsLegacyEmpty() {
+        assertEquals("default is slide now", "slide", SettingsStore.fromJson(JSONObject()).heroStyle)
+        assertEquals("legacy empty reads as slide", "slide", SettingsStore.fromJson(JSONObject().put("heroStyle", "")).heroStyle)
+        assertEquals("cover is kept", "cover", SettingsStore.fromJson(JSONObject().put("heroStyle", "cover")).heroStyle)
+    }
 }
