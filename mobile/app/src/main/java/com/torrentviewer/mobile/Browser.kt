@@ -55,6 +55,10 @@ class BTab(val id: Long, val incognito: Boolean = false) {
     @Volatile var ua: String = ""
     /** A jump to another site that was stopped, offered with "Open anyway". */
     var stopped by mutableStateOf<String?>(null)
+    /** The main page's load failed (no DNS, connection reset, a timeout, an HTTP or TLS error): the reason to show over
+     *  the blank, with Retry — WebView otherwise leaves a silent white page with the address still in the bar. Cleared
+     *  when a new load starts or a page paints. */
+    var failed by mutableStateOf<String?>(null)
     /** One address let through after "Open anyway". */
     var pass: String? = null
     /**
@@ -106,6 +110,8 @@ object Browser {
     val canBack: Boolean get() = tab.canBack
     /** Whether the current tab has a page visibly painted: false means blank, loading or a dead black page. */
     val painted: Boolean get() = tab.painted
+    /** Why the current tab's main page failed to load, to show over the blank with Retry; null when it loaded. */
+    val failed: String? get() = tab.failed
     val found get() = tab.found
 
     /** Count up as a page scrolls down or up: the app's floating tab bar hides and comes back with them. */
@@ -420,6 +426,26 @@ object Browser {
         // As if typed: through the block list too.
         t.openedAt = System.currentTimeMillis()
         t.web?.loadUrl(u)
+    }
+
+    /** Try the failed page again: clear the note and reload the tab's address (a dead page is remade, [reload]). */
+    fun retry() {
+        tab.failed = null
+        reload()
+    }
+
+    /**
+     * A WebView load error as a plain sentence for the blank-page note. [code] is a WebViewClient.ERROR_* value;
+     * [desc] is WebView's own description, kept as a fallback for the ones we don't name.
+     */
+    private fun errorText(code: Int, desc: String): String = when (code) {
+        WebViewClient.ERROR_HOST_LOOKUP -> "Couldn't find that site — check the address, or your connection."
+        WebViewClient.ERROR_CONNECT, WebViewClient.ERROR_IO -> "Couldn't reach the site. It may be down, or your connection dropped."
+        WebViewClient.ERROR_TIMEOUT -> "The site took too long to respond."
+        WebViewClient.ERROR_FAILED_SSL_HANDSHAKE -> "Couldn't set up a secure connection to the site."
+        WebViewClient.ERROR_UNSUPPORTED_SCHEME -> "This link isn't a web page the browser can open."
+        WebViewClient.ERROR_TOO_MANY_REQUESTS -> "The site is getting too many requests — try again in a moment."
+        else -> desc.takeIf { it.isNotBlank() }?.let { "The page couldn't be loaded ($it)." } ?: "The page couldn't be loaded."
     }
 
     private fun blockedHost(host: String): Boolean {
@@ -829,6 +855,7 @@ object Browser {
                 t.painted = false
                 t.blocked = 0
                 t.stopped = null
+                t.failed = null
                 nav(t, view)
             }
 
@@ -836,6 +863,9 @@ object Browser {
             override fun onPageCommitVisible(view: WebView, url: String) {
                 // The page has actually put pixels on screen now: the shell may let its nav slide away as it's read.
                 t.painted = true
+                // Something did paint, so there's no blank to explain — drop any earlier load-error note (a failed
+                // sub-resource can report through here while the page itself rendered).
+                t.failed = null
                 if (blockAds) runCatching { view.evaluateJavascript(AdBlock.HIDE_SCRIPT, null) }
             }
 
@@ -852,6 +882,26 @@ object Browser {
             override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
                 t.url = if (url == "about:blank") "" else url
                 nav(t, view)
+            }
+
+            // The main page failed to load (no DNS, refused, a timeout, a TLS handshake): WebView otherwise leaves a
+            // silent white page with the address still in the bar. Say why, with Retry. Resource and sub-frame errors
+            // (an ad script, a broken image) don't blank the page, so they're ignored.
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
+                if (!request.isForMainFrame) return
+                val desc = runCatching { error.description?.toString() }.getOrNull().orEmpty()
+                // A load we stopped ourselves (a blocked jump, a link taken as a download) aborts — not a failure to report.
+                if ("ERR_ABORTED" in desc || request.url.toString() == t.stopped) return
+                t.loading = false
+                t.failed = errorText(runCatching { error.errorCode }.getOrDefault(0), desc)
+            }
+
+            // A bad or untrusted certificate. The safe default is to never proceed, so the page stays blank — say so
+            // instead of leaving it silently white.
+            override fun onReceivedSslError(view: WebView, handler: android.webkit.SslErrorHandler, error: android.net.http.SslError) {
+                handler.cancel()
+                t.loading = false
+                t.failed = "This site's security certificate couldn't be trusted, so the page wasn't opened."
             }
         }
         w.webChromeClient = object : WebChromeClient() {

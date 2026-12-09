@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -127,6 +128,28 @@ fun BrowserScreen() {
                     else "Search or type an address above. Videos a page plays show up under the green download mark.",
                     Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
                 )
+            }
+            // The main page failed to load: over the blank WebView, say why with a Try Again — so a dropped connection
+            // or a dead site reads as a problem to retry, not a silent white page with the address still in the bar.
+            Browser.failed?.let { why ->
+                Box(Modifier.fillMaxSize().background(Ink.bg).grain(), contentAlignment = Alignment.Center) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Lc(L.drawable.lucide_ic_cloud_off, tint = Ink.muted, size = 34.dp)
+                        Text(
+                            why, Modifier.padding(top = 14.dp), style = Type.body.copy(color = Ink.text),
+                            textAlign = TextAlign.Center,
+                        )
+                        Tap({ Browser.retry() }, Modifier.padding(top = 18.dp), RoundedCornerShape(10.dp)) {
+                            Row(Modifier.frosted(RoundedCornerShape(10.dp)).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Lc(L.drawable.lucide_ic_rotate_cw, tint = Ink.accent, size = 16.dp)
+                                Text("  Try Again", style = Type.label.copy(color = Ink.accent, fontWeight = FontWeight.SemiBold))
+                            }
+                        }
+                    }
+                }
             }
         }
 
