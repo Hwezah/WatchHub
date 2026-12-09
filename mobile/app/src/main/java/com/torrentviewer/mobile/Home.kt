@@ -802,8 +802,8 @@ private fun HeroCover(slides: List<com.torrentviewer.core.HeroSlide>, onOpen: (T
         )
     }
         // Dots under the carousel, one per slide (the loop's page read modulo the slides), the current one filled.
+        val active = ((pager.currentPage % count) + count) % count
         if (loop) {
-            val active = ((pager.currentPage % count) + count) % count
             Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
                 repeat(count) { i ->
                     val on = i == active
@@ -811,7 +811,34 @@ private fun HeroCover(slides: List<com.torrentviewer.core.HeroSlide>, onOpen: (T
                 }
             }
         }
+        // The centred card's synopsis, under the carousel (below the art, not on it — the owner's ask). A crossfade swaps
+        // it as the centre changes, so the text follows whichever card you've landed on.
+        androidx.compose.animation.Crossfade(slides[active], label = "heroSynopsis") { s -> HeroSynopsis(s) }
     }
+}
+
+/**
+ * The centred Coverflow card's synopsis, shown under the carousel (below the art, not on it — the owner's ask). It loads
+ * the plot the way the card loads its picture: the cached title first, then the full /meta fills it in. No plot, no row.
+ */
+@Composable
+private fun HeroSynopsis(slide: com.torrentviewer.core.HeroSlide) {
+    val start = slide.title
+    val cached = remember(start.imdb) { Meta.peekTitle(start.imdb, start.kind) }
+    var plot by remember(start.imdb) { mutableStateOf((cached ?: start).plot) }
+    LaunchedEffect(start.imdb) {
+        if (!plot.isNullOrBlank()) return@LaunchedEffect
+        Meta.title(start.imdb, start.kind)?.plot?.let { plot = it }
+    }
+    val text = plot?.trim().orEmpty()
+    if (text.isEmpty()) return
+    Text(
+        text,
+        Modifier.fillMaxWidth().padding(top = 16.dp).padding(horizontal = EDGE),
+        style = Type.body.copy(textAlign = TextAlign.Center),
+        maxLines = 3,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 /** One Coverflow card: the slide's picture (grey at a neighbour, full colour at the centre by [saturation]), logo, facts and the big round play; a tap plays it. */

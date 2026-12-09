@@ -826,7 +826,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
                         // Addons was its own tab; it lives here now (hidden for a kids profile, as the tab was).
                         if (Kids.on) null else Entry(L.drawable.lucide_ic_puzzle, "Addons", "Stremio addons and CloudStream plugins", "addons sources stremio cloudstream plugins repo repository streams", onClick = onAddons),
                         Entry(L.drawable.lucide_ic_link, "Integrations", "Simkl and MDBList", "tracking watched sync") { page = "Integrations" },
-                        Entry(L.drawable.lucide_ic_key, "Services", "SubDL and TorBox keys", "subtitles api") { page = "Services" },
+                        Entry(L.drawable.lucide_ic_settings, "Services", "SubDL and TorBox keys", "subtitles api") { page = "Services" },
                         Entry(L.drawable.lucide_ic_sparkles, "AI Search", "Describe a film or show; your AI names it", "ai claude gemini chatgpt openai deepseek openrouter describe") { page = "AI Search" },
                     ),
                     listOf(
