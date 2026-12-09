@@ -717,10 +717,12 @@ fun BottomSheet(
  * The art itself fades out, eased, rather than a flat page colour being painted over it:
  * that colour has none of the page's grain, and showed as a band where the hero ended.
  */
-fun Modifier.bottomScrim(from: Float = 0.45f): Modifier = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+fun Modifier.bottomScrim(from: Float = 0.45f, topFade: Boolean = true): Modifier = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
     drawContent()
-    val top = size.height * 0.28f
-    drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.7f), 0.5f to Color.Black.copy(alpha = 0.3f), 1f to Color.Transparent, endY = top), size = Size(size.width, top))
+    if (topFade) {
+        val top = size.height * 0.28f
+        drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.7f), 0.5f to Color.Black.copy(alpha = 0.3f), 1f to Color.Transparent, endY = top), size = Size(size.width, top))
+    }
     val start = size.height * from
     drawRect(
         Brush.verticalGradient(

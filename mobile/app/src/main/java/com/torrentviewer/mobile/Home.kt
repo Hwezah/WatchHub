@@ -550,7 +550,7 @@ private fun Hero(pager: PagerState, slides: List<com.torrentviewer.core.HeroSlid
     // Clean line, upright: the facts and buttons sit under the picture, so the hero grows by their room and the
     // picture keeps its full height (the owner's choice: a tall poster area).
     val height = if (wide) (LocalConfiguration.current.screenHeightDp * 0.82f).dp
-    else (LocalConfiguration.current.screenWidthDp * 1.22f).dp + if (HeaderEdge.fade) 0.dp else 158.dp
+    else (LocalConfiguration.current.screenWidthDp * 1.14f).dp + if (HeaderEdge.fade) 0.dp else 158.dp
     Box(Modifier.fillMaxWidth().height(height)) {
         HorizontalPager(pager, Modifier.fillMaxSize(), key = { slides.getOrNull(it)?.title?.imdb ?: it }) { page ->
             val slide = slides.getOrNull(page) ?: return@HorizontalPager
@@ -609,7 +609,7 @@ private fun Hero(pager: PagerState, slides: List<com.torrentviewer.core.HeroSlid
                             }
                         }
                         // The play on the poster, in the accent (the owner's choice), as a title's page does it.
-                        if (isPortraitPhone()) Tap(openTarget, Modifier.align(Alignment.Center), shape = CircleShape) { Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Ink.accent, size = 104.dp) }
+                        if (isPortraitPhone()) Tap(openTarget, Modifier.align(Alignment.Center), shape = CircleShape) { Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Color.White, size = 112.dp) }
                     }
                     // The facts on the page, under the picture's edge, not over the picture (the owner's choice).
                     Facts(t.copy(genres = t.genres.take(2)), Modifier.padding(start = EDGE, end = EDGE, top = 14.dp), centred = isPortraitPhone(), release = release)
@@ -617,9 +617,9 @@ private fun Hero(pager: PagerState, slides: List<com.torrentviewer.core.HeroSlid
                 }
             } else {
                 Box(open) {
-                    art?.let { Artwork(it, t.title, Modifier.fillMaxSize().bottomScrim(0.35f), fill = false) }
+                    art?.let { Artwork(it, t.title, Modifier.fillMaxSize().bottomScrim(0.35f, topFade = false), fill = false) }
                     slide.order?.let { FranchiseTag(it, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(EDGE)) }
-                    if (isPortraitPhone()) Tap(openTarget, Modifier.align(Alignment.Center), shape = CircleShape) { Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Ink.accent, size = 104.dp) }
+                    if (isPortraitPhone()) Tap(openTarget, Modifier.align(Alignment.Center), shape = CircleShape) { Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Color.White, size = 112.dp) }
                     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = EDGE, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.widthIn(max = 280.dp), contentAlignment = Alignment.Center) {
                             TitleMark(t, maxHeight = 84.dp, style = Type.display.copy(textAlign = TextAlign.Center), centred = true)
@@ -654,7 +654,7 @@ private fun HeroStack(slides: List<com.torrentviewer.core.HeroSlide>, onOpen: (T
     LaunchedEffect(cur, count) { delay(8000); if (count > 1) idx = (cur + 1) % count }
     val wide = isWide()
     val height = if (wide) (LocalConfiguration.current.screenHeightDp * 0.78f).dp
-    else (LocalConfiguration.current.screenWidthDp * 1.16f).dp + if (HeaderEdge.fade) 0.dp else 150.dp
+    else (LocalConfiguration.current.screenWidthDp * 1.10f).dp + if (HeaderEdge.fade) 0.dp else 150.dp
     val depth = minOf(3, count - 1)
     val peek = 12.dp
     val cardH = height - peek * depth
@@ -714,11 +714,11 @@ private fun HeroCard(slide: com.torrentviewer.core.HeroSlide, modifier: Modifier
             }
             .clickable(remember { MutableInteractionSource() }, indication = null) { openTarget() },
     ) {
-        art?.let { Artwork(it, t.title, Modifier.fillMaxSize().bottomScrim(0.4f), fill = false) }
+        art?.let { Artwork(it, t.title, Modifier.fillMaxSize().bottomScrim(0.4f, topFade = false), fill = false) }
         slide.order?.let { FranchiseTag(it, Modifier.align(Alignment.TopStart).padding(14.dp)) }
         // The big round play on the poster, in the accent — the same billboard play the sliding hero uses, not a labelled
         // "Watch" pill (the owner's choice: the big in-hero play, on the stacked card too).
-        Tap(openTarget, Modifier.align(Alignment.Center), shape = CircleShape) { Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Ink.accent, size = 96.dp) }
+        Tap(openTarget, Modifier.align(Alignment.Center), shape = CircleShape) { Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Color.White, size = 112.dp) }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.widthIn(max = 280.dp), contentAlignment = Alignment.Center) {
                 TitleMark(t, maxHeight = 76.dp, style = Type.display.copy(textAlign = TextAlign.Center), centred = true)
@@ -743,25 +743,25 @@ private fun HeroCover(pager: PagerState, slides: List<com.torrentviewer.core.Her
     }
     val wide = isWide()
     val height = if (wide) (LocalConfiguration.current.screenHeightDp * 0.82f).dp
-    else (LocalConfiguration.current.screenWidthDp * 1.16f).dp + if (HeaderEdge.fade) 0.dp else 150.dp
-    // How far the neighbours peek in from each side; a touch of spacing keeps the cards from touching.
-    val peek = if (wide) 96.dp else 40.dp
+    else (LocalConfiguration.current.screenWidthDp * 1.10f).dp + if (HeaderEdge.fade) 0.dp else 150.dp
+    // Small peek: the centre poster is big and the neighbours show only as thin slivers at the edges (the owner's ask).
+    val peek = if (wide) 72.dp else 20.dp
     HorizontalPager(
         pager, Modifier.fillMaxWidth().height(height).statusBarsPadding(),
-        contentPadding = PaddingValues(horizontal = peek), pageSpacing = 12.dp,
+        contentPadding = PaddingValues(horizontal = peek), pageSpacing = 8.dp,
         key = { slides.getOrNull(it)?.title?.imdb ?: it },
     ) { page ->
         val slide = slides.getOrNull(page) ?: return@HorizontalPager
-        // 0 at the centred card, 1 at a full page away: the neighbours shrink and dim by how far off-centre they sit, so
-        // the swipe reads as a glide rather than a jump.
+        // 0 at the centred card, 1 at a full page away: the neighbours shrink and dim harder by how far off-centre they
+        // sit, so the big centre stands alone and the swipe reads as a glide rather than a jump.
         val off = kotlin.math.abs((pager.currentPage - page) + pager.currentPageOffsetFraction).coerceIn(0f, 1f)
         HeroCoverCard(
             slide, onOpen, onOrder,
             Modifier.fillMaxSize().graphicsLayer {
-                val s = androidx.compose.ui.util.lerp(0.9f, 1f, 1f - off)
+                val s = androidx.compose.ui.util.lerp(0.84f, 1f, 1f - off)
                 scaleX = s
                 scaleY = s
-                alpha = androidx.compose.ui.util.lerp(0.5f, 1f, 1f - off)
+                alpha = androidx.compose.ui.util.lerp(0.4f, 1f, 1f - off)
             },
         )
     }
@@ -784,9 +784,9 @@ private fun HeroCoverCard(slide: com.torrentviewer.core.HeroSlide, onOpen: (Titl
     val release = releaseOf(tmdb, t.isSeries)
     val openTarget: () -> Unit = { slide.order?.let(onOrder) ?: onOpen(t) }
     Box(modifier.clip(RoundedCornerShape(16.dp)).background(Ink.surface).clickable(remember { MutableInteractionSource() }, indication = null) { openTarget() }) {
-        art?.let { Artwork(it, t.title, Modifier.fillMaxSize().bottomScrim(0.4f), fill = false) }
+        art?.let { Artwork(it, t.title, Modifier.fillMaxSize().bottomScrim(0.4f, topFade = false), fill = false) }
         slide.order?.let { FranchiseTag(it, Modifier.align(Alignment.TopStart).padding(14.dp)) }
-        Tap(openTarget, Modifier.align(Alignment.Center), shape = CircleShape) { Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Ink.accent, size = 96.dp) }
+        Tap(openTarget, Modifier.align(Alignment.Center), shape = CircleShape) { Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Color.White, size = 112.dp) }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.widthIn(max = 280.dp), contentAlignment = Alignment.Center) {
                 TitleMark(t, maxHeight = 76.dp, style = Type.display.copy(textAlign = TextAlign.Center), centred = true)

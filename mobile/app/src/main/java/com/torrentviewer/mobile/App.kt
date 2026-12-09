@@ -870,8 +870,9 @@ private fun TabBar(tab: Tab, onTab: (Tab) -> Unit, allTabs: Boolean, labels: Boo
     val perRow = if (allTabs) 4 else (rows.firstOrNull()?.size ?: 6)
     val withLabels = allTabs || labels
     Column(
+        // A little room above and below the icons so the flat bar isn't cramped against its edges (the owner's ask).
         Modifier.fillMaxWidth().background(Ink.bg)
-            .grain().navigationBarsPadding(),
+            .grain().padding(top = 10.dp, bottom = 6.dp).navigationBarsPadding(),
     ) {
     rows.forEach { row ->
     Row(Modifier.fillMaxWidth().height(if (withLabels) 54.dp else 48.dp)) {
@@ -886,7 +887,7 @@ private fun TabBar(tab: Tab, onTab: (Tab) -> Unit, allTabs: Boolean, labels: Boo
                 Box {
                     if (on) Box(Modifier.align(Alignment.TopCenter).width(22.dp).height(3.dp).clip(RoundedCornerShape(bottomStart = 2.dp, bottomEnd = 2.dp)).background(Ink.accent))
                     Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Lc(t.icon, tint = if (on) Ink.text else Ink.faint, size = 22.dp)
+                        Lc(t.icon, tint = if (on) Ink.text else Ink.faint, size = if (t == Tab.YOUTUBE) 25.dp else 22.dp)
                         if (withLabels) Text(t.label, Modifier.padding(top = 3.dp), style = Type.meta.copy(fontSize = 11.sp, color = if (on) Ink.text else Ink.faint, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium))
                     }
                 }
@@ -928,7 +929,7 @@ private fun GradientBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Mod
                         longClickLabel = if (shared) "Switch to ${NavWebSlot.other.label}" else null,
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Lc(t.icon, tint = if (on) Color.White else Color.White.copy(alpha = 0.55f), size = 24.dp)
+                            Lc(t.icon, tint = if (on) Color.White else Color.White.copy(alpha = 0.55f), size = if (t == Tab.YOUTUBE) 27.dp else 24.dp)
                         }
                     }
                 }
@@ -1016,7 +1017,7 @@ private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifie
                                     .then(if (on && NavActive.style != "Accent") Modifier.grain() else Modifier)
                                     .padding(horizontal = 20.dp, vertical = 8.dp),
                                 contentAlignment = Alignment.Center,
-                            ) { Lc(t.icon, tint = if (on) NavActive.tint else Ink.muted, size = 24.dp) }
+                            ) { Lc(t.icon, tint = if (on) NavActive.tint else Ink.muted, size = if (t == Tab.YOUTUBE) 27.dp else 24.dp) }
                         }
                     }
                 }
@@ -1082,7 +1083,7 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
                                 .then(if (on && NavActive.style != "Accent") Modifier.grain() else Modifier)
                                 .padding(horizontal = 12.dp, vertical = 9.dp),
                             contentAlignment = Alignment.Center,
-                        ) { Lc(t.icon, tint = if (on) NavActive.tint else Ink.muted, size = 23.dp) }
+                        ) { Lc(t.icon, tint = if (on) NavActive.tint else Ink.muted, size = if (t == Tab.YOUTUBE) 26.dp else 23.dp) }
                     }
                 }
             }
@@ -1128,7 +1129,7 @@ private fun NavRail(tab: Tab, who: Profile, onTab: (Tab) -> Unit, onProfile: () 
                 Box {
                     if (on) Box(Modifier.align(Alignment.CenterStart).width(3.dp).height(22.dp).clip(RoundedCornerShape(2.dp)).background(Ink.accent))
                     Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Lc(t.icon, tint = if (on) Ink.text else Ink.faint, size = 22.dp)
+                        Lc(t.icon, tint = if (on) Ink.text else Ink.faint, size = if (t == Tab.YOUTUBE) 25.dp else 22.dp)
                         Text(t.label, Modifier.padding(top = 3.dp), style = Type.meta.copy(fontSize = 11.sp, color = if (on) Ink.text else Ink.faint, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium))
                     }
                 }

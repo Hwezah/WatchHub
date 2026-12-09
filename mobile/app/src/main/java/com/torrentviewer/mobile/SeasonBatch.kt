@@ -457,7 +457,7 @@ fun BatchSheet(title: Title, season: Int, say: (String) -> Unit, onDismiss: () -
             // The Download button's size and shape, in the plain translucent style.
             Button(
                 if (showPlan) "Hide what each episode gets" else "Show what each episode gets", { showPlan = !showPlan },
-                Modifier.padding(top = 14.dp).fillMaxWidth(), icon = L.drawable.lucide_ic_list_video,
+                Modifier.padding(top = 14.dp).fillMaxWidth(), icon = L.drawable.lucide_ic_list_video, tall = true,
             )
             // A light season pack (a torrent of the whole season at 720p, 450 MB an episode at most): one download instead of eight.
             val pack = remember(scan, prefs, magnetsGo) {
@@ -541,7 +541,7 @@ fun BatchSheet(title: Title, season: Int, say: (String) -> Unit, onDismiss: () -
             LaunchedEffect(chosen) { chosen?.let { chosen = null; send(it) } }
             if (!external && picks.isNotEmpty()) {
                 // Add beside Download, the same size: Add puts the episodes in the Downloads tab paused, Download starts them.
-                Row(Modifier.padding(top = 16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.padding(top = 16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     Button(
                         "Add", {
                             SeasonBatch.download(title, picks, paused = true)
