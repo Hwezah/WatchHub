@@ -848,6 +848,19 @@ private fun WatchPage(start: TubeVideo, onClose: () -> Unit, onOpen: (TubeVideo)
     // ask: never auto-played). Read once the details are in, so a slow channel fetch doesn't hold up the page.
     val following = remember(start.id) { mutableStateListOf<TubeVideo>() }
     val watchList = rememberLazyListState()
+    // The watch page's scroll drives the floating nav the same way the feed's does ([FeedScroll]): reading down the
+    // Up Next list hides it, a swipe down the screen brings it back (the owner's ask: it must show here too). Without
+    // this the page's own scroll never reached the shell, so the nav stayed hidden on a video.
+    val watchFeed = remember {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
+            ): androidx.compose.ui.geometry.Offset {
+                if (consumed.y > 2f || available.y > 8f) FeedScroll.up++ else if (consumed.y < -2f) FeedScroll.down++
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+        }
+    }
     val nearEnd by remember(start.id) { derivedStateOf { watchList.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= watchList.layoutInfo.totalItemsCount - 4 } ?: false } }
     LaunchedEffect(nearEnd, upNext.size) {
         if (!nearEnd || moreLoading || upNext.isEmpty()) return@LaunchedEffect
@@ -949,7 +962,7 @@ private fun WatchPage(start: TubeVideo, onClose: () -> Unit, onOpen: (TubeVideo)
             }
             if (!showFull) {
                 val v = d?.video ?: start
-                LazyColumn(Modifier.fillMaxSize().navigationBarsPadding(), state = watchList, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 40.dp)) {
+                LazyColumn(Modifier.fillMaxSize().nestedScroll(watchFeed).navigationBarsPadding(), state = watchList, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 40.dp)) {
                     item {
                         Column(Modifier.fillMaxWidth().clickable(remember { MutableInteractionSource() }, indication = null) { more = !more }) {
                             Text(v.title, style = Type.title.copy(fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 22.sp), maxLines = if (more) 6 else 2, overflow = TextOverflow.Ellipsis)
