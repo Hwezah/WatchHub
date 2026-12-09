@@ -22,16 +22,18 @@ class EpisodeMetaTest {
     }
 
     @Test fun timeLabelTightensWithSpace() {
-        assertEquals("1h:56", episodeTimeLabel("116 min", null))
-        assertEquals("1h 56m", episodeTimeLabel("116 min", null, wide = true))
-        assertEquals("56m", episodeTimeLabel("56 min", null))
-        assertEquals("1h", episodeTimeLabel("60 min", null))
-        assertEquals("2h", episodeTimeLabel("120 min", null, wide = true))
+        assertEquals("1h:56", episodeTimeLabel("116 min"))
+        assertEquals("1h 56m", episodeTimeLabel("116 min", wide = true))
+        assertEquals("56m", episodeTimeLabel("56 min"))
+        assertEquals("1h", episodeTimeLabel("60 min"))
+        assertEquals("2h", episodeTimeLabel("120 min", wide = true))
     }
 
-    @Test fun timeLabelFallsBackToSeries() {
-        assertEquals("58m", episodeTimeLabel(null, "58 min"))
-        assertNull(episodeTimeLabel(null, null))
+    @Test fun timeLabelShowsOnlyTheEpisodesOwnRuntime() {
+        // No series fallback: an episode without its own runtime shows nothing, rather than
+        // stamping the one series figure on every row and making them all look identical.
+        assertNull(episodeTimeLabel(null))
+        assertEquals("58m", episodeTimeLabel("58 min"))
     }
 
     @Test fun scoreLabelIsCompact() {

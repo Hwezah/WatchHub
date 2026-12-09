@@ -703,7 +703,6 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         ep,
                         number = n,
                         fallback = title.wide,
-                        seriesRuntime = title.runtime,
                         busy = busy && episode?.id == ep.id,
                         selected = episode?.id == ep.id,
                         seen = progress[Ep(ep.season, ep.episode)] ?: 0.0,
@@ -782,7 +781,6 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                     EpisodeRow(
                         ep,
                         fallback = title.wide,
-                        seriesRuntime = title.runtime,
                         busy = busy && episode?.id == ep.id,
                         selected = episode?.id == ep.id,
                         seen = progress[Ep(ep.season, ep.episode)] ?: 0.0,
@@ -1237,7 +1235,7 @@ private fun Pill(text: String, tint: Color) {
  * it plays the episode (the owner's choice); the ⓘ and sources buttons keep their own taps.
  */
 @Composable
-private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?, seriesRuntime: String? = null, busy: Boolean, selected: Boolean, seen: Double, saved: Boolean = false, modifier: Modifier, onPlay: () -> Unit, onSources: () -> Unit, onDownload: () -> Unit, onStory: () -> Unit) {
+private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?, busy: Boolean, selected: Boolean, seen: Double, saved: Boolean = false, modifier: Modifier, onPlay: () -> Unit, onSources: () -> Unit, onDownload: () -> Unit, onStory: () -> Unit) {
     Tap(onPlay, modifier.fillMaxWidth(), RoundedCornerShape(0.dp)) {
         Column(Modifier.padding(horizontal = EDGE, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1277,7 +1275,7 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                             // Date | time | rating, all on one line that never wraps — the compact forms (1h:56, R:8.4) keep them fitting.
                             val meta = listOfNotNull(
                                 ep.released?.take(10),
-                                com.torrentviewer.core.episodeTimeLabel(ep.runtime, seriesRuntime),
+                                com.torrentviewer.core.episodeTimeLabel(ep.runtime),
                                 com.torrentviewer.core.episodeScoreLabel(ep.rating),
                             ).joinToString("  |  ")
                             if (seen >= com.torrentviewer.core.WATCHED_AT) {

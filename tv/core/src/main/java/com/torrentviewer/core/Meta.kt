@@ -93,11 +93,13 @@ fun episodeRuntimeOf(v: JSONObject): String? = v.str("runtime") ?: v.str("durati
 
 /**
  * An episode's running time in the tightest form that still fits the row, since the date and rating share the line:
- * "1h 56m" at [wide], "1h:56" in the middle, "56m" under the hour. Falls back to the series' runtime when the
- * episode carries none. Null when neither has one.
+ * "1h 56m" at [wide], "1h:56" in the middle, "56m" under the hour. Null when the episode carries no own runtime.
+ * We deliberately do NOT fall back to the series' runtime: most catalogs (Cinemeta included) give no per-episode
+ * runtime, and stamping the one series figure on every row makes distinct episodes look identically long, which
+ * misleads more than it informs. Better to show nothing than the same wrong number on all of them.
  */
-fun episodeTimeLabel(episodeRuntime: String?, seriesRuntime: String?, wide: Boolean = false): String? {
-    val raw = episodeRuntime ?: seriesRuntime ?: return null
+fun episodeTimeLabel(episodeRuntime: String?, wide: Boolean = false): String? {
+    val raw = episodeRuntime ?: return null
     val mins = Regex("(\\d+)").find(raw.trim())?.groupValues?.get(1)?.toIntOrNull() ?: return raw.trim().takeIf { it.isNotEmpty() }
     if (mins <= 0) return null
     val h = mins / 60
