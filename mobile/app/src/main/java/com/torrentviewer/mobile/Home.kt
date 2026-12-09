@@ -308,7 +308,7 @@ fun HomeScreen(state: HomeState, watch: Watch, who: Profile, onOpen: (Title) -> 
                     else -> Hero(state.hero, slides, onOpen, onOrder)
                 }
             }
-            if (resumable.isNotEmpty() || fromStremio.isNotEmpty()) item(key = "resume") {
+            if (!settings.hideResume && (resumable.isNotEmpty() || fromStremio.isNotEmpty())) item(key = "resume") {
                 Rail("Continue Watching") {
                     LazyRow(state = state.row("resume"), contentPadding = PaddingValues(horizontal = EDGE), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(resumable, key = { it.uri }) { item ->

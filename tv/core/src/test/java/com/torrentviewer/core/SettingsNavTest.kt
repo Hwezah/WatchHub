@@ -31,6 +31,11 @@ class SettingsNavTest {
         assertTrue(s.badgesPlain)
     }
 
+    @Test fun hideResumeDefaultsOffAndReadsBack() {
+        assertFalse("Continue Watching shows by default", SettingsStore.fromJson(JSONObject()).hideResume)
+        assertTrue("stored hide is read back", SettingsStore.fromJson(JSONObject().put("hideResume", true)).hideResume)
+    }
+
     @Test fun heroStyleDefaultsToSlideAndMapsLegacyEmpty() {
         assertEquals("default is slide now", "slide", SettingsStore.fromJson(JSONObject()).heroStyle)
         assertEquals("legacy empty reads as slide", "slide", SettingsStore.fromJson(JSONObject().put("heroStyle", "")).heroStyle)

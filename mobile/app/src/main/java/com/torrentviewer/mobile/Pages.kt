@@ -1540,6 +1540,15 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
                 "alongside yours. Turn it off to see only what you set up: Continue Watching, My List and your addons' own catalogues, in " +
                 "your addon order. It changes what Home shows, never what you can search or open.",
         ) { set(settings.copy(builtInHome = it)) }
+        ToggleSection(
+            "Continue Watching row",
+            "The row of part-watched films and episodes near the top of Home. Off, it's hidden — your progress is still kept, " +
+                "and you can pick titles back up from their own pages or your library.",
+            !settings.hideResume,
+            info = "Shows the Continue Watching row on Home — the titles you've started but not finished, newest first, each resuming where " +
+                "you stopped. Turn it off to keep Home clear of it; nothing is forgotten, and any title still resumes from its own page or " +
+                "from your library.",
+        ) { set(settings.copy(hideResume = !it)) }
         val addons by Addons.list.collectAsState()
         val withRows = addons.filter { a -> a.on && a.catalogs.any { !it.required && it.showInHome } }
         Section(
