@@ -739,6 +739,28 @@ fun Modifier.heroShade(from: Float = 0.45f, topFade: Boolean = true): Modifier =
 }
 
 /**
+ * A black shade down the left and up from the foot of full-bleed hero artwork, so a title and facts laid over the left
+ * read in white in every theme — the wide (landscape / tablet) hero's backing, where the picture fills the whole width
+ * rather than sitting to one side. Like [heroShade] it never fades the art to the page colour (no washed-out band); it
+ * suits a hero that stands alone, not one with page content scrolling over it (a title page's backdrop), where fading
+ * into the page is what keeps that content legible.
+ */
+fun Modifier.heroShadeSide(): Modifier = drawWithContent {
+    drawContent()
+    val left = size.width * 0.6f
+    drawRect(
+        Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.85f), 0.3f to Color.Black.copy(alpha = 0.55f), 1f to Color.Transparent, endX = left),
+        size = Size(left, size.height),
+    )
+    val top = size.height * 0.55f
+    drawRect(
+        Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f), startY = top, endY = size.height),
+        topLeft = Offset(0f, top),
+        size = Size(size.width, size.height - top),
+    )
+}
+
+/**
  * Fades artwork into the page at the bottom, and darkens the top for the status bar.
  * The art itself fades out, eased, rather than a flat page colour being painted over it:
  * that colour has none of the page's grain, and showed as a band where the hero ended.

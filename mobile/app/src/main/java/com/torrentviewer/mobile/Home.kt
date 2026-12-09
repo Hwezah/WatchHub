@@ -79,7 +79,6 @@ import com.torrentviewer.core.Title
 import com.torrentviewer.core.TitleMark
 import com.torrentviewer.core.Type
 import com.torrentviewer.core.Watch
-import com.torrentviewer.core.heroScrims
 import com.torrentviewer.core.kindOfGenre
 import com.torrentviewer.core.left
 import com.torrentviewer.core.latestPerTitle
@@ -585,13 +584,20 @@ private fun Hero(pager: PagerState, slides: List<com.torrentviewer.core.HeroSlid
             // The whole billboard is tappable; the buttons keep their own taps.
             val open = Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, indication = null) { openTarget() }
             if (wide) {
+                // Fade on (landscape/tablet): the picture fills the width and a black shade down the left carries the white
+                // title and facts — no white fade into the page. Fade off keeps the clean look: the picture to one side,
+                // its text on the page in the page's ink.
+                val shade = HeaderEdge.fade
                 Box(open) {
-                    art?.let { Artwork(it, t.title, Modifier.align(Alignment.TopEnd).fillMaxWidth(0.72f).fillMaxHeight().then(if (HeaderEdge.fade) Modifier.heroScrims() else Modifier), fill = false) }
+                    art?.let {
+                        if (shade) Artwork(it, t.title, Modifier.fillMaxSize().heroShadeSide(), fill = false)
+                        else Artwork(it, t.title, Modifier.align(Alignment.TopEnd).fillMaxWidth(0.72f).fillMaxHeight(), fill = false)
+                    }
                     slide.order?.let { FranchiseTag(it, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = EDGE + 8.dp, top = 8.dp)) }
                     Column(Modifier.align(Alignment.CenterStart).padding(start = EDGE + 8.dp, top = 40.dp).widthIn(max = 380.dp)) {
                         TitleMark(t, Modifier.widthIn(max = 300.dp), maxHeight = 72.dp, style = Type.display)
-                        Facts(t.copy(genres = t.genres.take(2)), Modifier.padding(top = 12.dp), release = release)
-                        t.plot?.let { Text(it, Modifier.padding(top = 8.dp), style = Type.body.copy(color = Ink.text.copy(alpha = 0.78f)), maxLines = 3, overflow = TextOverflow.Ellipsis) }
+                        Facts(t.copy(genres = t.genres.take(2)), Modifier.padding(top = 12.dp), release = release, onDark = shade)
+                        t.plot?.let { Text(it, Modifier.padding(top = 8.dp), style = Type.body.copy(color = if (shade) Color.White.copy(alpha = 0.82f) else Ink.text.copy(alpha = 0.78f)), maxLines = 3, overflow = TextOverflow.Ellipsis) }
                         HeroButtons(t, inList, openTarget, slide.order, Modifier.padding(top = 16.dp))
                     }
                 }
