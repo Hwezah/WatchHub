@@ -479,6 +479,29 @@ private val CROSS = Regex("""(?<![\p{L}\p{N}])(\d{1,2})\s*x\s*(\d{1,4})(?![\p{L}
 private val SEASON_ONLY = Regex("""(?<![\p{L}\p{N}])(?:s|season\s*[.\-_]?\s*)(\d{1,2})(?![\p{L}\p{N}])""", RegexOption.IGNORE_CASE)
 private val EPISODE_ONLY = Regex("""(?<![\p{L}\p{N}])(?:e|(?:ep|episode)\s*[.\-_]?\s*)(\d{1,4})(?![\p{L}\p{N}])""", RegexOption.IGNORE_CASE)
 
+/** Release tags that mark where a scene name's real title ends: resolution, source, codec, audio, and the like. */
+private val RELEASE_TAG = Regex(
+    """(?i)(?<![\p{L}\p{N}])(2160p|1080p|720p|480p|360p|4k|uhd|web[-.\s]?dl|web[-.\s]?rip|webrip|web|bluray|blu[-.\s]?ray|brrip|bdrip|bdremux|hdrip|dvdrip|dvdscr|hdtv|hdcam|cam|ts|telesync|x264|x265|h[.\s]?264|h[.\s]?265|hevc|avc|xvid|divx|aac|ac3|eac3|dd[p+]?5|dts(?:[-.\s]?hd)?|truehd|atmos|remux|hdr10\+?|hdr|dv|dolby|imax|proper|repack|extended|unrated|multi|dual|dubbed|subbed)(?![\p{L}\p{N}])""",
+)
+
+/**
+ * A readable name from a scene/release filename, for a download that has no clean title from metadata:
+ * "The.Movie.2021.1080p.WEBRip.x264-GRP.mkv" → "The Movie 2021". Dots, underscores and brackets become spaces, the
+ * name is cut at the first release tag (resolution, source, codec…), and a trailing group or stray punctuation is
+ * dropped. Deliberately cautious: it never reorders words or guesses a year, so a title is tidied, never mangled.
+ * Falls back to the spaced input (or the raw input) when nothing recognisable is found.
+ */
+fun cleanReleaseName(raw: String): String {
+    val video = setOf("mkv", "mp4", "avi", "m4v", "ts", "mov", "wmv", "flv", "webm", "mpg", "mpeg", "m2ts")
+    val base = raw.substringAfterLast('/').substringAfterLast('\\').let { n ->
+        if (n.substringAfterLast('.', "").lowercase() in video) n.substringBeforeLast('.') else n
+    }
+    val spaced = base.replace(Regex("""[._\[\]()]+"""), " ").replace(Regex("""\s+"""), " ").trim()
+    val cut = RELEASE_TAG.find(spaced)?.let { spaced.substring(0, it.range.first) } ?: spaced
+    val tidy = cut.trim().trimEnd('-', '–', '—', '.', ',', ':', ';', '|', ' ').trim()
+    return tidy.ifBlank { spaced.ifBlank { raw } }
+}
+
 /** "dope thief s01e03" → the name, season 1, episode 3; null when no episode or season is named. */
 fun episodeAsked(query: String): Triple<String, Int, Int>? {
     fun rest(m: MatchResult) = query.removeRange(m.range).replace(Regex("""\s+"""), " ").trim().trimEnd('-', '–', ':', ',').trim()

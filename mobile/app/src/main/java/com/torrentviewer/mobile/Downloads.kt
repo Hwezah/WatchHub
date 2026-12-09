@@ -120,7 +120,9 @@ data class DownloadJob(
      *  "Refresh link in the Browser" opens this, so the viewer lands back on the very video, as 1DM does. */
     val sourcePage: String? = null,
 ) {
-    val label get() = titleName ?: title
+    // With a clean title from metadata, that; otherwise the scene/release name tidied into something readable
+    // ([cleanReleaseName]) for the card and the saved file, so a grab without metadata isn't a wall of dots and tags.
+    val label get() = titleName ?: com.torrentviewer.core.cleanReleaseName(title)
 
     /** Up to three tags for its card ("720p", "MKV", "x265"), from its link's name and address. */
     val tags3 get() = downloadTags(quality, listOfNotNull(linkName, title).joinToString(" "), uri, playlist)
