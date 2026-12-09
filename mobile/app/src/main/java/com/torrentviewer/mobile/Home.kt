@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -58,6 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.sp
 import com.torrentviewer.core.ADDON_SHELF
 import com.torrentviewer.core.ANIME_GENRE
@@ -304,7 +306,7 @@ fun HomeScreen(state: HomeState, watch: Watch, who: Profile, onOpen: (Title) -> 
                 if (slides.isEmpty()) Box(Modifier.fillMaxWidth().height(if (isWide()) 320.dp else 390.dp))
                 else when (settings.heroStyle) {
                     "stack" -> HeroStack(slides, onOpen, onOrder)
-                    "cover" -> HeroCover(state.hero, slides, onOpen, onOrder)
+                    "cover" -> HeroCover(slides, onOpen, onOrder)
                     else -> Hero(state.hero, slides, onOpen, onOrder)
                 }
             }
@@ -742,51 +744,79 @@ private fun HeroCard(slide: com.torrentviewer.core.HeroSlide, modifier: Modifier
 }
 
 /**
- * The "Coverflow" hero (Settings → Appearance → Home hero): a flanking carousel. The centre poster is inset so its
- * neighbours peek at its left and right (the owner's ask: poster 2 and 3 beside the active one), and they glide and grow
- * into the centre as you swipe. A plain pager drives it — the swipe and the dots are its own, so there's no extra gesture
- * wiring to get wrong. Each card still plays on a tap and carries the big round play.
+ * The "Coverflow" hero (Settings → Appearance → Home hero): one wide poster held in the centre, with the next and the
+ * previous slide tucked part-way *behind* it so only a sliver of each sneaks out at the sides, like a carousel. The
+ * neighbours are shrunk and drained to grey; the centre is full size, full colour and lifted on a soft shadow. A swipe
+ * glides the next poster into the middle, where it grows and gains colour while the old one slides back, greys and drops
+ * behind. The pager loops, so there is always a card on both sides — even the first one (the owner's ask: a shuffle, no
+ * dead edge). Each card still plays on a tap.
  */
 @Composable
-private fun HeroCover(pager: PagerState, slides: List<com.torrentviewer.core.HeroSlide>, onOpen: (Title) -> Unit, onOrder: (com.torrentviewer.core.WatchOrder) -> Unit) {
+private fun HeroCover(slides: List<com.torrentviewer.core.HeroSlide>, onOpen: (Title) -> Unit, onOrder: (com.torrentviewer.core.WatchOrder) -> Unit) {
     val count = slides.size
-    LaunchedEffect(pager.settledPage, count) {
+    if (count == 0) return
+    val loop = count > 1
+    // Looping is a huge page count read modulo the slides, started in the middle so it runs either way for a very long
+    // time before it could reach an end. A single slide can't loop, so it stays one page.
+    val pageCount = if (loop) count * 1000 else 1
+    val pager = rememberPagerState(initialPage = if (loop) (pageCount / 2).let { it - it % count } else 0) { pageCount }
+    LaunchedEffect(pager.settledPage, loop) {
         delay(8000)
-        if (count > 1) pager.animateScrollToPage((pager.settledPage + 1) % count)
+        if (loop) pager.animateScrollToPage(pager.settledPage + 1)
     }
     val wide = isWide()
     val height = if (wide) (LocalConfiguration.current.screenHeightDp * 0.82f).dp
     else (LocalConfiguration.current.screenWidthDp * 1.10f).dp + if (HeaderEdge.fade) 0.dp else 150.dp
-    // Exactly one flanking card each side: the owner wants to see the *second* slide peeking left and right, but never a
-    // third. The side margin (peek) is kept well under a card's width, so only the immediate neighbours ever reach the
-    // screen — a pager only partially shows the pages adjacent to the centre, so a third card can't appear. The peek is
-    // held modest so the centre card keeps its size; the neighbours read as cards (not slivers) through a bold slice.
-    val peek = if (wide) 96.dp else 46.dp
+    val screenW = LocalConfiguration.current.screenWidthDp
+    // The centre card is wide (the owner's ask); the side padding is the strip its tucked-behind neighbours sneak through.
+    val cardW = (screenW * 0.80f).dp
+    val sidePad = ((screenW.dp - cardW) / 2).coerceAtLeast(0.dp)
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
     HorizontalPager(
         pager, Modifier.fillMaxWidth().height(height).statusBarsPadding(),
-        contentPadding = PaddingValues(horizontal = peek), pageSpacing = 10.dp,
-        key = { slides.getOrNull(it)?.title?.imdb ?: it },
+        contentPadding = PaddingValues(horizontal = sidePad), pageSpacing = 0.dp,
+        beyondViewportPageCount = 1,
+        key = { it },
     ) { page ->
-        val slide = slides.getOrNull(page) ?: return@HorizontalPager
-        // 0 at the centred card, 1 at a full page away: the neighbour shrinks and dims only a little by how far off-centre
-        // it sits, so the second card reads clearly (not a faint hidden sliver) while the centre still leads. Gentle
-        // values (0.92 / 0.72) keep the side card bright and near full-height so it fills its margin.
-        val off = kotlin.math.abs((pager.currentPage - page) + pager.currentPageOffsetFraction).coerceIn(0f, 1f)
+        val slide = slides[((page % count) + count) % count]
+        // Signed distance from the centre: 0 centred, +1 one step right, -1 one step left; fractional mid-swipe.
+        val offset = ((page - pager.currentPage) - pager.currentPageOffsetFraction).coerceIn(-1f, 1f)
+        val dist = kotlin.math.abs(offset)
         HeroCoverCard(
-            slide, onOpen, onOrder,
-            Modifier.fillMaxSize().graphicsLayer {
-                val s = androidx.compose.ui.util.lerp(0.92f, 1f, 1f - off)
-                scaleX = s
-                scaleY = s
-                alpha = androidx.compose.ui.util.lerp(0.72f, 1f, 1f - off)
-            },
+            slide, 1f - dist, onOpen, onOrder,
+            Modifier.fillMaxSize()
+                // The centred card draws on top; each neighbour sits behind it.
+                .zIndex(1f - dist)
+                .graphicsLayer {
+                    val s = androidx.compose.ui.util.lerp(0.80f, 1f, 1f - dist)
+                    scaleX = s
+                    scaleY = s
+                    // Pull each neighbour inward so the centre overlaps it and only a sliver sneaks out (0.60 of a card's
+                    // width per step) — a real coverflow tuck, not two cards sitting apart with a gap.
+                    translationX = -offset * size.width * 0.60f
+                    // The centre rides a soft shadow; the neighbours lie almost flat.
+                    shadowElevation = androidx.compose.ui.util.lerp(2.dp.toPx(), 20.dp.toPx(), 1f - dist)
+                    shape = RoundedCornerShape(16.dp)
+                    clip = false
+                },
         )
+    }
+        // Dots under the carousel, one per slide (the loop's page read modulo the slides), the current one filled.
+        if (loop) {
+            val active = ((pager.currentPage % count) + count) % count
+            Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                repeat(count) { i ->
+                    val on = i == active
+                    Box(Modifier.size(if (on) 8.dp else 6.dp).clip(CircleShape).background(if (on) Ink.text else Ink.faint))
+                }
+            }
+        }
     }
 }
 
-/** One Coverflow card: the slide's picture, logo, facts and the big round play; a tap plays it, as the stacked card does. */
+/** One Coverflow card: the slide's picture (grey at a neighbour, full colour at the centre by [saturation]), logo, facts and the big round play; a tap plays it. */
 @Composable
-private fun HeroCoverCard(slide: com.torrentviewer.core.HeroSlide, onOpen: (Title) -> Unit, onOrder: (com.torrentviewer.core.WatchOrder) -> Unit, modifier: Modifier) {
+private fun HeroCoverCard(slide: com.torrentviewer.core.HeroSlide, saturation: Float, onOpen: (Title) -> Unit, onOrder: (com.torrentviewer.core.WatchOrder) -> Unit, modifier: Modifier) {
     val start = slide.title
     val cached = remember(start.imdb) { Meta.peekTitle(start.imdb, start.kind) }
     var t by remember(start.imdb) { mutableStateOf(cached ?: start) }
@@ -800,8 +830,12 @@ private fun HeroCoverCard(slide: com.torrentviewer.core.HeroSlide, onOpen: (Titl
     val tmdb by produceState<com.torrentviewer.core.TmdbTitle?>(null, start.imdb) { value = com.torrentviewer.core.Tmdb.title(start.imdb, start.kind) }
     val release = releaseOf(tmdb, t.isSeries)
     val openTarget: () -> Unit = { slide.order?.let(onOrder) ?: onOpen(t) }
+    // Full colour at the centre, grey at a neighbour; it fades through as the card slides in or out.
+    val filter = androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+        androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(saturation.coerceIn(0f, 1f)) },
+    )
     Box(modifier.clip(RoundedCornerShape(16.dp)).background(Ink.surface).clickable(remember { MutableInteractionSource() }, indication = null) { openTarget() }) {
-        art?.let { Artwork(it, t.title, Modifier.fillMaxSize(), fill = false) }
+        art?.let { Artwork(it, t.title, Modifier.fillMaxSize(), fill = false, colorFilter = filter) }
         // A shadow cast up from the foot of the card, not a fade into the surface: the art stays visible and the facts
         // sit on a darkened base. (bottomScrim ate the art's alpha, so the bottom read as a flat tint — the owner's note.)
         Box(

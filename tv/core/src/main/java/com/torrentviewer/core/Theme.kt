@@ -203,7 +203,7 @@ var ArtFadeMs = 300
 /** A network image over a placeholder tinted from the name. */
 @Composable
 /** [fill]: a placeholder under the picture — skipped where the picture covers it anyway and the fill is pure GPU cost. */
-fun Artwork(url: String?, name: String, modifier: Modifier = Modifier, scale: ContentScale = ContentScale.Crop, fill: Boolean = true, fallback: String? = null) {
+fun Artwork(url: String?, name: String, modifier: Modifier = Modifier, scale: ContentScale = ContentScale.Crop, fill: Boolean = true, fallback: String? = null, colorFilter: androidx.compose.ui.graphics.ColorFilter? = null) {
     val hue = remember(name) { hueOf(name).toFloat() }
     // The placeholder is a painter Coil draws only until the picture lands, not a fill
     // that stays painted underneath it forever after.
@@ -219,6 +219,7 @@ fun Artwork(url: String?, name: String, modifier: Modifier = Modifier, scale: Co
                 placeholder = if (fill) remember { ColorPainter(Ink.surface) } else null,
                 contentDescription = name,
                 contentScale = scale,
+                colorFilter = colorFilter,
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
