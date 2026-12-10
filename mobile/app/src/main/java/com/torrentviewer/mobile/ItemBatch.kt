@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,10 +20,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.torrentviewer.core.AppScope
@@ -374,13 +373,19 @@ fun ItemBatchSheet(
                             item.key in finished -> "—"
                             else -> "searching…"
                         }
-                        Text(
-                            buildAnnotatedString {
-                                withStyle(androidx.compose.ui.text.SpanStyle(color = if (on) Ink.text else Ink.faint, fontWeight = FontWeight.SemiBold)) { append(what) }
-                                if (how.isNotEmpty()) withStyle(androidx.compose.ui.text.SpanStyle(color = Ink.faint)) { append("  ·  $how") }
-                            },
-                            style = Type.meta, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
+                        // The name holds still and only the grey half slides (the owner's ask): a long release line
+                        // is read by dragging it, and a name that moved with it would be the thing you lost.
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                what, style = Type.meta.copy(color = if (on) Ink.text else Ink.faint, fontWeight = FontWeight.SemiBold),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                            if (how.isNotEmpty()) Text(
+                                "  ·  $how",
+                                Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                                style = Type.meta.copy(color = Ink.faint), maxLines = 1, softWrap = false,
+                            )
+                        }
                         if (item.key in already && !on) Text(
                             "already saved — tap to get it again", style = Type.meta.copy(color = Ink.faint, fontSize = 12.sp),
                         )

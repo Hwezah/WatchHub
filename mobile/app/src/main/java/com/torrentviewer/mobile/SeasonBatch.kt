@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -667,15 +668,22 @@ fun BatchSheet(title: Title, seasons: List<Int>, say: (String) -> Unit, onDismis
                         Modifier.padding(6.dp), tint = if (on) Ink.download else Ink.faint, size = 20.dp,
                     )
                 }
+                // The episode's name holds still and only the grey half slides (the owner's ask): a long release
+                // line is read by dragging it, and a name that moved with it would be the thing you lost.
                 Text(
-                    "${episodeTag(ep.season, ep.episode)}  " + when {
+                    episodeTag(ep.season, ep.episode), Modifier.padding(start = 4.dp),
+                    style = Type.meta.copy(color = if (on) Ink.muted else Ink.faint, fontWeight = FontWeight.SemiBold), maxLines = 1, softWrap = false,
+                )
+                Text(
+                    "  ·  " + when {
                         hit != null -> listOfNotNull(hit.quality, t?.codec?.takeIf { it != UNKNOWN }?.let(::codecLabel), t?.format?.takeIf { it != UNKNOWN }, bytes(hit.size).takeIf { hit.size > 0 }, hit.addon.ifEmpty { null })
                             .joinToString(" · ")
                         ep.id !in asked -> if (on) "waiting for Start" else "left out"
                         ep.id in finished -> "—"
                         else -> "searching…"
                     },
-                    Modifier.padding(start = 4.dp), style = Type.meta.copy(color = if (on) Ink.muted else Ink.faint), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                    style = Type.meta.copy(color = Ink.faint), maxLines = 1, softWrap = false,
                 )
                 }
                 // Why this pick, on a line of its own (at the end of the row it was cut off): still looking, its size
