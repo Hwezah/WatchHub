@@ -787,38 +787,38 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                                 }
                             }
                         }
-                        // Spread end to end, first season at the left edge and last at the right; with many, the
-                        // gaps close to 8 dp and the row scrolls sideways.
-                        SpreadRow(Modifier.padding(horizontal = EDGE)) {
-                            run { seasons.forEach { s ->
-                                // The season in view carries a ↻ (the owner's choice): tapped again, the whole season is asked for
-                                // afresh — its episodes from TMDB, its sources from every site, nothing kept from before.
-                                Chip("Season $s", s == season, onClick = {
-                                    if (s == season) {
-                                        if (refetching) return@Chip
-                                        refetching = true
-                                        ticket++
-                                        busy = false
-                                        hits = null
-                                        episode = null
-                                        com.torrentviewer.core.forgetStreams()
-                                        scope.launch {
-                                            runCatching { com.torrentviewer.mobile.cs.CsPlugins.forgetPages() }
-                                            val eps = runCatching { com.torrentviewer.core.Tmdb.episodes(title.imdb) }.getOrNull().orEmpty()
-                                            if (eps.isNotEmpty()) title = title.copy(episodes = eps)
-                                            watch.notes.tryEmit("Season $s asked for afresh")
-                                            refetching = false
-                                        }
-                                        return@Chip
-                                    }
-                                    season = s
-                                    // Retire whatever search is out: it belongs to the season being left.
+                        // Plain words parted by dots, spread end to end, in place of a row of pills (the owner's ask):
+                        // the same row a batch plan's seasons use, and the same S01 the episode tags use.
+                        SeasonTabs(
+                            seasons, season, Modifier.padding(horizontal = EDGE), tint = Ink.accent,
+                            // The season in view carries a ↻ (the owner's choice): tapped again, the whole season is asked
+                            // for afresh — its episodes from TMDB, its sources from every site, nothing kept from before.
+                            trailing = { Lc(L.drawable.lucide_ic_rotate_cw, Modifier.padding(start = 4.dp), tint = Ink.accent, size = 15.dp) },
+                        ) { s ->
+                            if (s == season) {
+                                if (!refetching) {
+                                    refetching = true
                                     ticket++
                                     busy = false
                                     hits = null
                                     episode = null
-                                }, trailing = if (s == season) L.drawable.lucide_ic_rotate_cw else null)
-                            } }
+                                    com.torrentviewer.core.forgetStreams()
+                                    scope.launch {
+                                        runCatching { com.torrentviewer.mobile.cs.CsPlugins.forgetPages() }
+                                        val eps = runCatching { com.torrentviewer.core.Tmdb.episodes(title.imdb) }.getOrNull().orEmpty()
+                                        if (eps.isNotEmpty()) title = title.copy(episodes = eps)
+                                        watch.notes.tryEmit("Season $s asked for afresh")
+                                        refetching = false
+                                    }
+                                }
+                            } else {
+                                season = s
+                                // Retire whatever search is out: it belongs to the season being left.
+                                ticket++
+                                busy = false
+                                hits = null
+                                episode = null
+                            }
                         }
                         if (refetching) LoadingLine("Asking for season $season afresh…", Modifier.padding(top = 10.dp))
                     }

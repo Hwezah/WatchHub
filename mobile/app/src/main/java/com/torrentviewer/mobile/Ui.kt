@@ -1384,17 +1384,28 @@ fun ScanLine(
  * row scrolls sideways instead, since squeezing them would only cut the last ones off.
  */
 @Composable
-fun SeasonTabs(seasons: List<Int>, at: Int?, modifier: Modifier = Modifier, onPick: (Int) -> Unit) {
+fun SeasonTabs(
+    seasons: List<Int>, at: Int?, modifier: Modifier = Modifier,
+    /** The colour of the one you're on; the page's seasons wear the accent, a plan's wear the download green. */
+    tint: Color = Ink.download,
+    /** Carried by the one you're on, after its name — the title page's ↻, which asks for that season afresh. */
+    trailing: (@Composable () -> Unit)? = null,
+    onPick: (Int) -> Unit,
+) {
     val spread = seasons.size in 3..9
     val content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
         seasons.forEachIndexed { i, s ->
             if (i > 0) Text("·", Modifier.padding(horizontal = if (spread) 0.dp else 9.dp), style = Type.title.copy(fontSize = 19.sp, color = Ink.faint))
             val on = s == at
             Tap({ onPick(s) }, shape = RoundedCornerShape(4.dp)) {
-                Text(
-                    "S$s", Modifier.padding(vertical = 4.dp, horizontal = 2.dp),
-                    style = Type.title.copy(fontSize = 19.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = if (on) Ink.download else Ink.faint),
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Two digits, as an episode tag has them (S01E01): one shape for a season wherever it is named.
+                    Text(
+                        "S%02d".format(s), Modifier.padding(vertical = 4.dp, horizontal = 2.dp),
+                        style = Type.title.copy(fontSize = 19.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = if (on) tint else Ink.faint),
+                    )
+                    if (on) trailing?.invoke()
+                }
             }
         }
     }
