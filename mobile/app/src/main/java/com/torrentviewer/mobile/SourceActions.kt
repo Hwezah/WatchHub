@@ -3,6 +3,7 @@ package com.torrentviewer.mobile
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.widthIn
@@ -378,11 +379,16 @@ fun DownloadChoice(
             // "Download" and, beside it, what it is: an asterisk, then the resolution, size and site, in the dark green.
             Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Download", style = Type.title.copy(fontWeight = FontWeight.Bold))
-                Lc(L.drawable.lucide_ic_asterisk, Modifier.padding(start = 12.dp, end = 4.dp), tint = Ink.download, size = 16.dp)
-                Text(
-                    detail, Modifier.weight(1f).basicMarquee(), maxLines = 1,
-                    style = Type.meta.copy(color = Ink.download, fontWeight = FontWeight.SemiBold),
-                )
+                // The two sit at opposite ends of the row (the owner's ask): the word at the left margin, what's being
+                // downloaded ending at the right. The asterisk travels with the name, so the pair stays together however
+                // short the name is; a long one still marquees inside whatever room is left.
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    Lc(L.drawable.lucide_ic_asterisk, Modifier.padding(start = 12.dp, end = 4.dp), tint = Ink.download, size = 16.dp)
+                    Text(
+                        detail, Modifier.weight(1f, fill = false).basicMarquee(), maxLines = 1,
+                        style = Type.meta.copy(color = Ink.download, fontWeight = FontWeight.SemiBold),
+                    )
+                }
             }
             ChoiceTile(R.drawable.ic_download, "Internal Downloader", internalNote, Ink.download) {
                 onDismiss()
