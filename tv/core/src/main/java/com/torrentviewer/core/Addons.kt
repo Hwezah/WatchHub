@@ -74,6 +74,13 @@ data class Addon(
 
     fun shelfKey(c: AddonCatalog) = ADDON_SHELF + "$url|${c.type}|${c.id}".hashCode().toUInt().toString(36)
 
+    /**
+     * This addon as one short key, for the settings that remember something per addon (which groups are folded in
+     * Settings → Home). A hash of the url, as [shelfKey] is, so nothing that is stored or shown ever carries the url
+     * itself — an addon's url can hold a debrid key.
+     */
+    val rowKey: String get() = url.hashCode().toUInt().toString(36)
+
     /** /{resource}/{type}/{id}.json — the protocol's one shape of request. */
     suspend fun get(resource: String, type: String, id: String): JSONObject =
         JSONObject(Net.get("$url/$resource/$type/${enc(id)}.json", quiet = true))
@@ -288,10 +295,19 @@ object Addons {
 
     fun serving(resource: String, type: String, id: String) = _list.value.filter { it.serves(resource, type, id) }
 
-    /** Every list that shows without a genre or search picked first, as (row title, kind, shelf key). */
-    fun shelves(): List<Triple<String, String, String>> = _list.value.filter { it.on }.flatMap { a ->
-        a.catalogs.filter { !it.required && it.showInHome }.map { c ->
-            Triple(listOfNotNull(c.name, c.presetLabel, typeLabel(c.type)).joinToString(" · "), kindOfType(c.type), a.shelfKey(c))
+    /**
+     * Every list that shows without a genre or search picked first, as (row title, kind, shelf key). Each addon's
+     * catalogues come in the order the viewer put them in (Settings → Home), which overrides the order the addon
+     * itself lists them in; the addons follow each other in their own order, as the Addons tab has them.
+     */
+    fun shelves(): List<Triple<String, String, String>> {
+        val saved = SettingsStore.value.value.shelfOrder
+        return _list.value.filter { it.on }.flatMap { a ->
+            val rows = a.catalogs.filter { !it.required && it.showInHome }
+            val byKey = rows.associateBy { a.shelfKey(it) }
+            orderedKeys(rows.map { a.shelfKey(it) }, saved).mapNotNull { byKey[it] }.map { c ->
+                Triple(listOfNotNull(c.name, c.presetLabel, typeLabel(c.type)).joinToString(" · "), kindOfType(c.type), a.shelfKey(c))
+            }
         }
     }
 
@@ -339,4 +355,27 @@ object Addons {
 
     /** What to say while [hasStreams] is false. */
     const val NONE_YET = "No add-ons found yet. Search Google for popular Stremio add-ons to discover available streaming sources."
+}
+
+/**
+ * [all] arranged the way [saved] asks for: the keys it names first, in its order, then everything else as it came.
+ * [saved] is one list across every addon, so keys belonging to other addons are simply not in [all] and drop out.
+ * A key [saved] has never heard of — a catalogue an addon has just added — comes after what is already arranged,
+ * rather than pushing into the middle of it.
+ */
+fun orderedKeys(all: List<String>, saved: List<String>): List<String> =
+    saved.filter { it in all } + all.filterNot { it in saved }
+
+/**
+ * [saved] with [key] moved one place earlier ([up]) or later among [all]'s keys — what one tap of a row's ↑ or ↓
+ * leaves behind. At either end nothing moves and [saved] comes back untouched. The answer carries the keys of
+ * other addons through unchanged, since [saved] holds every addon's rows in the one list.
+ */
+fun movedKey(all: List<String>, saved: List<String>, key: String, up: Boolean): List<String> {
+    val now = orderedKeys(all, saved).toMutableList()
+    val at = now.indexOf(key)
+    val to = at + if (up) -1 else 1
+    if (at < 0 || to !in now.indices) return saved
+    now.add(to, now.removeAt(at))
+    return saved.filterNot { it in all } + now
 }

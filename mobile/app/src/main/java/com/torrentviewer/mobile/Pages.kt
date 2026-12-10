@@ -25,6 +25,7 @@ import com.torrentviewer.core.SUB_SIZES
 import com.torrentviewer.core.langName
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -1555,21 +1556,61 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
         Section(
             "Addon catalogues on Home",
             if (withRows.isEmpty()) "None of your addons has a catalogue." else
-                "Hide an addon's rows (HdHub's, PenguPlay's…) and keep its streams. Order them in the Addons tab.",
+                "Hide an addon's rows (HdHub's, PenguPlay's…) and keep its streams. The arrows set the order on Home.",
             info = "Each switch here hides one addon's catalogue rows from Home without disabling the addon — its streams still show on a " +
-                "title's page. Use it to tidy Home when an addon adds rows you don't browse. To change the order the rows appear in, drag " +
-                "the addons in the Addons tab.",
+                "title's page. Use it to tidy Home when an addon adds rows you don't browse. The arrows set the order the rows appear in: " +
+                "on a catalogue they move it among its own addon's, on an addon's name they move the whole addon — the same order the " +
+                "Addons tab drags. Your order overrides whatever order the addon itself lists its catalogues in, and a hidden row keeps " +
+                "its place, so switching it back on puts it where it was. Tap an addon's name to fold its list away.",
         ) {
-            withRows.forEach { a ->
-                Text(a.name, Modifier.padding(top = 6.dp, bottom = 4.dp), style = Type.overline.copy(color = Ink.faint))
-                a.catalogs.filter { !it.required && it.showInHome }.forEach { c ->
-                    val key = a.shelfKey(c)
-                    val shown = key !in settings.hiddenShelves
-                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${c.name} · ${com.torrentviewer.core.typeLabel(c.type)}", Modifier.weight(1f), style = Type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Toggle(shown, { on ->
-                            set(settings.copy(hiddenShelves = if (on) settings.hiddenShelves - key else settings.hiddenShelves + key))
-                        })
+            withRows.forEachIndexed { i, a ->
+                val folded = a.rowKey in settings.foldedAddons
+                // The addon's own heading: its name at a readable size, then ↑ ↓ to move the whole addon among the
+                // others — the same order the Addons tab drags, so the two can't disagree — and a chevron at the far
+                // right that folds its catalogues away. A tap anywhere on the row folds it, as the Downloads page's
+                // "On this phone" heading does. Which groups are folded is kept between runs (the owner's ask).
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp)
+                        .clickable(remember { MutableInteractionSource() }, indication = null) {
+                            set(settings.copy(foldedAddons = if (folded) settings.foldedAddons - a.rowKey else settings.foldedAddons + a.rowKey))
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(a.name, Modifier.weight(1f), style = Type.title.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // Over the neighbour shown here, not one place in the whole addon list: an addon without any
+                    // catalogue isn't on this page, and stepping onto it would look like the tap did nothing.
+                    MoveArrows(
+                        canUp = i > 0, canDown = i < withRows.lastIndex,
+                        onUp = { Addons.move(a.url, addons.indexOf(withRows[i - 1]) - addons.indexOf(a)) },
+                        onDown = { Addons.move(a.url, addons.indexOf(withRows[i + 1]) - addons.indexOf(a)) },
+                    )
+                    Lc(
+                        if (folded) L.drawable.lucide_ic_chevron_down else L.drawable.lucide_ic_chevron_up,
+                        Modifier.padding(start = 6.dp), tint = Ink.muted, size = 24.dp,
+                    )
+                }
+                if (!folded) {
+                    // In the viewer's own order, not the addon's — the same order Home draws them in.
+                    val rows = a.catalogs.filter { !it.required && it.showInHome }
+                    val keys = rows.map { a.shelfKey(it) }
+                    val byKey = rows.associateBy { a.shelfKey(it) }
+                    val inOrder = com.torrentviewer.core.orderedKeys(keys, settings.shelfOrder)
+                    inOrder.forEachIndexed { at, key ->
+                        val c = byKey[key] ?: return@forEachIndexed
+                        val shown = key !in settings.hiddenShelves
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("${c.name} · ${com.torrentviewer.core.typeLabel(c.type)}", Modifier.weight(1f), style = Type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            // Within this addon only. A hidden row keeps its place, so switching it back on puts it
+                            // where it was rather than at the end.
+                            MoveArrows(
+                                canUp = at > 0, canDown = at < inOrder.lastIndex,
+                                onUp = { set(settings.copy(shelfOrder = com.torrentviewer.core.movedKey(keys, settings.shelfOrder, key, up = true))) },
+                                onDown = { set(settings.copy(shelfOrder = com.torrentviewer.core.movedKey(keys, settings.shelfOrder, key, up = false))) },
+                            )
+                            Toggle(shown, { on ->
+                                set(settings.copy(hiddenShelves = if (on) settings.hiddenShelves - key else settings.hiddenShelves + key))
+                            })
+                        }
                     }
                 }
             }
@@ -2532,5 +2573,20 @@ private fun PinPad(profile: Profile, onOk: () -> Unit, onBack: () -> Unit) {
                 }
             }
         }, "* * * *", Modifier.width(220.dp), secret = true, digits = true, bare = true, focus = focus)
+    }
+}
+
+/**
+ * The ↑ ↓ pair that moves one row of a list a place at a time (Settings → Home: an addon among the addons, a
+ * catalogue among its addon's). An arrow with nowhere to go is drawn faint and does nothing, rather than vanishing —
+ * the rows then keep the same shape down the list.
+ */
+@Composable
+private fun MoveArrows(canUp: Boolean, canDown: Boolean, onUp: () -> Unit, onDown: () -> Unit) {
+    Tap({ if (canUp) onUp() }, shape = CircleShape) {
+        Lc(L.drawable.lucide_ic_chevron_up, Modifier.padding(6.dp), tint = if (canUp) Ink.text else Ink.faint.copy(alpha = 0.35f), size = 20.dp)
+    }
+    Tap({ if (canDown) onDown() }, shape = CircleShape) {
+        Lc(L.drawable.lucide_ic_chevron_down, Modifier.padding(6.dp), tint = if (canDown) Ink.text else Ink.faint.copy(alpha = 0.35f), size = 20.dp)
     }
 }

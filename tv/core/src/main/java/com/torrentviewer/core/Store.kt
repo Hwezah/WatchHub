@@ -234,6 +234,15 @@ data class Settings(
     /** Addon catalogues kept off Home, by their shelf key ([Addon.shelfKey]); the addon still gives streams. */
     val hiddenShelves: List<String> = emptyList(),
     /**
+     * The order Home's addon rows are in, by shelf key, as the viewer arranged them in Settings — it overrides the
+     * order an addon lists its own catalogues in. Keys it doesn't name (a catalogue the addon has only just added)
+     * follow after, as the addon gives them, so a new list appears at the end rather than shuffling what's set.
+     * A row hidden by [hiddenShelves] keeps its place here, so showing it again puts it back where it was.
+     */
+    val shelfOrder: List<String> = emptyList(),
+    /** Addon groups folded shut in Settings → Home, by [Addon.rowKey]; remembered between runs (the owner's ask). */
+    val foldedAddons: List<String> = emptyList(),
+    /**
      * The phone's one-tap Download: what it prefers, in order, before the lightest file. "" is any.
      * Preferences, not filters — the nearest match is always taken.
      */
@@ -382,6 +391,8 @@ object SettingsStore {
         hideResume = o.optBoolean("hideResume", false),
         heroStyle = o.optString("heroStyle").takeIf { it in HERO_STYLES } ?: "slide",
         hiddenShelves = o.strings("hiddenShelves"),
+        shelfOrder = o.strings("shelfOrder"),
+        foldedAddons = o.strings("foldedAddons"),
         // An older empty value meant the old "Auto"; migrate it to the 1080p default now that Auto is gone.
         dlQuality = (if (o.has("dlQuality")) o.optString("dlQuality") else "1080p").ifEmpty { "1080p" },
         dlCodec = if (o.has("dlCodec")) o.optString("dlCodec") else "x265",
@@ -413,7 +424,7 @@ object SettingsStore {
             .put("subLang", next.subLang).put("audioLang", next.audioLang)
             .put("subSize", next.subtitles.size).put("subColor", if (next.subtitles.yellow) "yellow" else "white").put("subBackground", next.subtitles.box)
             .put("playbackRate", next.playbackRate.toDouble()).put("playerScale", next.playerScale).put("streamWholeFile", next.wholeFile).put("themeMode", next.themeMode).put("autoSkipIntro", next.autoSkipIntro).put("navStyle", next.navStyle).put("navLabels", next.navLabels).put("navAllTabs", next.navAllTabs).put("navCombineWeb", next.navCombineWeb).put("accent", next.accent)
-            .put("builtInHome", next.builtInHome).put("hideResume", next.hideResume).put("heroStyle", next.heroStyle).put("hiddenShelves", JSONArray(next.hiddenShelves))
+            .put("builtInHome", next.builtInHome).put("hideResume", next.hideResume).put("heroStyle", next.heroStyle).put("hiddenShelves", JSONArray(next.hiddenShelves)).put("shelfOrder", JSONArray(next.shelfOrder)).put("foldedAddons", JSONArray(next.foldedAddons))
             .put("dlQuality", next.dlQuality).put("dlCodec", next.dlCodec).put("dlFormat", next.dlFormat).put("dlSubs", next.dlSubs).put("dlSource", next.dlSource).put("dlDirect", next.dlDirect).put("streamQuality", next.streamQuality).put("tubeQuality", next.tubeQuality).put("plainSurfaces", next.plainSurfaces).put("aiProvider", next.aiProvider).put("aiModel", next.aiModel)
             .put("secureDns", next.secureDns).put("hideFewSeeds", next.hideFewSeeds).put("leaveOut", JSONArray(next.leaveOut)).put("simultaneousDownloads", next.simultaneousDownloads).put("batchResolutions", JSONArray(next.batchResolutions.toList())).put("qualityChips", next.qualityChips).put("badgesPlain", next.badgesPlain).put("hideDownloads", next.hideDownloads)
         Kv.setGlobal("settings", o.toString())
