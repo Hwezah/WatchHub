@@ -331,17 +331,35 @@ private val S_BLURAY = Regex("""(?<![a-z0-9])(blu.?ray|bdrip|brrip|bd25|bd50)(?!
 private val S_WEB = Regex("""(?<![a-z0-9])(web.?dl|web.?rip|webrip|web)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
 private val S_HDTV = Regex("""(?<![a-z0-9])hdtv(?![a-z0-9])""", RegexOption.IGNORE_CASE)
 
+// What a release brags about after the picture and the sound: how many audio tracks it carries, whether subtitles are
+// baked in, and the cut. Indian and South-East Asian release groups lean on these — "[BluRay ESub English]",
+// "Dual Audio", "MSub" — and until now the row threw every one of them away (the owner asked for ESub by name).
+private val L_DUAL = Regex("""(?<![a-z0-9])dual(?:[-. ]?audio)?(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val L_MULTI = Regex("""(?<![a-z0-9])multi(?:[-. ]?(?:audio|lang\w*))?(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val L_DUB = Regex("""(?<![a-z0-9])(?:dubbed|dub)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+// "ESub" and "MSub" are the scene's shorthand for English-only and multi-language subtitles; the long forms are spelt
+// out too. Tried most specific first, so "English Subs" isn't read as the bare "Sub".
+private val U_ESUB = Regex("""(?<![a-z0-9])(?:e[-. ]?subs?|eng(?:lish)?[-. ]?(?:sub(?:s|bed)?|title[sd]?|subtitle[sd]?))(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val U_MSUB = Regex("""(?<![a-z0-9])(?:m[-. ]?subs?|multi[-. ]?(?:sub(?:s|bed)?|subtitle[sd]?))(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val U_SUB = Regex("""(?<![a-z0-9])(?:subs?|subbed|subtitle[sd]?|hard[-. ]?subs?|soft[-. ]?subs?)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val X_10BIT = Regex("""(?<![a-z0-9])10[-. ]?bits?(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val X_IMAX = Regex("""(?<![a-z0-9])imax(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val X_CUT = Regex("""(?<![a-z0-9])(?:extended|uncut|unrated|director'?s[-. ]?cut)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val X_PROPER = Regex("""(?<![a-z0-9])(?:proper|repack)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+
 /** What a [StreamChip] describes, so the UI can tint each kind without the core knowing any colours. */
-enum class ChipKind { RES, HDR, CODEC, AUDIO, SOURCE }
+enum class ChipKind { RES, HDR, CODEC, AUDIO, SOURCE, LANG, SUBS, EXTRA }
 
 /** One quality chip from a release name: its [label] to show, and its [kind] for the UI to colour. */
 data class StreamChip(val label: String, val kind: ChipKind)
 
 /**
  * The full set of quality chips a release's name states, in display order: resolution, dynamic range (DV / HDR10+ /
- * HDR), codec (HEVC / AV1 / x264), the most notable audio (Atmos / TrueHD / DTS / DDP) and the source (REMUX / BluRay
- * / WEB / HDTV). One chip per category at most, so a row stays short. This is the opt-in "community badges" view; the
- * default row uses [streamTags]. Empty when the name states nothing recognisable.
+ * HDR), codec (HEVC / AV1 / x264), the most notable audio (Atmos / TrueHD / DTS / DDP), the source (REMUX / BluRay
+ * / WEB / HDTV), the audio languages (Dual / MULTi / Dub), the subtitles (ESub / MSub / Sub) and then the cut and the
+ * rest (10bit, IMAX, Extended, PROPER). One chip per category, except the last, which may add two — a name rarely
+ * states more, and the row scrolls its chips rather than wrapping them. This is the opt-in "community badges" view;
+ * the default row uses [streamTags]. Empty when the name states nothing recognisable.
  */
 fun streamChips(name: String): List<StreamChip> {
     val out = ArrayList<StreamChip>(6)
@@ -368,6 +386,27 @@ fun streamChips(name: String): List<StreamChip> {
         S_WEB.containsMatchIn(name) -> out += StreamChip("WEB", ChipKind.SOURCE)
         S_HDTV.containsMatchIn(name) -> out += StreamChip("HDTV", ChipKind.SOURCE)
     }
+    // Subtitles read before the languages: "Multi.Sub" is a subtitle claim, and MULTi beside MSub would say it twice.
+    val subs = when {
+        U_ESUB.containsMatchIn(name) -> "ESub"
+        U_MSUB.containsMatchIn(name) -> "MSub"
+        U_SUB.containsMatchIn(name) -> "Sub"
+        else -> null
+    }
+    when {
+        L_DUAL.containsMatchIn(name) -> out += StreamChip("Dual", ChipKind.LANG)
+        subs != "MSub" && L_MULTI.containsMatchIn(name) -> out += StreamChip("MULTi", ChipKind.LANG)
+        L_DUB.containsMatchIn(name) -> out += StreamChip("Dub", ChipKind.LANG)
+    }
+    subs?.let { out += StreamChip(it, ChipKind.SUBS) }
+    // The only category that may show more than one: a name saying "IMAX Extended 10bit" means all three, and they
+    // are what tells two otherwise identical releases apart. Capped at two so one wordy name can't fill the row.
+    val extras = ArrayList<String>(2)
+    if (X_10BIT.containsMatchIn(name)) extras += "10bit"
+    if (X_IMAX.containsMatchIn(name)) extras += "IMAX"
+    if (X_CUT.containsMatchIn(name)) extras += "Extended"
+    if (X_PROPER.containsMatchIn(name)) extras += "PROPER"
+    extras.take(2).forEach { out += StreamChip(it, ChipKind.EXTRA) }
     return out
 }
 

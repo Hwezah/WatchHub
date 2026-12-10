@@ -1442,7 +1442,7 @@ fun Source(hit: Hit, modifier: Modifier = Modifier, runtimeSeconds: Double = 0.0
                         if (fusion.isNotEmpty()) FusionBadgeRow(fusion, Modifier.padding(top = 4.dp))
                     } else {
                         val chips = remember(hit.release) { com.torrentviewer.core.streamChips(hit.release) }
-                        if (chips.isNotEmpty()) QualityChips(chips, chipsMode.badgesPlain, Modifier.padding(top = 4.dp))
+                        if (chips.isNotEmpty()) QualityChips(chips, chipsMode.badgesPlain, Modifier.padding(top = 4.dp), scrolling = scrolling)
                     }
                 } else {
                     val qualityTags = remember(hit.release) { com.torrentviewer.core.streamTags(hit.release) }
@@ -1476,10 +1476,15 @@ fun Source(hit: Hit, modifier: Modifier = Modifier, runtimeSeconds: Double = 0.0
 }
 
 
-/** The fuller "community" quality chips on a source row, each tinted by its kind; wraps onto a second line when many. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+/**
+ * The fuller "community" quality chips on a source row, each tinted by its kind. One line, never two: now that a name
+ * can state its languages, subtitles and cut as well (the owner's ask for more tags), wrapping made some rows twice
+ * the height of their neighbours and the list lost its rhythm. Too many to fit instead slide past, the same marquee
+ * the plain tag line uses — held still while the list is [scrolling], since a moving row in a moving list is a mess
+ * and a marquee per row costs a frame.
+ */
 @Composable
-private fun QualityChips(chips: List<com.torrentviewer.core.StreamChip>, plain: Boolean = false, modifier: Modifier = Modifier) {
+private fun QualityChips(chips: List<com.torrentviewer.core.StreamChip>, plain: Boolean = false, modifier: Modifier = Modifier, scrolling: Boolean = false) {
     // The core names a kind, not a colour; the UI maps it to an Ink token so both themes stay in hand.
     fun tintOf(kind: com.torrentviewer.core.ChipKind) = when (kind) {
         com.torrentviewer.core.ChipKind.RES -> Ink.accent
@@ -1488,10 +1493,11 @@ private fun QualityChips(chips: List<com.torrentviewer.core.StreamChip>, plain: 
         com.torrentviewer.core.ChipKind.AUDIO -> Ink.text
         com.torrentviewer.core.ChipKind.SOURCE -> Ink.muted
     }
-    androidx.compose.foundation.layout.FlowRow(
-        modifier,
+    Row(
+        if (scrolling) modifier
+        else modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 2000, spacing = androidx.compose.foundation.MarqueeSpacing(28.dp), velocity = 40.dp),
         horizontalArrangement = Arrangement.spacedBy(if (plain) 0.dp else 4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         chips.forEachIndexed { i, chip ->
             val tint = tintOf(chip.kind)

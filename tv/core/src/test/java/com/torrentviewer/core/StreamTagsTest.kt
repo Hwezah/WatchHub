@@ -66,4 +66,54 @@ class StreamTagsTest {
     @Test fun chipsEmptyWhenNothingStated() {
         assertEquals(emptyList<String>(), chips("Just A Title"))
     }
+
+    // --- languages, subtitles and the cut ---
+
+    @Test fun esubIsRead() {
+        // The shape the owner asked for, straight off a MoviesDrive row.
+        assertEquals(listOf("BluRay", "ESub"), chips("Carrie Driveseed[CF] [BluRay ESub English]"))
+        assertEquals(listOf("ESub"), chips("Movie.E-Sub"))
+        assertEquals(listOf("ESub"), chips("Movie.English.Subs"))
+        assertEquals(listOf("ESub"), chips("Movie English Subtitles"))
+    }
+
+    @Test fun msubAndPlainSub() {
+        assertEquals(listOf("MSub"), chips("Movie.MSub"))
+        assertEquals(listOf("MSub"), chips("Movie.Multi.Subs"))
+        assertEquals(listOf("Sub"), chips("Movie.Subbed"))
+    }
+
+    @Test fun subInsideAWordIsNotATag() {
+        assertEquals(emptyList<String>(), chips("SubsPlease Show 01"))
+    }
+
+    @Test fun audioLanguages() {
+        assertEquals(listOf("Dual", "ESub"), chips("Movie.Dual.Audio.ESub"))
+        assertEquals(listOf("MULTi"), chips("Movie.MULTi.2021"))
+        assertEquals(listOf("Dub"), chips("Movie.Dubbed"))
+    }
+
+    @Test fun multiSubDoesNotAlsoSayMulti() {
+        // "Multi.Sub" is a subtitle claim; MULTi beside MSub would say the same thing twice.
+        assertEquals(listOf("MSub"), chips("Movie.Multi.Sub"))
+    }
+
+    @Test fun extrasAfterEverythingElse() {
+        assertEquals(
+            listOf("1080p", "HEVC", "BluRay", "ESub", "10bit", "IMAX"),
+            chips("Movie.2021.1080p.BluRay.10bit.HEVC.IMAX.ESub"),
+        )
+    }
+
+    @Test fun extrasCapAtTwo() {
+        // 10bit, IMAX, Extended and PROPER all stated: only the first two show, so one wordy name can't fill the row.
+        assertEquals(listOf("10bit", "IMAX"), chips("Movie.10bit.IMAX.Extended.PROPER"))
+    }
+
+    @Test fun newChipKindsAreTagged() {
+        val c = streamChips("Movie.Dual.Audio.ESub.10bit")
+        assertEquals(ChipKind.LANG, c[0].kind)
+        assertEquals(ChipKind.SUBS, c[1].kind)
+        assertEquals(ChipKind.EXTRA, c[2].kind)
+    }
 }
