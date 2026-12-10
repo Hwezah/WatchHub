@@ -769,7 +769,8 @@ private fun HeroCover(slides: List<com.torrentviewer.core.HeroSlide>, onOpen: (T
     else (LocalConfiguration.current.screenWidthDp * 1.10f).dp + if (HeaderEdge.fade) 0.dp else 150.dp
     val screenW = LocalConfiguration.current.screenWidthDp
     // The centre card is wide (the owner's ask); the side padding is the strip its tucked-behind neighbours sneak through.
-    val cardW = (screenW * 0.84f).dp
+    // Wider again at 0.88, so the centre covers more of each neighbour and the sliver either side is narrower.
+    val cardW = (screenW * 0.88f).dp
     val sidePad = ((screenW.dp - cardW) / 2).coerceAtLeast(0.dp)
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
     HorizontalPager(
@@ -795,9 +796,10 @@ private fun HeroCover(slides: List<com.torrentviewer.core.HeroSlide>, onOpen: (T
                     scaleX = s
                     scaleY = s
                     // Pull each neighbour inward so the wide centre overlaps it and only a sliver sneaks out — a real
-                    // coverflow tuck, not two cards sitting apart with a gap. A touch more tuck (0.64) keeps the now-taller,
-                    // slightly wider neighbours hidden to the same sliver.
-                    translationX = -offset * size.width * 0.64f
+                    // coverflow tuck, not two cards sitting apart with a gap. At 0.64 a neighbour's far edge ran past the
+                    // screen, so the pager cut it square and the sliver read as a flat strip (the owner's note). At 0.91 the
+                    // whole card lands inside the screen, so its outer corners curve away top and bottom like the centre's.
+                    translationX = -offset * size.width * 0.91f
                     // The centre rides a soft shadow; the neighbours lie almost flat.
                     shadowElevation = androidx.compose.ui.util.lerp(2.dp.toPx(), 20.dp.toPx(), 1f - dist)
                     shape = RoundedCornerShape(16.dp)
