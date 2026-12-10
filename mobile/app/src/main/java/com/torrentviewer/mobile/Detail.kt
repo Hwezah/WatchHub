@@ -585,7 +585,12 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         // for a title whose addon carries no poster.
                         Box(Modifier.fillMaxWidth().aspectRatio(0.80f).onGloballyPositioned { heroPx = it.size.height }) {
                             (title.poster ?: art)?.let { Artwork(it, title.title, Modifier.fillMaxSize(), fill = false) }
-                            TitleMark(title, Modifier.align(Alignment.BottomCenter).padding(horizontal = EDGE, vertical = 16.dp).widthIn(max = 280.dp), maxHeight = 72.dp, style = Type.display, centred = true)
+                            // No title logo over a poster: a poster has the name printed on it already, so the logo
+                            // landed on top of the poster's own lettering and the name read twice, in two faces at two
+                            // sizes (the owner caught it on Carrie, Breaking Bad, East of Eden and Game of Thrones).
+                            // The wide backdrop we fall back to is usually clean art with no words, so there the mark
+                            // still earns its place — without it that hero would carry no name at all.
+                            if (title.poster == null) TitleMark(title, Modifier.align(Alignment.BottomCenter).padding(horizontal = EDGE, vertical = 16.dp).widthIn(max = 280.dp), maxHeight = 72.dp, style = Type.display, centred = true)
                             if (heroPlay) Tap(heroPlayAction, Modifier.align(Alignment.Center), shape = CircleShape) { Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Color.White, size = 112.dp) }
                         }
                         // The facts and certificate on the page, under the picture's edge, not over the picture (the owner's choice).
