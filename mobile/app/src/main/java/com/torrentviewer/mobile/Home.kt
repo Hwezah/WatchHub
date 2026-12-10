@@ -800,8 +800,10 @@ private fun HeroCover(slides: List<com.torrentviewer.core.HeroSlide>, onOpen: (T
                     // screen, so the pager cut it square and the sliver read as a flat strip (the owner's note). At 0.91 the
                     // whole card lands inside the screen, so its outer corners curve away top and bottom like the centre's.
                     translationX = -offset * size.width * 0.91f
-                    // The centre rides a soft shadow; the neighbours lie almost flat.
-                    shadowElevation = androidx.compose.ui.util.lerp(2.dp.toPx(), 20.dp.toPx(), 1f - dist)
+                    // No shadow under the cards. The 20dp one the centre used to ride spilled past the card's foot and
+                    // its outer edge read as a faint grey band under the dots — invisible on a near-black page, plain on
+                    // warm paper (the owner caught it there). The tuck and the drained neighbours carry the depth instead.
+                    shadowElevation = 0f
                     shape = RoundedCornerShape(16.dp)
                     clip = false
                 },
