@@ -789,12 +789,9 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         }
                         // Plain words parted by dots, spread end to end, in place of a row of pills (the owner's ask):
                         // the same row a batch plan's seasons use, and the same S01 the episode tags use.
-                        SeasonTabs(
-                            seasons, season, Modifier.padding(horizontal = EDGE), tint = Ink.accent,
-                            // The season in view carries a ↻ (the owner's choice): tapped again, the whole season is asked
-                            // for afresh — its episodes from TMDB, its sources from every site, nothing kept from before.
-                            trailing = { Lc(L.drawable.lucide_ic_rotate_cw, Modifier.padding(start = 4.dp), tint = Ink.accent, size = 15.dp) },
-                        ) { s ->
+                        // No ↻ beside the season in view (the owner's ask): tapping the season already open is the reload —
+                        // its episodes come from TMDB again, its sources from every site, nothing kept from before.
+                        SeasonTabs(seasons, season, Modifier.padding(horizontal = EDGE), tint = Ink.accent) { s ->
                             if (s == season) {
                                 if (!refetching) {
                                     refetching = true
