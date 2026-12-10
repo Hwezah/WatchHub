@@ -944,7 +944,8 @@ private fun TabBar(tab: Tab, onTab: (Tab) -> Unit, allTabs: Boolean, labels: Boo
  * bottom over a black scrim that rises out of the page's foot, so they read over whatever is scrolling past (the owner's
  * choice — no capsule, no panel, no accent wash; white for the tab you're on, dimmed white for the rest). Honours "Show
  * every tab" (two rows of four) and the combined web slot (long-press swaps YouTube ⇄ Browser), same as the other looks.
- * The light/dark dot rides the gear's top-right corner here too, so the flip is in the same place in every look.
+ * The chosen tab carries the same accent tick above it as the flat bar does; the light/dark dot isn't here, since with no
+ * bar around it the dot had nothing to sit in (the owner's ask).
  */
 @Composable
 private fun GradientBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifier, allTabs: Boolean, combineWeb: Boolean) {
@@ -956,7 +957,9 @@ private fun GradientBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Mod
         modifier.fillMaxWidth()
             .background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.92f)))
             .navigationBarsPadding()
-            .padding(top = 44.dp),
+            // This look has no bar under the icons, so they'd otherwise sit right on the screen's foot: 10dp lifts them
+            // a notch clear of it (the owner's ask).
+            .padding(top = 44.dp, bottom = 10.dp),
     ) {
         rows.forEach { row ->
             Row(Modifier.fillMaxWidth().height(if (allTabs) 50.dp else 56.dp)) {
@@ -968,19 +971,14 @@ private fun GradientBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Mod
                         onLongClick = if (shared) ({ val next = NavWebSlot.other; NavWebSlot.swap(); onTab(next) }) else null,
                         longClickLabel = if (shared) "Switch to ${NavWebSlot.other.label}" else null,
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Lc(t.icon, tint = if (on) Color.White else Color.White.copy(alpha = 0.55f), size = if (t == Tab.YOUTUBE) 27.dp else 24.dp)
-                            // The light/dark flip, as a badge off the gear's top-right — the same dot the other looks carry
-                            // (the owner's ask: Gradient was the one dock missing it). There's no squircle here, so it hangs
-                            // off the icon itself. Its 16 dp tap target overflows the 7 dp dot; drawn last, so it takes taps.
-                            if (t == Tab.SETTINGS) Box(
-                                Modifier.align(Alignment.TopEnd).offset(x = 9.dp, y = (-5).dp).requiredSize(16.dp).clip(CircleShape)
-                                    .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {
-                                        val s = com.torrentviewer.core.SettingsStore.value.value
-                                        com.torrentviewer.core.SettingsStore.save(s.copy(themeMode = if (Ink.isDark) "light" else "dark"))
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) { Box(Modifier.size(7.dp).clip(CircleShape).background(Ink.accent)) }
+                        Box {
+                            // The accent tick over the tab you're on, the same mark the flat bar carries (the owner's ask:
+                            // Gradient was the one dock without it).
+                            if (on) Box(Modifier.align(Alignment.TopCenter).width(22.dp).height(3.dp).clip(RoundedCornerShape(bottomStart = 2.dp, bottomEnd = 2.dp)).background(Ink.accent))
+                            Lc(
+                                t.icon, Modifier.align(Alignment.Center),
+                                tint = if (on) Color.White else Color.White.copy(alpha = 0.55f), size = if (t == Tab.YOUTUBE) 27.dp else 24.dp,
+                            )
                         }
                     }
                 }
