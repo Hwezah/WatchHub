@@ -959,11 +959,21 @@ private fun GradientBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Mod
         // The scrim fills the whole node — behind the system nav bar too (background before the inset) — fading from clear
         // at the top to near-black at the foot; the icons then get the nav-bar inset so they sit clear of it.
         modifier.fillMaxWidth()
-            .background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.92f)))
+            // Eased, not a straight ramp: a plain two-stop fade climbs fast enough at the top that its onset reads as a
+            // line across the page — invisible on a near-black page, plain on warm paper (the owner caught it there). It
+            // stays near-clear through the first third and does its darkening low down, so there's no edge to see.
+            .background(
+                Brush.verticalGradient(
+                    0f to Color.Transparent, 0.35f to Color.Black.copy(alpha = 0.06f),
+                    0.62f to Color.Black.copy(alpha = 0.28f), 0.82f to Color.Black.copy(alpha = 0.62f),
+                    1f to Color.Black.copy(alpha = 0.92f),
+                ),
+            )
             .navigationBarsPadding()
             // This look has no bar under the icons, so they'd otherwise sit right on the screen's foot: 10dp lifts them
             // a notch clear of it (the owner's ask).
-            .padding(top = 44.dp, bottom = 10.dp),
+            // 72dp of run-up rather than 44: the longer the fade, the gentler its climb and the less there is to notice.
+            .padding(top = 72.dp, bottom = 10.dp),
     ) {
         rows.forEach { row ->
             Row(Modifier.fillMaxWidth().height(if (allTabs) 50.dp else 56.dp)) {
