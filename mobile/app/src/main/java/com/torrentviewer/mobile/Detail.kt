@@ -274,8 +274,10 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
     /** The scene-by-scene story open: the film's, or [storyEp]'s. */
     var storyOpen by remember(title.imdb) { mutableStateOf(false) }
     var storyEp by remember(title.imdb) { mutableStateOf<Episode?>(null) }
-    /** The batch download sheet's season, while it is open. */
-    var batchFor by remember(title.imdb) { mutableStateOf<Int?>(null) }
+    /** The batch download sheet's seasons, while it is open: the one in view, or every season the show has. */
+    var batchFor by remember(title.imdb) { mutableStateOf<List<Int>?>(null) }
+    /** "All seasons" chosen in the Get Batch! sheet rather than the season in view; kept while that sheet is open. */
+    var batchAll by remember(title.imdb) { mutableStateOf(false) }
     /** A source's ⬇ asked: where to download it (this app or another), for that source and its episode. */
     var downloadFor by remember(title.imdb) { mutableStateOf<Pair<Hit, Episode?>?>(null) }
     /** A link to save internally: its "Download file" sheet first. */
@@ -957,15 +959,31 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
         )
     }
     askSeason?.let { s ->
+        // Only what has aired counts here, as the scan itself counts: offering "73 episodes" for a show half of whose
+        // last season hasn't been broadcast would be a number the batch could never reach.
+        val airedIn = { x: Int -> com.torrentviewer.core.airedBy(title.episodes.filter { it.season == x }).distinctBy { it.id }.size }
+        val here = airedIn(s)
+        val everywhere = seasons.sumOf(airedIn)
+        // The scope is a choice inside this sheet, not a second sheet or a hidden long-press: it can queue dozens of
+        // files, so it should be a thing you see and pick, next to the downloader you're picking anyway.
+        val scopes = if (seasons.size > 1) listOf("Season $s · $here", "All seasons · $everywhere") else emptyList()
+        val picked = if (batchAll && seasons.size > 1) seasons else listOf(s)
         DownloadChoice(
-            "Season $s · every episode gets your preferred ${preferred()}, or the nearest found",
-            onInternal = { batchExternal = false; batchFor = s },
-            onExternal = { to -> askSeason = null; batchExternal = true; batchTo = to; batchFor = s },
-            onDismiss = { askSeason = null },
+            if (batchAll && seasons.size > 1) "All ${seasons.size} seasons · $everywhere episodes, each your preferred ${preferred()} or the nearest found"
+            else "Season $s · every episode gets your preferred ${preferred()}, or the nearest found",
+            onInternal = { batchExternal = false; batchFor = picked },
+            onExternal = { to -> askSeason = null; batchExternal = true; batchTo = to; batchFor = picked },
+            onDismiss = { askSeason = null; batchAll = false },
             internalNote = "Pick the filters, see each episode's file",
             externalNote = "Every episode's link at once",
             probe = ExternalDownloaders.sendProbe(),
-            disclaimer = resolutionNote(),
+            // The whole show is the one choice here that can fill a phone, so it says so before the downloader is picked.
+            disclaimer = if (batchAll && seasons.size > 1)
+                "$everywhere episodes in one go — the scan takes a while and the files add up. " + resolutionNote()
+            else resolutionNote(),
+            scopes = scopes,
+            scopeAt = if (batchAll) 1 else 0,
+            onScope = { batchAll = it == 1 },
         )
     }
 

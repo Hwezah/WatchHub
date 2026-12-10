@@ -366,6 +366,14 @@ fun DownloadChoice(
     probe: Intent = ExternalDownloaders.viewProbe(),
     /** A line in green under the choices: where the picked resolution comes from, and where to change it. */
     disclaimer: String? = null,
+    /**
+     * How much to get, when there is a choice ("Season 4 · 10 episodes", "All seasons · 73"). Shown as one bar row
+     * above the two downloader tiles, so the scope is settled before the downloader is picked and the whole thing
+     * stays one sheet — [detail] and [disclaimer] change with it. Empty: no row, as everywhere else.
+     */
+    scopes: List<String> = emptyList(),
+    scopeAt: Int = 0,
+    onScope: (Int) -> Unit = {},
 ) {
     // Held, the external choice gives way to the "Download With" sheet; let go of that without a pick, it is back.
     var choosing by remember { mutableStateOf(false) }
@@ -389,6 +397,10 @@ fun DownloadChoice(
                         style = Type.meta.copy(color = Ink.download, fontWeight = FontWeight.SemiBold),
                     )
                 }
+            }
+            if (scopes.size > 1) {
+                Text("How much", Modifier.padding(bottom = 2.dp), style = Type.overline.copy(color = Ink.faint))
+                BarChoices(scopes, scopeAt, Modifier.padding(bottom = 12.dp), spread = true) { onScope(it) }
             }
             ChoiceTile(R.drawable.ic_download, "Internal Downloader", internalNote, Ink.download) {
                 onDismiss()

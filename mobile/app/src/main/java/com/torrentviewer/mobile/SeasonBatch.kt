@@ -52,7 +52,12 @@ import com.composables.icons.lucide.R as L
 /** A season's sources, being gathered: each episode's releases as they come in. */
 data class SeasonScan(
     val titleImdb: String,
-    val season: Int,
+    /**
+     * The seasons this scan covers: one, or every one the show has ("All seasons"). The engine itself works an
+     * episode at a time and never cared which season an episode belonged to, so the whole of it is shared — all
+     * that changes is how many episodes are in the queue.
+     */
+    val seasons: List<Int>,
     val episodes: List<Episode>,
     /** By episode id: what each episode has found so far — filled in as its sources answer, not only at the end. */
     val found: Map<String, List<Hit>> = emptyMap(),
@@ -63,6 +68,9 @@ data class SeasonScan(
 ) {
     val checked get() = finished.size
     val done get() = finished.size >= episodes.size
+
+    /** One season's scan, for the things that only make sense then (a season pack, the sheet's heading). */
+    val onlySeason get() = seasons.singleOrNull()
 }
 
 /**
@@ -256,22 +264,27 @@ object SeasonBatch {
         }
     }.getOrDefault(emptyList())
 
-    /** Starts gathering the season's sources, unless that's already under way or done for this season. */
-    fun begin(title: Title, season: Int, again: Boolean = false) {
+    /**
+     * Starts gathering the sources for [seasons], unless that's already under way or done for exactly those.
+     * Episodes go in season order, and the gate below lets two through at a time, so with every season asked for
+     * the early ones are answered first and can be queued while the later ones are still being looked for.
+     */
+    fun begin(title: Title, seasons: List<Int>, again: Boolean = false) {
         val now = _scan.value
-        if (!again && now != null && now.titleImdb == title.imdb && now.season == season) return
+        if (!again && now != null && now.titleImdb == title.imdb && now.seasons == seasons) return
         // Only what has aired: an episode still to come has no release, and the sites answer with something else.
-        val episodes = com.torrentviewer.core.airedBy(title.episodes.filter { it.season == season }).sortedBy { it.episode }
+        val episodes = com.torrentviewer.core.airedBy(title.episodes.filter { it.season in seasons })
+            .distinctBy { it.id }.sortedWith(compareBy({ it.season }, { it.episode }))
         job?.cancel()
         // Asked again: from the sites themselves, not answers or pages kept from the last scan.
         if (again) com.torrentviewer.core.forgetStreams()
-        val mine = SeasonScan(title.imdb, season, episodes)
+        val mine = SeasonScan(title.imdb, seasons, episodes)
         _scan.value = mine
         val gate = Semaphore(AT_ONCE)
         /** [hits] added to what [ep] has ([mergedHits]: a link once seen stays); [final] marks it answered, else asked again. */
         fun put(ep: Episode, hits: List<Hit>, final: Boolean) = synchronized(this@SeasonBatch) {
             // This scan's only: one cancelled for a new one ("Ask Every Source Again") never writes into it.
-            _scan.value = _scan.value?.takeIf { it.titleImdb == title.imdb && it.season == season && it.at == mine.at }?.let {
+            _scan.value = _scan.value?.takeIf { it.titleImdb == title.imdb && it.seasons == seasons && it.at == mine.at }?.let {
                 it.copy(found = it.found + (ep.id to mergedHits(it.found[ep.id].orEmpty(), hits)), finished = if (final) it.finished + ep.id else it.finished - ep.id)
             }
         }
@@ -323,22 +336,28 @@ object SeasonBatch {
 }
 
 /**
- * Download a whole season: filters over the sources found for every episode — resolution, codec, format,
- * built-in subtitles, source — each offering only what was found, and what each episode would get.
+ * Download a whole season, or every season at once: filters over the sources found for every episode — resolution,
+ * codec, format, built-in subtitles, source — each offering only what was found, and what each episode would get.
+ * [seasons] is what was chosen on the way in; with more than one the plan groups under season headings, the season
+ * pack is left out (a pack covers one season, so it can't stand for the lot) and the download asks before it queues.
  */
 @Composable
-fun BatchSheet(title: Title, season: Int, say: (String) -> Unit, onDismiss: () -> Unit, external: Boolean = false, sendTo: Downloader = Downloader.Default) {
+fun BatchSheet(title: Title, seasons: List<Int>, say: (String) -> Unit, onDismiss: () -> Unit, external: Boolean = false, sendTo: Downloader = Downloader.Default) {
+    val season = seasons.firstOrNull() ?: return
+    val whole = seasons.size > 1
+    /** What the heading, the notes and the toasts call this batch. */
+    val what = if (whole) "all seasons" else "season $season"
     val context = androidx.compose.ui.platform.LocalContext.current
     /** The app the links go to passes their headers on (Grabber): links that need a Referer can go too. */
     val headersGo = remember(sendTo) { external && ExternalDownloaders.sendsHeaders(context, sendTo) }
     /** The app the links go to opens torrents (1DM does): magnets can go too. Other apps get only direct links. */
     val magnetsGo = remember(sendTo) { external && ExternalDownloaders.takesMagnets(context, sendTo) }
-    LaunchedEffect(title.imdb, season) { SeasonBatch.begin(title, season) }
+    LaunchedEffect(title.imdb, seasons) { SeasonBatch.begin(title, seasons) }
     val scanned by SeasonBatch.scan.collectAsState()
-    val scan = scanned?.takeIf { it.titleImdb == title.imdb && it.season == season }
+    val scan = scanned?.takeIf { it.titleImdb == title.imdb && it.seasons == seasons }
     // Seeded with the resolution chosen in Settings → Preferred download — the highest, if several — as the one in accent
     // (none set = the smart per-episode pick, "Any"). Single-select here, like the Codec/Format/Source rows below.
-    var filter by remember(title.imdb, season) {
+    var filter by remember(title.imdb, seasons) {
         mutableStateOf(BatchFilter(qualities = com.torrentviewer.core.SettingsStore.value.value.batchResolutions
             .sortedByDescending { com.torrentviewer.core.resolutionOf(it) ?: 0 }.take(1).toSet()))
     }
@@ -349,7 +368,20 @@ fun BatchSheet(title: Title, season: Int, say: (String) -> Unit, onDismiss: () -
     // Open from the start: its ticks are how an episode is left out.
     var showPlan by remember { mutableStateOf(true) }
     /** Episodes ticked off by hand (their ids): left out of the download and the send. */
-    var skipped by remember(title.imdb, season) { mutableStateOf(emptySet<String>()) }
+    var skipped by remember(title.imdb, seasons) { mutableStateOf(emptySet<String>()) }
+    /** The episodes of this show already saved on the phone, by [Ep]; they start ticked off below. */
+    val already = remember(title.imdb, scan?.episodes) { Downloads.savedEpisodes(title.imdb) }
+    /** Seeded once per scan, so re-ticking an episode by hand isn't undone the next time the sheet redraws. */
+    var seeded by remember(title.imdb, seasons) { mutableStateOf(false) }
+    // Whatever is already on the phone is left out from the start. Running a batch twice — after a failure, or when a
+    // season was half-fetched — would otherwise queue a second copy of everything already saved, which on a whole show
+    // is dozens of wasted downloads. Each is still one tap away in the plan below, so nothing is hidden.
+    LaunchedEffect(scan?.episodes, already) {
+        val eps = scan?.episodes ?: return@LaunchedEffect
+        if (seeded || eps.isEmpty()) return@LaunchedEffect
+        seeded = true
+        skipped = eps.filter { com.torrentviewer.core.Ep(it.season, it.episode) in already }.map { it.id }.toSet()
+    }
     /** Fresh links being fetched before they go to another app. */
     var sending by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -357,8 +389,10 @@ fun BatchSheet(title: Title, season: Int, say: (String) -> Unit, onDismiss: () -
     var choosing by remember { mutableStateOf(false) }
     /** The app picked in that sheet, waiting to be sent to. */
     var chosen by remember { mutableStateOf<Downloader?>(null) }
+    /** Download pressed on a whole show: the row asks once before dozens of files are queued. There's no undo. */
+    var confirming by remember(seasons) { mutableStateOf(false) }
 
-    BottomSheet("Download season $season", onDismiss) {
+    BottomSheet(if (whole) "Download all seasons" else "Download season $season", onDismiss) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = CARD).padding(bottom = 12.dp)) {
             if (scan == null) {
                 LoadingLine("Starting…", Modifier.padding(bottom = 12.dp))
@@ -376,7 +410,7 @@ fun BatchSheet(title: Title, season: Int, say: (String) -> Unit, onDismiss: () -
             if (!scan.done) LoadingLine("Checking episodes · ${scan.checked} of ${scan.episodes.size}", Modifier.padding(bottom = 12.dp))
 
             if (scan.done && all.none(::batchable)) {
-                EmptyNote("Nothing downloadable was found for this season's episodes.")
+                EmptyNote("Nothing downloadable was found for these episodes.")
                 return@Column
             }
 
@@ -415,7 +449,7 @@ fun BatchSheet(title: Title, season: Int, say: (String) -> Unit, onDismiss: () -
                     // Tapping the chosen one again clears to Any, like the other filters; otherwise only it is chosen.
                     filter = filter.copy(qualities = if (picked == null || filter.qualities == setOf(picked)) emptySet() else setOf(picked))
                     // Picked a resolution the season hasn't turned up yet: ask every source again, now looking for it.
-                    if (picked != null && (foundMap[picked] ?: 0) == 0) { say("Looking again for $picked…"); SeasonBatch.begin(title, season, again = true) }
+                    if (picked != null && (foundMap[picked] ?: 0) == 0) { say("Looking again for $picked…"); SeasonBatch.begin(title, seasons, again = true) }
                 }
             }
             FilterRow("Codec", options[1], filter.codec, label = ::codecLabel) { filter = filter.copy(codec = it) }
@@ -435,13 +469,21 @@ fun BatchSheet(title: Title, season: Int, say: (String) -> Unit, onDismiss: () -
             }
             val picks = plan.mapNotNull { (ep, hit) -> hit?.takeIf { ep.id !in skipped }?.let { ep to it } }
             // Only those every source has answered for: the rest are still being looked for.
-            val missing = plan.filter { it.second == null && it.first.id in scan.finished }.map { it.first.episode }
+            // Named S01E04-style with every season in the scan, where a bare "4" would say nothing.
+            val missing = plan.filter { it.second == null && it.first.id in scan.finished }
+                .map { if (whole) episodeTag(it.first.season, it.first.episode) else it.first.episode.toString() }
             val known = picks.sumOf { it.second.size }
             Text(
                 "Matches ${picks.size} of ${scan.episodes.size} episodes" +
                     (if (known > 0) " · about ${bytes(known)}" else "") +
                     (if (picks.any { it.second.size == 0L }) " + some of unknown size" else ""),
                 Modifier.padding(top = 6.dp), style = Type.body.copy(fontWeight = FontWeight.SemiBold),
+            )
+            // Said once at the top rather than only as a note per row: on a whole show this can be most of the list.
+            val haveN = plan.count { (ep, _) -> com.torrentviewer.core.Ep(ep.season, ep.episode) in already && ep.id in skipped }
+            if (haveN > 0) Text(
+                "$haveN already on your phone, left out",
+                Modifier.padding(top = 2.dp), style = Type.meta.copy(color = Ink.download),
             )
             if (missing.isNotEmpty()) Text(
                 "No match for episode${if (missing.size == 1) "" else "s"} ${missing.joinToString(", ")}" + if (!scan.done) " yet" else "",
@@ -460,8 +502,10 @@ fun BatchSheet(title: Title, season: Int, say: (String) -> Unit, onDismiss: () -
                 Modifier.padding(top = 14.dp).fillMaxWidth(), icon = L.drawable.lucide_ic_list_video, tall = true,
             )
             // A light season pack (a torrent of the whole season at 720p, 450 MB an episode at most): one download instead of eight.
-            val pack = remember(scan, prefs, magnetsGo) {
-                if (external && !magnetsGo) null else lightPack(scan.found.values.flatten(), season, scan.episodes.size, prefs)
+            // Never with every season asked for: a pack covers one season, so taking it would quietly fetch an eighth
+            // of what was asked and look like the whole thing was done.
+            val pack = remember(scan, prefs, magnetsGo, whole) {
+                if (whole || (external && !magnetsGo)) null else lightPack(scan.found.values.flatten(), season, scan.episodes.size, prefs)
             }
             if (pack != null && filter == BatchFilter()) Column(
                 Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Ink.text.copy(alpha = 0.06f)).padding(12.dp),
@@ -487,7 +531,13 @@ fun BatchSheet(title: Title, season: Int, say: (String) -> Unit, onDismiss: () -
                     Modifier.padding(top = 10.dp).fillMaxWidth(), L.drawable.lucide_ic_layers,
                 )
             }
-            if (showPlan) plan.forEach { (ep, hit) ->
+            if (showPlan) plan.forEachIndexed { i, (ep, hit) ->
+                // With every season in one list, each season's run of episodes gets its own small heading, so 73 rows
+                // stay readable; one season needs none — the sheet's own title already said which.
+                if (whole && ep.season != plan.getOrNull(i - 1)?.first?.season) Text(
+                    "Season ${ep.season}", Modifier.padding(top = if (i == 0) 10.dp else 14.dp, bottom = 2.dp),
+                    style = Type.overline.copy(color = Ink.muted),
+                )
                 val t = hit?.let(::traitsOf)
                 val on = hit != null && ep.id !in skipped
                 // A tick to keep or leave out each episode, as a pack's episodes have in Downloads.
@@ -508,6 +558,8 @@ fun BatchSheet(title: Title, season: Int, say: (String) -> Unit, onDismiss: () -
                 // Why this pick, on a line of its own (at the end of the row it was cut off): still looking, its size
                 // unconfirmed, or why it isn't the preferred 720p MKV.
                 val note = if (hit == null) null else when {
+                    // Why this one is ticked off though it found something: it's already on the phone.
+                    com.torrentviewer.core.Ep(ep.season, ep.episode) in already && ep.id in skipped -> "already saved — tap to get it again"
                     ep.id !in scan.finished -> "still looking"
                     // A much lighter 720p MKV exists, but only for the app's own downloader (it needs its site's headers, or is a torrent).
                     external && filter == BatchFilter() && onTarget(listOf(hit), prefs, ::seasonPick) &&
@@ -526,6 +578,14 @@ fun BatchSheet(title: Title, season: Int, say: (String) -> Unit, onDismiss: () -
             }
 
             val many = "${picks.size} episode${if (picks.size == 1) "" else "s"}"
+            // What a whole show costs, said before it is queued rather than in a help sheet nobody opens: how many
+            // files, roughly how big, how long the rest of the scan has to run, and that a plugin's links go stale —
+            // the last episodes of a long queue often need their links fetched again.
+            if (whole) Text(
+                "$many across ${seasons.size} seasons" + (if (known > 0) ", about ${bytes(known)}" else "") +
+                    ". A scan this size takes a while, and links from plugins expire — later episodes may need a reload in Downloads.",
+                Modifier.padding(top = 12.dp), style = Type.meta.copy(color = Ink.warn, fontSize = 12.sp),
+            )
             /**
              * Another app's downloader: every pick's link at once, in episode order, as found — straight away, however long
              * ago the scan was (the owner's choice: asking every source again took minutes). Stale links are renewed only
@@ -533,29 +593,37 @@ fun BatchSheet(title: Title, season: Int, say: (String) -> Unit, onDismiss: () -
              */
             fun send(to: Downloader) {
                 if (sending || picks.isEmpty()) return
-                val handed = sendLinks(context, picks.map { it.second }, "${title.title} · season $season", to, picks.map { "${title.title} · ${com.torrentviewer.core.episodeTag(it.first.season, it.first.episode)}" })
+                val handed = sendLinks(context, picks.map { it.second }, "${title.title} · $what", to, picks.map { "${title.title} · ${com.torrentviewer.core.episodeTag(it.first.season, it.first.episode)}" })
                 ExternalDownloaders.note(handed, many = true)?.let(say)
                 if (handed != Handed.Failed) onDismiss()
             }
             // Picked in the "Download With" sheet (drawn over this one, below): sent from here, where the picks are.
             LaunchedEffect(chosen) { chosen?.let { chosen = null; send(it) } }
             if (!external && picks.isNotEmpty()) {
+                /** Both buttons do the same thing bar the pause; [paused] rows wait for their ▶ in Downloads. */
+                fun queue(paused: Boolean) {
+                    SeasonBatch.download(title, picks, paused = paused)
+                    say(if (paused) "Added $many of $what to Downloads, paused — tap ▶ there to start" else "Downloading $many of $what — see Downloads")
+                    onDismiss()
+                }
+                // The confirm takes the buttons' own place rather than opening another sheet over this one: the
+                // numbers it is asking about are right above it, and a sheet on a sheet would hide them.
+                if (confirming) {
+                    Text("Queue $many now?", Modifier.padding(top = 16.dp), style = Type.label.copy(fontWeight = FontWeight.SemiBold))
+                    Row(Modifier.padding(top = 8.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                        Button("Not yet", { confirming = false }, Modifier.weight(1f), icon = L.drawable.lucide_ic_x, primary = true)
+                        Button("Download", { queue(paused = false) }, Modifier.weight(1f), icon = R.drawable.ic_download, fill = Ink.download)
+                    }
+                } else
                 // Add beside Download, the same size: Add puts the episodes in the Downloads tab paused, Download starts them.
                 Row(Modifier.padding(top = 16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     Button(
-                        "Add", {
-                            SeasonBatch.download(title, picks, paused = true)
-                            say("Added $many of season $season to Downloads, paused — tap ▶ there to start")
-                            onDismiss()
-                        },
+                        // Add queues them paused, so it changes nothing on its own and asks nothing, whole show or not.
+                        "Add", { queue(paused = true) },
                         Modifier.weight(1f), icon = L.drawable.lucide_ic_plus, primary = true,
                     )
                     Button(
-                        "Download", {
-                            SeasonBatch.download(title, picks)
-                            say("Downloading $many of season $season — see Downloads")
-                            onDismiss()
-                        },
+                        "Download", { if (whole) confirming = true else queue(paused = false) },
                         Modifier.weight(1f), icon = R.drawable.ic_download, fill = Ink.download,
                     )
                 }
@@ -574,7 +642,7 @@ fun BatchSheet(title: Title, season: Int, say: (String) -> Unit, onDismiss: () -
                 "Long tap for share and download options!",
                 Modifier.fillMaxWidth().padding(top = 8.dp), style = Type.meta.copy(color = Ink.faint), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
-            if (scan.done) BareButton("Ask Every Source Again", { SeasonBatch.begin(title, season, again = true) }, Modifier.padding(top = 10.dp, bottom = 6.dp).fillMaxWidth(), L.drawable.lucide_ic_rotate_cw)
+            if (scan.done) BareButton("Ask Every Source Again", { SeasonBatch.begin(title, seasons, again = true) }, Modifier.padding(top = 10.dp, bottom = 6.dp).fillMaxWidth(), L.drawable.lucide_ic_rotate_cw)
         }
     }
     if (choosing) DownloaderSheet(ExternalDownloaders.sendProbe(), many = true, onPick = { chosen = it }, onDismiss = { choosing = false })
