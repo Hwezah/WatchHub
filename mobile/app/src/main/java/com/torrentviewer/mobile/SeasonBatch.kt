@@ -332,6 +332,17 @@ object SeasonBatch {
     private const val SECOND_LOOK_MS = 240_000L
 
 
+    /**
+     * Stops the scan where it is and keeps what it found. A whole show runs for a long time, and once the episodes
+     * worth having are in there's no reason to sit through the rest (the owner's ask). The episodes still being
+     * looked for are marked answered, so the sheet settles: their rows read "—" instead of "searching…", the plan
+     * stops changing under the filters, and Ask Every Source Again comes back for a second try.
+     */
+    fun stop() {
+        job?.cancel()
+        _scan.value = _scan.value?.let { it.copy(finished = it.episodes.map { ep -> ep.id }.toSet()) }
+    }
+
     /** Queues every picked release; how many went. */
     fun download(title: Title, picks: List<Pair<Episode, Hit>>, paused: Boolean = false): Int {
         val at = _scan.value?.at ?: System.currentTimeMillis()
@@ -415,7 +426,17 @@ fun BatchSheet(title: Title, seasons: List<Int>, say: (String) -> Unit, onDismis
             }
             // What a pick may take: the chips count only that, thin torrents left out as in the lists.
             val all = prefs.usable(scan.found.values.flatten())
-            if (!scan.done) LoadingLine("Checking episodes · ${scan.checked} of ${scan.episodes.size}", Modifier.padding(bottom = 12.dp))
+            // The count at one end, a stop at the other: a scan of every season runs for a long while, and the owner
+            // wanted a way out of it without closing the sheet and losing what it had found.
+            if (!scan.done) Row(
+                Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                LoadingLine("Checking episodes · ${scan.checked} of ${scan.episodes.size}", Modifier.weight(1f))
+                Tap({ SeasonBatch.stop() }, shape = CircleShape) {
+                    Lc(L.drawable.lucide_ic_x, Modifier.padding(6.dp), tint = Ink.muted, size = 20.dp)
+                }
+            }
 
             if (scan.done && all.none(::batchable)) {
                 EmptyNote("Nothing downloadable was found for these episodes.")

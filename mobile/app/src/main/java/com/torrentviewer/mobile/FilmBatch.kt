@@ -96,6 +96,12 @@ object FilmBatch {
         }
     }
 
+    /** Stops the scan and keeps what it found, as [SeasonBatch.stop] does: the films still out are marked answered. */
+    fun stop() {
+        job?.cancel()
+        _scan.value = _scan.value?.let { it.copy(finished = it.films.map { film -> film.imdb }.toSet()) }
+    }
+
     /** Queues every picked release; how many went. Each film is its own download, named after the film. */
     fun download(picks: List<Pair<Title, Hit>>, paused: Boolean = false): Int {
         val at = _scan.value?.at ?: System.currentTimeMillis()
@@ -161,7 +167,16 @@ fun FilmBatchSheet(
                 if (!external) return hits
                 return hits.filter { (it.direct || magnetsGo) && (headersGo || it.headers.isEmpty()) }.ifEmpty { hits }
             }
-            if (!scan.done) LoadingLine("Checking films · ${scan.checked} of ${scan.films.size}", Modifier.padding(bottom = 12.dp))
+            // The count at one end, a stop at the other, as a season batch has: a collection is a long scan.
+            if (!scan.done) Row(
+                Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                LoadingLine("Checking films · ${scan.checked} of ${scan.films.size}", Modifier.weight(1f))
+                Tap({ FilmBatch.stop() }, shape = CircleShape) {
+                    Lc(L.drawable.lucide_ic_x, Modifier.padding(6.dp), tint = Ink.muted, size = 20.dp)
+                }
+            }
             val all = prefs.usable(scan.found.values.flatten())
             if (scan.done && all.none(::batchable)) {
                 EmptyNote("Nothing downloadable was found for these films.")
