@@ -1302,9 +1302,13 @@ fun BackTitle(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, 
  * Room under the last thing on a page, before the tab bar. The floating pill overlays the page, so its content has to
  * scroll up clear of it; the flat bar sits in its own row below the content, so there it needs only a little breathing
  * room. One value, read by every page, so the gap stays consistent and halves in flat-bar mode (the owner's ask).
+ *
+ * Gradient counts as an overlay whichever way the floating toggle is set: it has no bar of its own, so even "fixed" it's
+ * drawn over the page rather than in a row under it. On 36dp the last rows of a list sat under the icons with no way to
+ * reach them (the owner couldn't tap the foot of the downloads list), so it takes the overlay's full clearance.
  */
 val NAV_CLEARANCE: androidx.compose.ui.unit.Dp
-    @Composable get() = if (com.torrentviewer.core.SettingsStore.value.collectAsState().value.navStyle == "pill") 130.dp else 36.dp
+    @Composable get() = if (com.torrentviewer.core.SettingsStore.value.collectAsState().value.navStyle == "pill" || NavGlass.gradient) 130.dp else 36.dp
 
 /**
  * Text whose "→" — a way through the app, "Settings → Leave out" — is drawn as Lucide's chevron at the words' size and
