@@ -418,21 +418,26 @@ fun ListBatchFlow(name: String, listed: List<Title>, watch: com.torrentviewer.co
             "$name · ${picked.size} to get, each your preferred resolution or the nearest found",
             onInternal = { external = false; asking = false },
             onExternal = { to -> external = true; sendTo = to; asking = false },
-            onDismiss = onDismiss,
+            // Only a real dismissal closes the flow: picking a downloader leaves [asking] false and the batch sheet
+            // takes over here, in the same composable, rather than this whole thing being taken off the screen.
+            onDismiss = { if (asking) onDismiss() },
             internalNote = "Pick the filters, see each file",
             externalNote = "Every link at once",
             probe = ExternalDownloaders.sendProbe(),
             // Said here, where the choice is made: a series in a list gives one episode, not the whole show.
             disclaimer = if (nextEps.isEmpty()) "Resolutions come from Settings → Preferred download."
             else "Each series gives the one episode you'd watch next, not the whole show. Resolutions come from Settings → Preferred download.",
+            // "Shows", not "Next episodes": the number is how many shows are in the list, not how many episodes come
+            // of it, and reading it as episodes made 20 films beside 3 look like a strange batch. What one show gives
+            // is the green line under the tiles, which is where it belongs.
             scopes = if (films.isEmpty() || nextEps.isEmpty()) emptyList()
-            else listOf("Films · ${films.size}", "Next episodes · ${nextEps.size}", "Both · ${films.size + nextEps.size}"),
+            else listOf("Films · ${films.size}", "Shows · ${nextEps.size}", "Both · ${films.size + nextEps.size}"),
             scopeAt = scope,
             onScope = { scope = it },
         )
     } else ItemBatchSheet(
         name, "list:$name:$scope", picked,
         say = { watch.notes.tryEmit(it) }, onDismiss = onDismiss, external = external, sendTo = sendTo,
-        unit = if (scope == 0) "film" else "item",
+        unit = when (scope) { 0 -> "film"; 1 -> "episode"; else -> "item" },
     )
 }

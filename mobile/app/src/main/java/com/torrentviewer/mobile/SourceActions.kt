@@ -402,9 +402,12 @@ fun DownloadChoice(
                 Text("How much", Modifier.padding(bottom = 2.dp), style = Type.overline.copy(color = Ink.faint))
                 BarChoices(scopes, scopeAt, Modifier.padding(bottom = 12.dp), spread = true) { onScope(it) }
             }
+            // What comes next first, then this sheet closes. The other way round, a caller that lives inside the
+            // thing being dismissed — a list's batch flow is one composable from the choice to the files — was taken
+            // off the screen before it could open its own sheet, and the tap did nothing.
             ChoiceTile(R.drawable.ic_download, "Internal Downloader", internalNote, Ink.download) {
-                onDismiss()
                 onInternal()
+                onDismiss()
             }
             Spacer(Modifier.height(10.dp))
             // A tap goes to the default app; held, the "Download With" sheet offers the others.
