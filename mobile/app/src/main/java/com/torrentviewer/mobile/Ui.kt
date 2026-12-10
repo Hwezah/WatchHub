@@ -18,6 +18,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.MarqueeSpacing
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -208,6 +209,8 @@ fun Button(
     faint: Boolean = false,
     /** Override the label's size, for a word meant to read a touch larger than the usual. */
     textSize: androidx.compose.ui.unit.TextUnit? = null,
+    /** A label that won't fit slides past rather than ending in dots: for buttons whose words are a title. */
+    marquee: Boolean = false,
 ) {
     val filled = on == true
     val disc by animateFloatAsState(if (filled) 1f else 0f, if (filled) spring(dampingRatio = 0.55f, stiffness = 420f) else tween(180), label = "disc")
@@ -284,7 +287,16 @@ fun Button(
                     // The hero's pair keep their icon close to the word.
                     Spacer(Modifier.width(if (glass) 2.dp else 8.dp))
                 }
-                Text(label, style = Type.label.copy(fontWeight = FontWeight.SemiBold, color = fg, fontSize = textSize ?: Type.label.fontSize), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    label,
+                    // [marquee]: a label too long for the button slides past instead of ending in dots — for a button
+                    // whose words are a title, where the dots cut off the part that says which one it is ("Next up:
+                    // The Lord of the Rings: The F…", the owner's ask). weight(fill = false) so it still takes only
+                    // the room it needs when it fits: a short label stays centred, as every other button's is.
+                    if (marquee) Modifier.weight(1f, fill = false).basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 2000, spacing = MarqueeSpacing(28.dp), velocity = 40.dp) else Modifier,
+                    style = Type.label.copy(fontWeight = FontWeight.SemiBold, color = fg, fontSize = textSize ?: Type.label.fontSize),
+                    maxLines = 1, overflow = if (marquee) TextOverflow.Clip else TextOverflow.Ellipsis,
+                )
                 if (balanced && icon != null) Spacer(Modifier.width(if (glass) 26.dp else 32.dp))
             }
         }

@@ -285,7 +285,7 @@ fun WatchOrderScreen(order: WatchOrder, watch: com.torrentviewer.core.Watch, onO
                         }
                         next?.let { id ->
                             loaded[id]?.let { t ->
-                                Button("Next up: ${t.title}", { onOpen(t) }, Modifier.fillMaxWidth().padding(top = 14.dp), icon = L.drawable.lucide_ic_play, primary = true)
+                                Button("Next up: ${t.title}", { onOpen(t) }, Modifier.fillMaxWidth().padding(top = 14.dp), icon = L.drawable.lucide_ic_play, primary = true, marquee = true)
                             }
                         }
                         // The whole collection in one go, under Next up: the same words and stacked-layers mark a
