@@ -175,8 +175,12 @@ fun cardWidth() = if (isWide()) 260.dp else 220.dp
 @Composable
 fun posterWidth() = if (isWide()) 140.dp else 108.dp
 
-/** Between the cards of a row: three and a bit across a phone, the next one peeking in. */
-private val CARD_GAP = 12.dp
+/**
+ * Between the cards of a row: three and a bit across a phone, the next one peeking in. Tighter than it was at 12dp (the
+ * owner's ask) — the posters sit closer, the row reads as one strip, and a little more of the next card peeks in. Only
+ * the poster rows use it; the hero carousel spaces itself.
+ */
+private val CARD_GAP = 7.dp
 
 @Composable
 fun HomeScreen(state: HomeState, watch: Watch, who: Profile, onOpen: (Title) -> Unit, onShelf: (Shelf) -> Unit, onTop: (String) -> Unit, onOrders: () -> Unit, onOrder: (com.torrentviewer.core.WatchOrder) -> Unit, onProfile: () -> Unit) {
