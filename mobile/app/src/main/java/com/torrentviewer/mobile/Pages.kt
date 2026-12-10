@@ -609,10 +609,16 @@ fun LibraryScreen(watch: Watch, me: Profile, onOpen: (Title) -> Unit, onDownload
                     })
                 }
                 if (stremio) Text("✓ Signed in to Stremio — your library and where you stopped are below", Modifier.padding(bottom = 10.dp), style = Type.meta.copy(color = Ink.faint))
-                // End to end, like the other pill rows.
-                // Two pills: centred, the space shared round them (the owner's choice).
-                Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    Shelfs.entries.filter { it != Shelfs.HISTORY }.forEach { s -> Chip(s.label, s == shelf, onClick = { shelf = s }) }
+                // Two pills of exactly one size, whichever is active: each takes half of what is left after the
+                // margins, rather than being as wide as its own words — the active pill's words are bolder, and
+                // bolder words are wider, which made My Listing look like the bigger button (the owner caught it).
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Shelfs.entries.filter { it != Shelfs.HISTORY }.forEach { s ->
+                        Chip(s.label, s == shelf, onClick = { shelf = s }, Modifier.weight(1f), wide = true)
+                    }
                 }
             }
         }

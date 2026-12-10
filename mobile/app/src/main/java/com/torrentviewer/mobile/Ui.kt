@@ -314,6 +314,13 @@ val PILL = RoundedCornerShape(8.dp)
 fun Chip(label: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, @DrawableRes trailing: Int? = null, compact: Boolean = false, trailingTint: Color? = null,
     /** A pill standing alone as a button ([Solo]: "Ask Every Source Again"), with room above and below its words. */
     tall: Boolean = false,
+    /**
+     * The pill fills whatever width it is given, instead of being as wide as its own words. For a pair that must
+     * match whichever is active (the Library's My Listing / Favourites): the active one is bolder, and bolder words
+     * are wider, so left to themselves the two pills are never the same size (the owner caught it). Give each a
+     * weight in the row and this makes the fill follow it.
+     */
+    wide: Boolean = false,
 ) {
     Tap(onClick, modifier, PILL) { pressed ->
         val bg = when {
@@ -324,7 +331,7 @@ fun Chip(label: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = M
         val fg = if (on) Ink.onAccent else Ink.muted
         Row(
             // With an icon (Pause All…), a notch more room after the words and less between icon and words (the owner's choice).
-            Modifier.background(bg).height(if (tall) 50.dp else if (compact) 32.dp else 34.dp).padding(
+            Modifier.background(bg).then(if (wide) Modifier.fillMaxWidth() else Modifier).height(if (tall) 50.dp else if (compact) 32.dp else 34.dp).padding(
                 start = if (tall) 20.dp else if (compact) 11.dp else 16.dp,
                 end = (if (tall) 20.dp else if (compact) 11.dp else 16.dp) + if (icon != null) 3.dp else 0.dp,
             ),
