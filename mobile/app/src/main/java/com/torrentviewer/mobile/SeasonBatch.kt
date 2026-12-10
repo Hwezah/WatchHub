@@ -397,6 +397,8 @@ fun BatchSheet(title: Title, seasons: List<Int>, say: (String) -> Unit, onDismis
     var chosen by remember { mutableStateOf<Downloader?>(null) }
     /** Download pressed on a whole show: the row asks once before dozens of files are queued. There's no undo. */
     var confirming by remember(seasons) { mutableStateOf(false) }
+    /** Which season's episodes the plan below is showing, when every season is in the scan. */
+    var planSeason by remember(seasons) { mutableStateOf(seasons.first()) }
 
     BottomSheet(if (whole) "Download all seasons" else "Download season $season", onDismiss) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = CARD).padding(bottom = 12.dp)) {
@@ -537,13 +539,27 @@ fun BatchSheet(title: Title, seasons: List<Int>, say: (String) -> Unit, onDismis
                     Modifier.padding(top = 10.dp).fillMaxWidth(), L.drawable.lucide_ic_layers,
                 )
             }
-            if (showPlan) plan.forEachIndexed { i, (ep, hit) ->
-                // With every season in one list, each season's run of episodes gets its own small heading, so 73 rows
-                // stay readable; one season needs none — the sheet's own title already said which.
-                if (whole && ep.season != plan.getOrNull(i - 1)?.first?.season) Text(
-                    "Season ${ep.season}", Modifier.padding(top = if (i == 0) 10.dp else 14.dp, bottom = 2.dp),
-                    style = Type.overline.copy(color = Ink.muted),
-                )
+            // One season at a time behind a row of tabs, rather than all 73 episodes stacked under headings: the
+            // stack meant scrolling through seasons you weren't looking at to reach the buttons (the owner's ask).
+            // Plain words parted by dots, no pills — the look the rest of the app's choices have. Only what is shown
+            // changes: the plan, the counts and the download still cover every season, including the tabs you never
+            // open, so an episode ticked off in season 5 stays ticked off.
+            if (showPlan && whole) Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                seasons.forEachIndexed { i, s ->
+                    if (i > 0) Text("·", Modifier.padding(horizontal = 9.dp), style = Type.title.copy(fontSize = 19.sp, color = Ink.faint))
+                    val on = s == planSeason
+                    Tap({ planSeason = s }, shape = RoundedCornerShape(4.dp)) {
+                        Text(
+                            "S$s", Modifier.padding(vertical = 4.dp, horizontal = 2.dp),
+                            style = Type.title.copy(fontSize = 19.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = if (on) Ink.download else Ink.faint),
+                        )
+                    }
+                }
+            }
+            if (showPlan) (if (whole) plan.filter { it.first.season == planSeason } else plan).forEach { (ep, hit) ->
                 val t = hit?.let(::traitsOf)
                 val on = hit != null && ep.id !in skipped
                 // A tick to keep or leave out each episode, as a pack's episodes have in Downloads.
