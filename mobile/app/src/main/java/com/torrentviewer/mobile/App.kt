@@ -604,9 +604,13 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
     }
     // Any other way the tab changes (a link, a notification): the same.
     LaunchedEffect(tab) { focus.clearFocus(force = true) }
+    // Combining the two web tabs is there to free a slot, and "Show every tab" has slots to spare — two rows of four for
+    // seven tabs left an empty square beside the gear (the owner caught it). So all-tabs wins and the Browser takes that
+    // square back. The setting itself is untouched, and comes back the moment the bar drops to its one row of six.
+    val combineWeb = settings.navCombineWeb && !settings.navAllTabs
     // When the YouTube/Browser slot is combined, keep it pointed at whichever web tab you're on, by whatever route you
     // reached it (a tap, a deep link, the mini-player) — so the one slot's icon always matches where you are.
-    LaunchedEffect(tab) { if (settings.navCombineWeb) NavWebSlot.show(tab) }
+    LaunchedEffect(tab) { if (combineWeb) NavWebSlot.show(tab) }
     // Settings → Lock → Immediately: going to another tab or page locks it again (the owner's choice).
     LaunchedEffect(tab, pages.size) {
         // A code asked for a tab we've since moved away from (by a route other than the tab bar — a deep link, Back, the
@@ -735,8 +739,8 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
                 ) {
                 // Gradient: no bar of its own — the page runs under plain icons, and a black scrim rising from the bottom
                 // of the content makes them pop (the owner's choice). The other looks are the framed floating pill.
-                if (NavGlass.gradient) GradientBar(tab, choose, allTabs = settings.navAllTabs, combineWeb = settings.navCombineWeb)
-                else PillBar(tab, choose, haze = haze.takeIf { glass }, allTabs = settings.navAllTabs, combineWeb = settings.navCombineWeb)
+                if (NavGlass.gradient) GradientBar(tab, choose, allTabs = settings.navAllTabs, combineWeb = combineWeb)
+                else PillBar(tab, choose, haze = haze.takeIf { glass }, allTabs = settings.navAllTabs, combineWeb = combineWeb)
             }
                 // A Tube video dropped down keeps playing here, above the bar; a tap opens it again in Tube.
                 if (TubeSession.playing.isEmpty()) TubeMiniPlayer(onOpen = { tab = Tab.YOUTUBE; TubeSession.expand() })
@@ -752,7 +756,7 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
                     browserNavShown && OpenSheets.count == 0,
                     Modifier.align(Alignment.BottomCenter),
                     enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
-                ) { GradientBar(tab, choose, allTabs = settings.navAllTabs, combineWeb = settings.navCombineWeb) }
+                ) { GradientBar(tab, choose, allTabs = settings.navAllTabs, combineWeb = combineWeb) }
                 // Gradient's bar has no surface, so the page runs under it — which meant it also sat on top of an open
                 // sheet and swallowed the buttons along its foot (the owner caught this on "Download season"). It steps
                 // aside for a sheet now, the same as the floating pill does.
@@ -760,7 +764,7 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
                     OpenSheets.count == 0,
                     Modifier.align(Alignment.BottomCenter),
                     enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
-                ) { GradientBar(tab, choose, allTabs = settings.navAllTabs, combineWeb = settings.navCombineWeb) }
+                ) { GradientBar(tab, choose, allTabs = settings.navAllTabs, combineWeb = combineWeb) }
             }
         } else if (tab == Tab.BROWSER) {
             // The Browser browses full-screen with its nav floating over the page and riding its scroll (the owner's ask),
@@ -771,12 +775,12 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
                     browserNavShown && OpenSheets.count == 0,
                     Modifier.align(Alignment.BottomCenter),
                     enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
-                ) { TabBar(tab, choose, allTabs = settings.navAllTabs, labels = settings.navLabels, combineWeb = settings.navCombineWeb) }
+                ) { TabBar(tab, choose, allTabs = settings.navAllTabs, labels = settings.navLabels, combineWeb = combineWeb) }
             }
         } else {
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f).fillMaxWidth()) { host(body) }
-                TabBar(tab, choose, allTabs = settings.navAllTabs, labels = settings.navLabels, combineWeb = settings.navCombineWeb)
+                TabBar(tab, choose, allTabs = settings.navAllTabs, labels = settings.navLabels, combineWeb = combineWeb)
             }
         }
 

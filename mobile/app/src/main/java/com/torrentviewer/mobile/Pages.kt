@@ -1638,9 +1638,13 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
             set(settings.copy(navLabels = it))
         }
 
-        ToggleSection("Combine YouTube & Browser", "One tab-bar slot for both; long-press it to switch between them.", settings.navCombineWeb,
+        // Hidden while "Show every tab" is on: the two rows have a slot for all eight, so combining would only leave an
+        // empty square beside the gear (the owner caught it). The choice is kept, not cleared — it applies again as soon
+        // as the bar drops to its one row of six.
+        if (!settings.navAllTabs) ToggleSection("Combine YouTube & Browser", "One tab-bar slot for both; long-press it to switch between them.", settings.navCombineWeb,
             info = "On, YouTube and Browser share a single slot in the tab bar, freeing room. The slot shows whichever of the two you " +
-                "last opened; press and hold it to switch to the other. Off (the default), each keeps its own slot.",
+                "last opened; press and hold it to switch to the other. Off (the default), each keeps its own slot. It applies only to the " +
+                "six-tab row: with Show every tab on, both keep their own slot, since there's room for all eight.",
         ) {
             set(settings.copy(navCombineWeb = it))
         }
