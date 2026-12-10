@@ -679,7 +679,8 @@ fun BatchSheet(title: Title, seasons: List<Int>, say: (String) -> Unit, onDismis
                         hit != null -> listOfNotNull(hit.quality, t?.codec?.takeIf { it != UNKNOWN }?.let(::codecLabel), t?.format?.takeIf { it != UNKNOWN }, bytes(hit.size).takeIf { hit.size > 0 }, hit.addon.ifEmpty { null })
                             .joinToString(" · ")
                         ep.id !in asked -> if (on) "waiting for Start" else "left out"
-                        ep.id in finished -> "—"
+                        // Which rule ruled it out, not a bare dash: as often the viewer's own as a thing nobody has.
+                        ep.id in finished -> "— " + whyNoPick(found[ep.id].orEmpty(), usableFor(prefs.usable(found[ep.id].orEmpty())), filter, external)
                         else -> "searching…"
                     },
                     Modifier.weight(1f).horizontalScroll(rememberScrollState()),

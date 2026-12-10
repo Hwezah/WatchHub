@@ -370,7 +370,9 @@ fun ItemBatchSheet(
                         val how = when {
                             hit != null -> listOfNotNull(hit.quality, t?.format?.takeIf { it != UNKNOWN }, bytes(hit.size).takeIf { hit.size > 0 }, hit.addon.ifEmpty { null }).joinToString(" · ")
                             item.key !in asked -> if (on) "waiting for Start" else "not ticked"
-                            item.key in finished -> "—"
+                            // Why it came back with nothing, not a bare dash: these are the viewer's own rules
+                            // ruling it out as often as they are a thing nobody has (the owner's ask).
+                            item.key in finished -> "— " + whyNoPick(found[item.key].orEmpty(), usableFor(prefs.usable(found[item.key].orEmpty())), filter, external)
                             else -> "searching…"
                         }
                         // The name holds still and only the grey half slides (the owner's ask): a long release line

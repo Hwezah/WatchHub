@@ -124,6 +124,28 @@ private fun alive(hit: Hit) = hit.direct || hit.seeders > 0
 /** What a batch may take at all: single episodes that can be saved and aren't too small to be one. */
 fun batchable(hit: Hit) = hit.scope == Scope.EPISODE && canSave(hit) && (hit.size == 0L || hit.size >= MIN_EPISODE_BYTES)
 
+/**
+ * Why one thing in a batch ended with nothing, in the few words the plan puts where its release line would go. A
+ * bare dash said only that the search was over (the owner's ask): what it never said was which rule ruled the thing
+ * out — whether the sources came back empty, whether nothing they sent could be downloaded at all, or whether it was
+ * the viewer's own seed rule or the filters above the plan. [found] is everything that came in for it, [usable] what
+ * was left after the preferences and, for another app, the links it can be handed.
+ */
+fun whyNoPick(found: List<Hit>, usable: List<Hit>, filter: BatchFilter, external: Boolean): String = when {
+    found.isEmpty() -> "nothing found"
+    found.none(::batchable) -> "nothing a download can take"
+    usable.none(::batchable) -> "ruled out by your seed rule"
+    filter != BatchFilter() -> {
+        val asked = listOfNotNull(
+            filter.qualities.firstOrNull() ?: filter.quality, filter.codec, filter.format,
+            "with subs".takeIf { filter.subsOnly }, filter.source?.let { if (it == "Link") "direct link" else it },
+        ).joinToString(" · ")
+        if (asked.isEmpty()) "nothing matching the filters" else "nothing at $asked"
+    }
+    external -> "nothing another app can take"
+    else -> "no match"
+}
+
 /** The episode's candidates under [filter]. */
 fun batchCandidates(hits: List<Hit>, filter: BatchFilter): List<Hit> = hits.filter { batchable(it) && filter.accepts(traitsOf(it)) }
 
