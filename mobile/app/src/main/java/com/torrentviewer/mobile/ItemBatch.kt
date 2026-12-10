@@ -446,7 +446,9 @@ fun ItemBatchSheet(
                     Button("Download", { confirming = true }, Modifier.weight(1f), icon = R.drawable.ic_download, fill = Ink.download)
                 }
             } else Button(
-                if (picks.isEmpty()) "Nothing matches" else "Send $many to Downloader",
+                // "yet" until every ticked one has been answered for: before Start, and while the scan is still out,
+                // nothing matching means nothing has been looked for — not that there is nothing to find.
+                if (picks.isEmpty()) (if (scan?.done == true) "Nothing matches" else "Nothing matches yet") else "Send $many to Downloader",
                 { if (picks.isNotEmpty() && external) send(sendTo) },
                 Modifier.padding(top = 16.dp).fillMaxWidth(), icon = if (external) L.drawable.lucide_ic_external_link else R.drawable.ic_download,
                 fill = Ink.download.takeIf { picks.isNotEmpty() },

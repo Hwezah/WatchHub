@@ -776,7 +776,9 @@ fun BatchSheet(title: Title, seasons: List<Int>, say: (String) -> Unit, onDismis
                 }
             } else Button(
                 when {
-                    picks.isEmpty() -> "Nothing matches"
+                    // "yet" until every ticked episode has been answered for: before Start, and while the scan is
+                    // still out, nothing matching means nothing has been looked for — not that there is none.
+                    picks.isEmpty() -> if (scan?.done == true) "Nothing matches" else "Nothing matches yet"
                     sending -> "Getting fresh links…"
                     else -> "Send $many to Downloader"
                 },
