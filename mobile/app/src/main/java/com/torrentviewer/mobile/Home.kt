@@ -639,13 +639,13 @@ private fun Hero(pager: PagerState, slides: List<com.torrentviewer.core.HeroSlid
             } else {
                 Box(open) {
                     art?.let { Artwork(it, t.title, Modifier.fillMaxSize().heroShade(0.35f, topFade = false), fill = false) }
-                    slide.order?.let { FranchiseTag(it, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(EDGE)) }
                     if (isPortraitPhone()) Tap(openTarget, Modifier.align(Alignment.Center), shape = CircleShape) { Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Color.White, size = 112.dp) }
                     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = EDGE, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.widthIn(max = 280.dp), contentAlignment = Alignment.Center) {
                             TitleMark(t, maxHeight = 84.dp, style = Type.display.copy(textAlign = TextAlign.Center), centred = true)
                         }
-                        Facts(t.copy(genres = t.genres.take(2)), Modifier.padding(top = 12.dp), centred = isPortraitPhone(), release = release, onDark = true)
+                        Facts(t.copy(genres = t.genres.take(2)), Modifier.padding(top = 12.dp), centred = isPortraitPhone(), onDark = true)
+                        HeroFootnote(slide.order, release)
                         HeroButtons(t, inList, openTarget, slide.order, Modifier.padding(top = 16.dp))
                     }
                 }
@@ -736,7 +736,6 @@ private fun HeroCard(slide: com.torrentviewer.core.HeroSlide, modifier: Modifier
             .clickable(remember { MutableInteractionSource() }, indication = null) { openTarget() },
     ) {
         art?.let { Artwork(it, t.title, Modifier.fillMaxSize().heroShade(0.4f, topFade = false), fill = false) }
-        slide.order?.let { FranchiseTag(it, Modifier.align(Alignment.TopStart).padding(14.dp)) }
         // The big round play on the poster, in the accent — the same billboard play the sliding hero uses, not a labelled
         // "Watch" pill (the owner's choice: the big in-hero play, on the stacked card too).
         Tap(openTarget, Modifier.align(Alignment.Center), shape = CircleShape) { Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Color.White, size = 112.dp) }
@@ -744,7 +743,8 @@ private fun HeroCard(slide: com.torrentviewer.core.HeroSlide, modifier: Modifier
             Box(Modifier.widthIn(max = 280.dp), contentAlignment = Alignment.Center) {
                 TitleMark(t, maxHeight = 76.dp, style = Type.display.copy(textAlign = TextAlign.Center), centred = true)
             }
-            Facts(t.copy(genres = t.genres.take(2)), Modifier.padding(top = 10.dp), centred = true, release = release, onDark = true)
+            Facts(t.copy(genres = t.genres.take(2)), Modifier.padding(top = 10.dp), centred = true, onDark = true)
+            HeroFootnote(slide.order, release)
         }
     }
 }
@@ -890,14 +890,32 @@ private fun HeroCoverCard(slide: com.torrentviewer.core.HeroSlide, saturation: F
                 ),
             ),
         )
-        slide.order?.let { FranchiseTag(it, Modifier.align(Alignment.TopStart).padding(14.dp)) }
         Tap(openTarget, Modifier.align(Alignment.Center), shape = CircleShape) { Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Color.White, size = 112.dp) }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.widthIn(max = 280.dp), contentAlignment = Alignment.Center) {
                 TitleMark(t, maxHeight = 76.dp, style = Type.display.copy(textAlign = TextAlign.Center), centred = true)
             }
-            Facts(t.copy(genres = t.genres.take(2)), Modifier.padding(top = 10.dp), centred = true, release = release, onDark = true)
+            Facts(t.copy(genres = t.genres.take(2)), Modifier.padding(top = 10.dp), centred = true, onDark = true)
+            HeroFootnote(slide.order, release)
         }
+    }
+}
+
+/**
+ * The line under a hero card's facts: the franchise pill beside the release date. The pill used to float in the card's
+ * top corner, away from everything it belongs with — it is one more fact about the slide, so it rides this line (the
+ * owner's ask). With no order it is the release line exactly as [Facts] would have drawn it, which is why the release
+ * is passed here instead of to [Facts].
+ */
+@Composable
+private fun HeroFootnote(order: com.torrentviewer.core.WatchOrder?, release: String?) {
+    if (order == null && release == null) return
+    Row(
+        Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        order?.let { FranchiseTag(it) }
+        release?.let { Text(it, style = Type.meta.copy(color = Color.White.copy(alpha = 0.9f)), maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
 }
 
