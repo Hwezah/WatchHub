@@ -619,7 +619,7 @@ fun LibraryScreen(watch: Watch, me: Profile, onOpen: (Title) -> Unit, onDownload
                     Shelfs.entries.filter { it != Shelfs.HISTORY }.forEach { s ->
                         // A notch taller than a filter chip (the owner's ask): these two are the page's own sections,
                         // not a choice inside it, and they sit alone on their line.
-                        Chip(s.label, s == shelf, onClick = { shelf = s }, Modifier.weight(1f), wide = true, height = 42.dp)
+                        Chip(s.label, s == shelf, onClick = { shelf = s }, Modifier.weight(1f), wide = true, height = 38.dp)
                     }
                 }
             }
