@@ -867,15 +867,17 @@ fun TitleCard(
             // No outline round the art (the owner's choice): the poster's own edge is the card's.
             Artwork(art, name, Modifier.fillMaxSize())
             rating?.takeIf { it.isNotBlank() }?.let { ImdbMark(it, Modifier.align(Alignment.BottomStart).padding(6.dp)) }
-            // A small drive mark in the far corner when the title is already saved offline: clear of the
-            // [badge] (top-left) and the rating (bottom-left), over its own dark disc so it reads on any poster.
+            // The drive mark when the title is already saved offline: centred along the card's foot and big enough to
+            // read at a glance (the owner's ask — tucked small in the top corner it was easy to miss). It sits over its
+            // own dark disc so it carries on any poster, clear of the [badge] (top-left), the rating (bottom-left) and
+            // the progress line along the very bottom.
             if (downloaded) Box(
-                Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape),
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp).size(30.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 androidx.compose.material3.Icon(
                     androidx.compose.ui.res.painterResource(L.drawable.lucide_ic_hard_drive), null,
-                    Modifier.size(12.dp), tint = Ink.download,
+                    Modifier.size(18.dp), tint = Ink.download,
                 )
             }
             badge?.let {
