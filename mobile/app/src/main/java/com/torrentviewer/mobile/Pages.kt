@@ -565,6 +565,8 @@ fun LibraryScreen(watch: Watch, me: Profile, onOpen: (Title) -> Unit, onDownload
     // kept here in code, unreached. ponytail: finished titles and "From Stremio" have no list now; revisit if missed.
     var shelf by rememberSaveable(key = "library-shelf") { mutableStateOf(Shelfs.LATER) }
     var menu by remember { mutableStateOf<Item?>(null) }
+    /** Get Batch! on this shelf: the whole list at once ([ListBatchFlow]). */
+    var batching by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
     var releases by remember { mutableStateOf<List<Item>?>(null) }
     // One row per title, however many torrents it was played from: its latest one.
@@ -605,6 +607,17 @@ fun LibraryScreen(watch: Watch, me: Profile, onOpen: (Title) -> Unit, onDownload
                 // Two pills: centred, the space shared round them (the owner's choice).
                 Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                     Shelfs.entries.filter { it != Shelfs.HISTORY }.forEach { s -> Chip(s.label, s == shelf, onClick = { shelf = s }) }
+                }
+                // The whole shelf in one go, on its own line under the two pills and at the far right — the same
+                // words and stacked-layers mark a season and a collection carry, so a batch is one idea wherever it
+                // is, and the pills stay centred as they were.
+                if (listed.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.End) {
+                    Tap({ batching = true }, shape = RoundedCornerShape(4.dp)) {
+                        Row(Modifier.padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Lc(L.drawable.lucide_ic_layers, tint = Ink.download, size = 20.dp)
+                            Text("  Get Batch!", style = Type.title.copy(fontWeight = FontWeight.Bold, color = Ink.text.copy(alpha = 0.85f)))
+                        }
+                    }
                 }
             }
         }
@@ -650,6 +663,7 @@ fun LibraryScreen(watch: Watch, me: Profile, onOpen: (Title) -> Unit, onDownload
             onDismiss = { menu = null },
         )
     }
+    if (batching) ListBatchFlow(shelf.label, listed, watch) { batching = false }
     releases?.let { all -> ReleasesSheet(all, watch) { releases = null } }
     if (clearing) {
         Sheet(

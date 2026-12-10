@@ -328,9 +328,10 @@ fun WatchOrderScreen(order: WatchOrder, watch: com.torrentviewer.core.Watch, onO
         probe = ExternalDownloaders.sendProbe(),
         disclaimer = "A collection is a long scan and a lot of files. Resolutions come from Settings → Preferred download.",
     )
-    if (batching) FilmBatchSheet(
-        order.name, order.id, batchFilms,
+    if (batching) ItemBatchSheet(
+        order.name, order.id, batchFilms.map { BatchItem(it) },
         say = { watch.notes.tryEmit(it) }, onDismiss = { batching = false }, external = batchExternal, sendTo = batchTo,
+        unit = "film",
     )
 }
 
