@@ -1167,14 +1167,16 @@ private fun LazyListScope.sources(
                     spread = true,
                 ) { onQuality(names[it]) }
             }
-            // The list is limited to the resolutions chosen in Settings; a tap on it jumps there to change them.
-            if (resNote != null) PathText(
-                resNote,
-                Modifier.padding(bottom = 10.dp),
-                style = Type.meta.copy(color = Ink.faint, fontSize = 11.sp),
-            )
             // The progress line: centred on an upright phone, from the start elsewhere.
             val centre = if (isPortraitPhone()) Alignment.Center else Alignment.CenterStart
+            // The list is limited to the resolutions chosen in Settings; a tap on it jumps there to change them.
+            // Centred with the lines under it on an upright phone (the owner's ask), from the start elsewhere.
+            if (resNote != null) PathText(
+                resNote,
+                Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                style = Type.meta.copy(color = Ink.faint, fontSize = 11.sp),
+                textAlign = if (centre == Alignment.Center) TextAlign.Center else TextAlign.Start,
+            )
             when {
                 busy && shown.isEmpty() -> Box(Modifier.fillMaxWidth(), contentAlignment = centre) {
                     Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
