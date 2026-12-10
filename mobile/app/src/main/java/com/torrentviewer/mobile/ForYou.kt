@@ -141,7 +141,7 @@ fun TopScreen(startKind: String, onOpen: (Title) -> Unit, onBack: () -> Unit) {
             state = rememberLazyGridState(),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = EDGE, end = EDGE, bottom = NAV_CLEARANCE),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(CARD_GAP),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {

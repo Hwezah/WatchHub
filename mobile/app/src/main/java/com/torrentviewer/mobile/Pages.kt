@@ -235,7 +235,7 @@ fun CatalogScreen(shelf: Shelf, onOpen: (Title) -> Unit, onBack: () -> Unit) {
             state = grid,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = EDGE, end = EDGE, bottom = NAV_CLEARANCE),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(CARD_GAP),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -447,7 +447,7 @@ private fun SearchRail(heading: String, titles: List<Title>?, onOpen: (Title) ->
     Column {
         Text(heading, Modifier.padding(start = EDGE, end = EDGE, bottom = 10.dp), style = Type.title.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold))
         if (titles == null) {
-            Row(Modifier.padding(start = EDGE), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.padding(start = EDGE), horizontalArrangement = Arrangement.spacedBy(CARD_GAP)) {
                 repeat(4) { CardPlaceholder(Modifier.width(posterWidth())) }
             }
         } else {
@@ -459,7 +459,7 @@ private fun SearchRail(heading: String, titles: List<Title>?, onOpen: (Title) ->
 /** The sideways row of posters a [SearchRail] is built from, its own scroll remembered as the list is rebuilt. */
 @Composable
 private fun RailRow(titles: List<Title>, onOpen: (Title) -> Unit) {
-    LazyRow(state = rememberLazyListState(), contentPadding = PaddingValues(horizontal = EDGE), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyRow(state = rememberLazyListState(), contentPadding = PaddingValues(horizontal = EDGE), horizontalArrangement = Arrangement.spacedBy(CARD_GAP)) {
         lazyItems(titles, key = { it.imdb }) { t ->
             PosterCard(t, { onOpen(t) }, Modifier.width(posterWidth()), sub = subOf(t))
         }
@@ -578,7 +578,8 @@ fun LibraryScreen(watch: Watch, me: Profile, onOpen: (Title) -> Unit, onDownload
         state = rememberLazyGridState(),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = EDGE, end = EDGE, bottom = NAV_CLEARANCE),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        // Posters take the same tight gap as every other poster grid; History's wide rows keep their own.
+        horizontalArrangement = Arrangement.spacedBy(if (shelf == Shelfs.HISTORY) 10.dp else CARD_GAP),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {

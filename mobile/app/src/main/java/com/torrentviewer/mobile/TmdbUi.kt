@@ -107,7 +107,7 @@ fun SimilarRail(cards: List<TmdbCard>, onOpen: (Title) -> Unit, modifier: Modifi
     val open = rememberCardOpener(onOpen)
     Column(modifier.fillMaxWidth()) {
         Text("More like this", Modifier.padding(bottom = 10.dp), style = Type.title.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(CARD_GAP)) {
             items(cards, key = { "${it.kind}:${it.id}" }) { card ->
                 TitleCard(card.poster, card.title, { open(card) }, Modifier.width(112.dp), info = card.year)
             }
@@ -128,7 +128,7 @@ fun PersonScreen(id: Int, name: String, onOpen: (Title) -> Unit, onBack: () -> U
             PosterGrid,
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = EDGE, end = EDGE, bottom = NAV_CLEARANCE),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(CARD_GAP),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "head") {
@@ -164,7 +164,7 @@ fun PersonScreen(id: Int, name: String, onOpen: (Title) -> Unit, onBack: () -> U
                     val popular = p?.credits.orEmpty().take(12)
                     if (popular.isNotEmpty()) {
                         Text("Popular", Modifier.padding(top = 22.dp, bottom = 10.dp), style = Type.title.copy(fontWeight = FontWeight.Bold))
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(CARD_GAP)) {
                             items(popular, key = { "pop:${it.kind}:${it.id}" }) { card ->
                                 TitleCard(card.poster, card.title, { open(card) }, Modifier.width(120.dp), info = card.year)
                             }

@@ -190,7 +190,7 @@ fun FranchiseRail(order: WatchOrder, imdb: String, onAll: () -> Unit, onOpen: (T
                 Lc(L.drawable.lucide_ic_chevron_right, tint = Ink.muted, size = 16.dp)
             }
         }
-        LazyRow(Modifier.padding(top = 8.dp), state = rememberLazyListState((at - 1).coerceAtLeast(0)), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyRow(Modifier.padding(top = 8.dp), state = rememberLazyListState((at - 1).coerceAtLeast(0)), horizontalArrangement = Arrangement.spacedBy(CARD_GAP)) {
             itemsIndexed(order.films, key = { _, id -> id }) { i, id ->
                 OrderPoster(i + 1, id, id == imdb, id in seen) { if (id != imdb) onOpen(Title(id, "movie", "")) }
             }
