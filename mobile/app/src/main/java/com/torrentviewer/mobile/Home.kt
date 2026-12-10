@@ -179,8 +179,8 @@ fun posterWidth() = if (isWide()) 140.dp else 108.dp
  * Between the cards of a row: three and a bit across a phone, the next one peeking in. Tighter than it was at 12dp (the
  * owner's ask) — the posters sit closer, the row reads as one strip, and a little more of the next card peeks in. Every
  * poster row and poster grid in the app reads it, Home's and the rest (Search's rails, a shelf, For You, a person's
- * credits, a watch order), so they stay one rhythm. The hero carousel and the wide cards (Continue Watching, the genre
- * tiles, History's rows) space themselves — this is for posters.
+ * credits, a watch order), so they stay one rhythm, and the Genres row with them. The hero carousel and the rest of the
+ * wide cards (Continue Watching, History's rows) space themselves.
  */
 val CARD_GAP = 7.dp
 
@@ -351,7 +351,7 @@ fun HomeScreen(state: HomeState, watch: Watch, who: Profile, onOpen: (Title) -> 
             genreTiles?.let { (kind, genres) ->
                 item(key = "genres") {
                     Rail("Genres") {
-                        LazyRow(state = state.row("genres"), contentPadding = PaddingValues(horizontal = EDGE), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        LazyRow(state = state.row("genres"), contentPadding = PaddingValues(horizontal = EDGE), horizontalArrangement = Arrangement.spacedBy(CARD_GAP)) {
                             items(genres, key = { it.second }) { (name, key) -> GenreTile(name, kind, key) { onShelf(Shelf(name, kind, key)) } }
                         }
                     }
