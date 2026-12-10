@@ -787,11 +787,11 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                                 }
                             }
                         }
-                        // Plain words parted by dots, spread end to end, in place of a row of pills (the owner's ask):
-                        // the same row a batch plan's seasons use, and the same S01 the episode tags use.
+                        // Pills spread end to end, the one you're on filled with the accent: the same row a batch
+                        // plan's seasons use, and the same S01 the episode tags use.
                         // No ↻ beside the season in view (the owner's ask): tapping the season already open is the reload —
                         // its episodes come from TMDB again, its sources from every site, nothing kept from before.
-                        SeasonTabs(seasons, season, Modifier.padding(horizontal = EDGE), tint = Ink.accent) { s ->
+                        SeasonTabs(seasons, season, Modifier.padding(horizontal = EDGE)) { s ->
                             if (s == season) {
                                 if (!refetching) {
                                     refetching = true

@@ -1378,29 +1378,38 @@ fun ScanLine(
 }
 
 /**
- * A show's seasons as a row of choices: plain words parted by dots, no pills — the look the rest of the app's choices
- * have. Three or more are spread across the whole width (the owner's rule); one or two sit from the left, where
- * spreading a pair to the two edges reads as a mistake rather than a row. Too many to fit across the screen and the
- * row scrolls sideways instead, since squeezing them would only cut the last ones off.
+ * A show's seasons as a row of choices: each one a rounded pill, the shape the sheet's reload wears — a faint wash of
+ * the text colour, and the one you're on filled with [tint] under white words (the owner's ask). The pills part the
+ * row themselves, so there are no dots between them. Three or more are spread across the whole width (the owner's
+ * rule); one or two sit from the left, where spreading a pair to the two edges reads as a mistake rather than a row.
+ * Too many to fit across the screen and the row scrolls sideways instead, since squeezing them would only cut the
+ * last ones off.
  */
 @Composable
 fun SeasonTabs(
     seasons: List<Int>, at: Int?, modifier: Modifier = Modifier,
-    /** The colour of the one you're on; the page's seasons wear the accent, a plan's wear the download green. */
-    tint: Color = Ink.download,
+    /** What fills the one you're on. */
+    tint: Color = Ink.accent,
     onPick: (Int) -> Unit,
 ) {
     val spread = seasons.size in 3..9
     val content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
-        seasons.forEachIndexed { i, s ->
-            if (i > 0) Text("·", Modifier.padding(horizontal = if (spread) 0.dp else 9.dp), style = Type.title.copy(fontSize = 19.sp, color = Ink.faint))
+        seasons.forEach { s ->
             val on = s == at
-            Tap({ onPick(s) }, shape = RoundedCornerShape(4.dp)) {
-                // Two digits, as an episode tag has them (S01E01): one shape for a season wherever it is named.
-                Text(
-                    "S%02d".format(s), Modifier.padding(vertical = 4.dp, horizontal = 2.dp),
-                    style = Type.title.copy(fontSize = 19.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = if (on) tint else Ink.faint),
-                )
+            Tap({ onPick(s) }, shape = CircleShape) { pressed ->
+                Box(
+                    Modifier.background(if (on) tint else Ink.text.copy(alpha = if (pressed) 0.18f else 0.08f))
+                        .height(32.dp).padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    // Two digits, as an episode tag has them (S01E01): one shape for a season wherever it is named.
+                    // One weight whether it is on or off (the owner's rule: an active button changes colour, not size).
+                    Text(
+                        "S%02d".format(s),
+                        style = Type.label.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (on) Color.White else Ink.muted),
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
@@ -1409,6 +1418,7 @@ fun SeasonTabs(
         verticalAlignment = Alignment.CenterVertically, content = content,
     ) else Row(
         modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically, content = content,
     )
 }
