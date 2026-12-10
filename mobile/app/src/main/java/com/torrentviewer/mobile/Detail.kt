@@ -1308,13 +1308,14 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                 // Beside the picture, centred on it (the owner's choice): the name across the whole width, and under it the
                 // date · time · rating line with the info and sources buttons at the far right of the same line. The whole
                 // block is measured as it's drawn (no draw-only offset on the meta line), so it centres true on the thumbnail.
-                // The ⓘ and sources buttons hang about 12dp below the date line's own text (their tap padding), so a column
-                // centred on the thumbnail puts the words half that too high. The same 12dp above the name balances it, and
+                // The ⓘ and sources buttons hang about 8dp below the date line's own text (their tap padding), so a column
+                // centred on the thumbnail puts the words half that too high. The same 8dp above the name balances it, and
                 // the name and date then sit true on the still's middle (the owner's ask).
-                Column(Modifier.weight(1f).padding(start = 12.dp, top = 12.dp)) {
+                Column(Modifier.weight(1f).padding(start = 12.dp, top = 8.dp)) {
                     // A notch smaller and lighter than before (the owner's ask, portrait): 14sp at the label's Medium weight.
-                    // Its leading is trimmed to 16sp so the date line sits a notch closer under it (the owner's ask).
-                    Text("$number. ${ep.name}", style = Type.label.copy(fontSize = 14.sp, lineHeight = 16.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    // Its leading is trimmed to 16sp so the date line sits a notch closer under it, and it keeps to one line —
+                    // a long name ends in dots rather than wrapping down onto the date (the owner's ask).
+                    Text("$number. ${ep.name}", style = Type.label.copy(fontSize = 14.sp, lineHeight = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     // Date · time · rating, right under the name.
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
@@ -1335,10 +1336,12 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                         }
                         // The episode's full summary ([StorySheet]). Both buttons are the same size and carry 3dp of extra
                         // padding under them, which lifts the glyphs onto the date line's own optical line — centred on the
-                        // text box they read as sitting a notch low, since a digit's box keeps room for descenders.
-                        Tap(onStory, shape = CircleShape) { Lc(L.drawable.lucide_ic_info, Modifier.padding(8.dp).padding(bottom = 3.dp), tint = Ink.muted, size = 20.dp) }
+                        // text box they read as sitting a notch low, since a digit's box keeps room for descenders. Their
+                        // tap padding is 5dp rather than 8dp: it's what made this row tall, which pushed the date line down
+                        // away from the name (the owner's ask to close that gap). Still a 30dp target, over the 24dp minimum.
+                        Tap(onStory, shape = CircleShape) { Lc(L.drawable.lucide_ic_info, Modifier.padding(5.dp).padding(bottom = 3.dp), tint = Ink.muted, size = 20.dp) }
                         // Every release for this episode, to pick one by hand.
-                        Tap(onSources, shape = CircleShape) { Lc(L.drawable.lucide_ic_list_video, Modifier.padding(8.dp).padding(bottom = 3.dp), tint = Ink.muted, size = 20.dp) }
+                        Tap(onSources, shape = CircleShape) { Lc(L.drawable.lucide_ic_list_video, Modifier.padding(5.dp).padding(bottom = 3.dp), tint = Ink.muted, size = 20.dp) }
                     }
                 }
                 // No ⬇ of its own (the owner's choice): the sources' list has one on every release, and the season its Download.
