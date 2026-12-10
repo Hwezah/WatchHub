@@ -1380,10 +1380,8 @@ fun ScanLine(
 /**
  * A show's seasons as a row of choices: each one a rounded pill, the shape the sheet's reload wears — a faint wash of
  * the text colour, and the one you're on filled with [tint] under white words (the owner's ask). The pills part the
- * row themselves, so there are no dots between them. Three or more are spread across the whole width (the owner's
- * rule); one or two sit from the left, where spreading a pair to the two edges reads as a mistake rather than a row.
- * Too many to fit across the screen and the row scrolls sideways instead, since squeezing them would only cut the
- * last ones off.
+ * row themselves, so there are no dots between them. They sit from the left with an even gap and keep their own size
+ * — they don't have to fit the width (the owner's ask); more than the screen holds and the row scrolls sideways.
  */
 @Composable
 fun SeasonTabs(
@@ -1392,8 +1390,11 @@ fun SeasonTabs(
     tint: Color = Ink.accent,
     onPick: (Int) -> Unit,
 ) {
-    val spread = seasons.size in 3..9
-    val content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
+    Row(
+        modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         seasons.forEach { s ->
             val on = s == at
             Tap({ onPick(s) }, shape = CircleShape) { pressed ->
@@ -1413,14 +1414,6 @@ fun SeasonTabs(
             }
         }
     }
-    if (spread) Row(
-        modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically, content = content,
-    ) else Row(
-        modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically, content = content,
-    )
 }
 
 /**
