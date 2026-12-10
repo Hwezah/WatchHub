@@ -591,6 +591,12 @@ fun LibraryScreen(watch: Watch, me: Profile, onOpen: (Title) -> Unit, onDownload
                     if (shelf == Shelfs.HISTORY && items.isNotEmpty()) Tap({ clearing = true }, shape = CircleShape) {
                         Lc(L.drawable.lucide_ic_trash_2, Modifier.padding(8.dp), tint = Ink.muted, size = 20.dp)
                     }
+                    // The whole shelf in one go, up with the page's other actions and the size of them (26dp, the
+                    // folder's): a line of its own under the pills gave one shelf a heading no other page has, and
+                    // the mark alone says it — the sheet it opens is titled.
+                    if (listed.isNotEmpty()) Tap({ batching = true }, shape = CircleShape) {
+                        Lc(L.drawable.lucide_ic_layers, Modifier.padding(6.dp), tint = Ink.download, size = 26.dp)
+                    }
                     FilesButton(onFiles)
                     AddLinkPlus()
                 }
@@ -607,17 +613,6 @@ fun LibraryScreen(watch: Watch, me: Profile, onOpen: (Title) -> Unit, onDownload
                 // Two pills: centred, the space shared round them (the owner's choice).
                 Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                     Shelfs.entries.filter { it != Shelfs.HISTORY }.forEach { s -> Chip(s.label, s == shelf, onClick = { shelf = s }) }
-                }
-                // The whole shelf in one go, on its own line under the two pills and at the far right — the same
-                // words and stacked-layers mark a season and a collection carry, so a batch is one idea wherever it
-                // is, and the pills stay centred as they were.
-                if (listed.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.End) {
-                    Tap({ batching = true }, shape = RoundedCornerShape(4.dp)) {
-                        Row(Modifier.padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Lc(L.drawable.lucide_ic_layers, tint = Ink.download, size = 20.dp)
-                            Text("  Get Batch!", style = Type.title.copy(fontWeight = FontWeight.Bold, color = Ink.text.copy(alpha = 0.85f)))
-                        }
-                    }
                 }
             }
         }

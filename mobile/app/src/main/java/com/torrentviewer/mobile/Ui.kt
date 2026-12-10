@@ -1329,6 +1329,44 @@ fun LoadingLine(text: String, modifier: Modifier = Modifier, spinner: Dp = 20.dp
 }
 
 /**
+ * The line a long scan runs on, and the shape every such line in the app takes (the owner's rule): what is happening
+ * hard against the left edge, its controls hard against the right, nothing in between. The spinner becomes a pause
+ * mark while [paused] so the row still says what state it is in without words moving about.
+ *
+ * [onPause] is left out where a job can only be abandoned, not held; the ✕ is deliberately the larger of the two
+ * because it is the one that ends everything, and it is the one a thumb reaches for in a hurry.
+ */
+@Composable
+fun ScanLine(
+    text: String,
+    modifier: Modifier = Modifier,
+    paused: Boolean = false,
+    onPause: (() -> Unit)? = null,
+    onStop: () -> Unit,
+) {
+    Row(
+        modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically) {
+            if (paused) Lc(R.drawable.ic_pause_bars, tint = Ink.faint, size = 20.dp) else Spinner(size = 20.dp)
+            Text(text, Modifier.padding(start = 10.dp), style = Type.meta.copy(color = Ink.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            onPause?.let { hold ->
+                Tap(hold, shape = RoundedCornerShape(6.dp)) {
+                    Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Lc(if (paused) L.drawable.lucide_ic_play else R.drawable.ic_pause_bars, tint = Ink.text, size = 18.dp)
+                        Text(if (paused) "  Resume" else "  Pause", style = Type.meta.copy(color = Ink.text))
+                    }
+                }
+            }
+            Tap(onStop, shape = CircleShape) { Lc(L.drawable.lucide_ic_x, Modifier.padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), tint = Ink.muted, size = 28.dp) }
+        }
+    }
+}
+
+/**
  * A page's top with a back button: the button on the left, the [title] (and a [subtitle] under it) beside it — in the
  * middle of the screen on an upright phone (the owner's rule for every titled page), from the left elsewhere. Space
  * the button's width is kept on the right so "the middle" is the screen's, unless [trailing] fills it.

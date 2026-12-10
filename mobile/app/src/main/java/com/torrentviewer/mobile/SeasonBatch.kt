@@ -65,6 +65,8 @@ data class SeasonScan(
     val finished: Set<String> = emptySet(),
     /** When the scan started: its links are at least this old, and renewed before they start if too old. */
     val at: Long = System.currentTimeMillis(),
+    /** Held by the viewer: nothing is being asked for, but everything found so far is kept and can go on. */
+    val paused: Boolean = false,
 ) {
     val checked get() = finished.size
     val done get() = finished.size >= episodes.size
@@ -90,6 +92,9 @@ object SeasonBatch {
     private val _scan = MutableStateFlow<SeasonScan?>(null)
     val scan: StateFlow<SeasonScan?> = _scan
     private var job: Job? = null
+
+    /** The title the running scan belongs to, kept so [resume] can start asking again without the sheet handing it back. */
+    private var held: Title? = null
 
     /** How long one episode may be asked about: past this, what has come in is what it gets. */
     private const val EPISODE_MS = 60_000L
@@ -286,11 +291,20 @@ object SeasonBatch {
         if (again) com.torrentviewer.core.forgetStreams()
         val mine = SeasonScan(title.imdb, seasons, episodes)
         _scan.value = mine
+        held = title
+        launchScan(title, seasons, mine.at, episodes, again)
+    }
+
+    /**
+     * The scanning itself, apart from [begin] so [resume] can start it again over what is left. [at] is the scan it
+     * belongs to: an answer that comes back after the scan was replaced is dropped rather than written into the new one.
+     */
+    private fun launchScan(title: Title, seasons: List<Int>, at: Long, episodes: List<Episode>, again: Boolean = false) {
         val gate = Semaphore(AT_ONCE)
         /** [hits] added to what [ep] has ([mergedHits]: a link once seen stays); [final] marks it answered, else asked again. */
         fun put(ep: Episode, hits: List<Hit>, final: Boolean) = synchronized(this@SeasonBatch) {
             // This scan's only: one cancelled for a new one ("Ask Every Source Again") never writes into it.
-            _scan.value = _scan.value?.takeIf { it.titleImdb == title.imdb && it.seasons == seasons && it.at == mine.at }?.let {
+            _scan.value = _scan.value?.takeIf { it.titleImdb == title.imdb && it.seasons == seasons && it.at == at }?.let {
                 it.copy(found = it.found + (ep.id to mergedHits(it.found[ep.id].orEmpty(), hits)), finished = if (final) it.finished + ep.id else it.finished - ep.id)
             }
         }
@@ -311,7 +325,7 @@ object SeasonBatch {
             val prefs = downloadPrefs()
             for (ep in episodes) {
                 ensureActive()
-                val had = _scan.value?.takeIf { it.at == mine.at }?.found?.get(ep.id) ?: break
+                val had = _scan.value?.takeIf { it.at == at }?.found?.get(ep.id) ?: break
                 if (!wantsTrustedAgain(had, prefs)) continue
                 put(ep, emptyList(), final = false)
                 val more = sources(title, ep, providerMs = SECOND_LOOK_MS) { partial -> put(ep, partial, final = false) }
@@ -340,7 +354,32 @@ object SeasonBatch {
      */
     fun stop() {
         job?.cancel()
-        _scan.value = _scan.value?.let { it.copy(finished = it.episodes.map { ep -> ep.id }.toSet()) }
+        // Everything marked answered, so nothing in the sheet is still waiting on a source: the plan is whatever had
+        // come in by now, and the ✕ is one tap rather than one per episode still in flight.
+        _scan.value = _scan.value?.let { it.copy(finished = it.episodes.map { ep -> ep.id }.toSet(), paused = false) }
+    }
+
+    /**
+     * Held where it is: the asking stops, but every release found so far stays, so the sheet can still be picked from
+     * and [resume] can take up the episodes that never got an answer. Cheaper than stopping and scanning afresh — a
+     * whole show is dozens of searches, and the owner wanted a way to pause one without losing it.
+     */
+    fun pause() {
+        job?.cancel()
+        _scan.value = _scan.value?.copy(paused = true)
+    }
+
+    /** Takes up a paused scan, asking only about the episodes that never finished. */
+    fun resume() {
+        val now = _scan.value?.takeIf { it.paused } ?: return
+        val title = held ?: return
+        val left = now.episodes.filter { it.id !in now.finished }
+        if (left.isEmpty()) {
+            _scan.value = now.copy(paused = false, finished = now.episodes.map { it.id }.toSet())
+            return
+        }
+        _scan.value = now.copy(paused = false)
+        launchScan(title, now.seasons, now.at, left)
     }
 
     /** Queues every picked release; how many went. */
@@ -426,17 +465,15 @@ fun BatchSheet(title: Title, seasons: List<Int>, say: (String) -> Unit, onDismis
             }
             // What a pick may take: the chips count only that, thin torrents left out as in the lists.
             val all = prefs.usable(scan.found.values.flatten())
-            // The count at one end, a stop at the other: a scan of every season runs for a long while, and the owner
-            // wanted a way out of it without closing the sheet and losing what it had found.
-            if (!scan.done) Row(
-                Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
-            ) {
-                LoadingLine("Checking episodes · ${scan.checked} of ${scan.episodes.size}", Modifier.weight(1f))
-                Tap({ SeasonBatch.stop() }, shape = CircleShape) {
-                    Lc(L.drawable.lucide_ic_x, Modifier.padding(6.dp), tint = Ink.muted, size = 20.dp)
-                }
-            }
+            // The count at one end, the controls at the other: a scan of every season runs for a long while, and the
+            // owner wanted both a way to hold it and a way out of it without closing the sheet and losing the finds.
+            if (!scan.done) ScanLine(
+                (if (scan.paused) "Paused · " else "Checking episodes · ") + "${scan.checked} of ${scan.episodes.size}",
+                Modifier.padding(bottom = 12.dp),
+                paused = scan.paused,
+                onPause = { if (scan.paused) SeasonBatch.resume() else SeasonBatch.pause() },
+                onStop = { SeasonBatch.stop() },
+            )
 
             if (scan.done && all.none(::batchable)) {
                 EmptyNote("Nothing downloadable was found for these episodes.")

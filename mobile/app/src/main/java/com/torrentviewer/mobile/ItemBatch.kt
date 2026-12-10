@@ -59,6 +59,8 @@ data class ItemScan(
     /** Items every source has answered for: their picks are final. */
     val finished: Set<String> = emptySet(),
     val at: Long = System.currentTimeMillis(),
+    /** Held by the viewer, as a season scan can be: nothing is being asked for, but the finds are kept. */
+    val paused: Boolean = false,
 ) {
     val checked get() = finished.size
     val done get() = finished.size >= items.size
@@ -91,9 +93,14 @@ object ItemBatch {
         if (again) com.torrentviewer.core.forgetStreams()
         val mine = ItemScan(key, wanted)
         _scan.value = mine
+        launchScan(key, mine.at, wanted, again)
+    }
+
+    /** The gathering itself, apart from [begin] so [resume] can start it again over the items that never answered. */
+    private fun launchScan(key: String, at: Long, wanted: List<BatchItem>, again: Boolean = false) {
         val gate = Semaphore(AT_ONCE)
         fun put(item: BatchItem, hits: List<Hit>, final: Boolean) = synchronized(this@ItemBatch) {
-            _scan.value = _scan.value?.takeIf { it.key == key && it.at == mine.at }?.let {
+            _scan.value = _scan.value?.takeIf { it.key == key && it.at == at }?.let {
                 it.copy(found = it.found + (item.key to mergedHits(it.found[item.key].orEmpty(), hits)), finished = if (final) it.finished + item.key else it.finished - item.key)
             }
         }
@@ -112,7 +119,25 @@ object ItemBatch {
     /** Stops the scan and keeps what it found, as [SeasonBatch.stop] does: the items still out are marked answered. */
     fun stop() {
         job?.cancel()
-        _scan.value = _scan.value?.let { it.copy(finished = it.items.map { item -> item.key }.toSet()) }
+        _scan.value = _scan.value?.let { it.copy(finished = it.items.map { item -> item.key }.toSet(), paused = false) }
+    }
+
+    /** Held where it is, as [SeasonBatch.pause] holds a season's: the finds stay and [resume] takes up the rest. */
+    fun pause() {
+        job?.cancel()
+        _scan.value = _scan.value?.copy(paused = true)
+    }
+
+    /** Takes up a paused scan, asking only about the items that never finished. */
+    fun resume() {
+        val now = _scan.value?.takeIf { it.paused } ?: return
+        val left = now.items.filter { it.key !in now.finished }
+        if (left.isEmpty()) {
+            _scan.value = now.copy(paused = false, finished = now.items.map { it.key }.toSet())
+            return
+        }
+        _scan.value = now.copy(paused = false)
+        launchScan(now.key, now.at, left)
     }
 
     /** Queues every picked release; how many went. Each item is its own download, named after what it is. */
@@ -185,16 +210,14 @@ fun ItemBatchSheet(
                 if (!external) return hits
                 return hits.filter { (it.direct || magnetsGo) && (headersGo || it.headers.isEmpty()) }.ifEmpty { hits }
             }
-            // The count at one end, a stop at the other, as a season batch has: a collection is a long scan.
-            if (!scan.done) Row(
-                Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
-            ) {
-                LoadingLine("Checking $units · ${scan.checked} of ${scan.items.size}", Modifier.weight(1f))
-                Tap({ ItemBatch.stop() }, shape = CircleShape) {
-                    Lc(L.drawable.lucide_ic_x, Modifier.padding(6.dp), tint = Ink.muted, size = 20.dp)
-                }
-            }
+            // The count at one end, hold and stop at the other, as a season batch has: a collection is a long scan.
+            if (!scan.done) ScanLine(
+                (if (scan.paused) "Paused · " else "Checking $units · ") + "${scan.checked} of ${scan.items.size}",
+                Modifier.padding(bottom = 12.dp),
+                paused = scan.paused,
+                onPause = { if (scan.paused) ItemBatch.resume() else ItemBatch.pause() },
+                onStop = { ItemBatch.stop() },
+            )
             val all = prefs.usable(scan.found.values.flatten())
             if (scan.done && all.none(::batchable)) {
                 EmptyNote("Nothing downloadable was found for these $units.")
@@ -387,7 +410,9 @@ fun ListBatchFlow(name: String, listed: List<Title>, watch: com.torrentviewer.co
         // they are choosing — a scope tapped against "3 films" that turns into "11 films" is a tap they didn't make.
         if (!ready) BottomSheet("Download $name", onDismiss) {
             Column(Modifier.padding(horizontal = CARD).padding(bottom = 20.dp)) {
-                LoadingLine("Reading your list · ${full.size} of ${listed.size}")
+                // The same shape as a scan's line, with only the way out: this is a short read of the list's details,
+                // so there's nothing worth holding half-done — a ✕ here simply closes the sheet.
+                ScanLine("Reading your list · ${full.size} of ${listed.size}", onStop = onDismiss)
             }
         } else DownloadChoice(
             "$name · ${picked.size} to get, each your preferred resolution or the nearest found",
