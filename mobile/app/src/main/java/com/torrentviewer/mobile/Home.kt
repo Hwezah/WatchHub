@@ -813,7 +813,10 @@ private fun HeroCover(slides: List<com.torrentviewer.core.HeroSlide>, onOpen: (T
             Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
                 repeat(count) { i ->
                     val on = i == active
-                    Box(Modifier.size(if (on) 8.dp else 6.dp).clip(CircleShape).background(if (on) Ink.text else Ink.faint))
+                    // The one you're on is a white capsule rather than a bigger dot (the owner's ask): 18dp long against
+                    // the others' 6dp circles, so the place in the deck reads at a glance.
+                    if (on) Box(Modifier.width(18.dp).height(6.dp).clip(CircleShape).background(Color.White))
+                    else Box(Modifier.size(6.dp).clip(CircleShape).background(Ink.faint))
                 }
             }
         }
