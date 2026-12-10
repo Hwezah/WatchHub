@@ -1419,6 +1419,28 @@ fun SeasonTabs(
 }
 
 /**
+ * A line that folds the thing under it away: its mark and words hard against the left, a chevron hard against the
+ * right, and nothing behind them. It was a filled button across the width (the owner's ask to change it) — a button
+ * that size reads as the thing to press, and what it does is only show or hide what is already there. This is the
+ * shape every show-and-hide line in the app takes.
+ */
+@Composable
+fun RevealLine(text: String, @DrawableRes icon: Int, open: Boolean, modifier: Modifier = Modifier, onToggle: () -> Unit) {
+    Tap(onToggle, modifier.fillMaxWidth(), RoundedCornerShape(6.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically) {
+                Lc(icon, tint = Ink.muted, size = 20.dp)
+                Text(text, Modifier.padding(start = 10.dp), style = Type.label.copy(color = Ink.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Lc(if (open) L.drawable.lucide_ic_chevron_up else L.drawable.lucide_ic_chevron_down, tint = Ink.muted, size = 20.dp)
+        }
+    }
+}
+
+/**
  * [ScanLine]'s twin before anything has been asked for: what a tap would go and look for on the left, the button that
  * starts it on the right. No batch sheet searches on its own any more (the owner's rule) — a list of shows is hundreds
  * of searches, and a sheet opened while still making up your mind should cost nothing.

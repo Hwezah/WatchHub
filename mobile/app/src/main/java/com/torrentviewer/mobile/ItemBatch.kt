@@ -355,10 +355,9 @@ fun ItemBatchSheet(
                 Modifier.padding(top = 10.dp), style = Type.meta.copy(color = Ink.warn, fontSize = 12.sp),
             )
 
-            Button(
-                if (showPlan) "Hide what each one gets" else "Show what each one gets", { showPlan = !showPlan },
-                Modifier.padding(top = 14.dp).fillMaxWidth(), icon = L.drawable.lucide_ic_list_video, tall = true,
-            )
+            RevealLine(
+                "What each one gets", L.drawable.lucide_ic_list_video, showPlan, Modifier.padding(top = 10.dp),
+            ) { showPlan = !showPlan }
             if (showPlan && groups.size > 1) BarChoices(groups.map { it.first }, groupAt, Modifier.padding(top = 10.dp)) { groupAt = it }
             // Only what is shown changes — an episode ticked in season 5 stays ticked while you look at season 1.
             if (showPlan && seasons.size > 1) SeasonTabs(seasons, seasonAt, Modifier.padding(top = 10.dp, bottom = 2.dp)) { seasonAt = it }

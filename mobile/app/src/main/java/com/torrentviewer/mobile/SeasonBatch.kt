@@ -618,11 +618,9 @@ fun BatchSheet(title: Title, seasons: List<Int>, say: (String) -> Unit, onDismis
                 Modifier.padding(top = 2.dp), style = Type.meta.copy(color = Ink.faint, fontSize = 12.sp),
             )
 
-            // The Download button's size and shape, in the plain translucent style.
-            Button(
-                if (showPlan) "Hide what each episode gets" else "Show what each episode gets", { showPlan = !showPlan },
-                Modifier.padding(top = 14.dp).fillMaxWidth(), icon = L.drawable.lucide_ic_list_video, tall = true,
-            )
+            RevealLine(
+                "What each episode gets", L.drawable.lucide_ic_list_video, showPlan, Modifier.padding(top = 10.dp),
+            ) { showPlan = !showPlan }
             // A light season pack (a torrent of the whole season at 720p, 450 MB an episode at most): one download instead of eight.
             // Never with every season asked for: a pack covers one season, so taking it would quietly fetch an eighth
             // of what was asked and look like the whole thing was done.
