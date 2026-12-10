@@ -875,7 +875,7 @@ fun TitleCard(
                 // wrapContentSize first, as the [badge] below does: [Tap] hands its children the card's own minimum
                 // size, which stretched this disc to the full poster and drew the circle across the whole card (the
                 // owner caught it). Wrapped, the 26dp is the disc's real size and the circle closes round the glyph.
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp).wrapContentSize().size(26.dp)
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp).wrapContentSize().size(78.dp)
                     .background(Color.Black.copy(alpha = 0.55f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
