@@ -761,11 +761,43 @@ fun Modifier.heroShadeSide(): Modifier = drawWithContent {
     )
     val top = size.height * 0.55f
     drawRect(
-        Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f), startY = top, endY = size.height),
+        // Eased, as [scrimDown] is — a straight ramp's onset reads as a line across the picture.
+        Brush.verticalGradient(
+            0f to Color.Transparent, 0.35f to Color.Black.copy(alpha = 0.06f),
+            0.62f to Color.Black.copy(alpha = 0.26f), 0.82f to Color.Black.copy(alpha = 0.57f),
+            1f to Color.Black.copy(alpha = 0.85f),
+            startY = top, endY = size.height,
+        ),
         topLeft = Offset(0f, top),
         size = Size(size.width, size.height - top),
     )
 }
+
+/**
+ * A black fade that has no visible start: clear at [from], [alpha] at the foot, with the darkening held back until the
+ * lower half. A plain two-stop gradient climbs quickest where it begins, and that onset draws a line across the picture
+ * — invisible over near-black art, plain over a bright frame or a light page (the owner caught it under the tab bar and
+ * on the hero). The eased stops put the climb where the art is already dark, so there's no edge to see.
+ */
+fun scrimDown(alpha: Float, from: Float = 0f): Brush {
+    val span = 1f - from
+    return Brush.verticalGradient(
+        from to Color.Transparent,
+        from + span * 0.35f to Color.Black.copy(alpha = alpha * 0.07f),
+        from + span * 0.62f to Color.Black.copy(alpha = alpha * 0.30f),
+        from + span * 0.82f to Color.Black.copy(alpha = alpha * 0.67f),
+        1f to Color.Black.copy(alpha = alpha),
+    )
+}
+
+/** [scrimDown] the other way up: [alpha] at the top, clear by [to]. For the shade a player's controls sit on. */
+fun scrimUp(alpha: Float, to: Float = 1f): Brush = Brush.verticalGradient(
+    0f to Color.Black.copy(alpha = alpha),
+    to * 0.18f to Color.Black.copy(alpha = alpha * 0.67f),
+    to * 0.38f to Color.Black.copy(alpha = alpha * 0.30f),
+    to * 0.65f to Color.Black.copy(alpha = alpha * 0.07f),
+    to to Color.Transparent,
+)
 
 /**
  * Fades artwork into the page at the bottom, and darkens the top for the status bar.
@@ -888,7 +920,7 @@ fun CardPlaceholder(modifier: Modifier = Modifier) {
 fun LandscapeCard(art: String?, name: String, stamp: String? = null, progress: Float? = null) {
     Box(Modifier.fillMaxSize()) {
         Artwork(art, name, Modifier.fillMaxSize())
-        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().fillMaxHeight(0.6f).background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f))))
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().fillMaxHeight(0.6f).background(scrimDown(0.8f)))
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = if (progress != null) 6.dp else 7.dp)) {
             // Over the artwork's dark fade: white on either page.
             stamp?.let { Text(it, style = Type.meta.copy(fontSize = 11.sp, color = Color.White.copy(alpha = 0.75f)), maxLines = 1) }

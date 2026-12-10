@@ -1011,8 +1011,8 @@ private fun Player(watch: Watch, sleepState: MutableState<Int>, sleepEndsState: 
 
         AnimatedVisibility(controls && !waiting && !locked, enter = fadeIn(tween(200)), exit = fadeOut(tween(300))) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f))) {
-                Box(Modifier.fillMaxWidth().height(120.dp).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.75f), Color.Transparent))))
-                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(190.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f)))))
+                Box(Modifier.fillMaxWidth().height(120.dp).background(scrimUp(0.75f)))
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(190.dp).background(scrimDown(0.88f)))
                 Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 12.dp, vertical = 6.dp)) {
                     TopBar(
                         title, episode, file, progressState.value, duration, { at }, rate, info,

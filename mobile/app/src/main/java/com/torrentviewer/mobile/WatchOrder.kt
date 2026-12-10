@@ -153,7 +153,7 @@ private fun OrderPoster(number: Int, imdb: String, here: Boolean, watched: Boole
                 .then(if (here) Modifier.border(2.dp, Color.White, shape) else Modifier),
         ) {
             Artwork("https://images.metahub.space/poster/medium/$imdb/img", "Film $number", Modifier.fillMaxSize(), fill = false)
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))))
+            Box(Modifier.matchParentSize().background(scrimDown(0.85f, from = 0.55f)))
             if (watched && !here) Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.4f)))
             Text(
                 "$number",
@@ -321,7 +321,7 @@ private fun FilmCard(number: Int, title: Title, watched: Boolean, next: Boolean,
                 .then(if (next) Modifier.border(1.dp, Color.White.copy(alpha = 0.28f), shape) else Modifier),
         ) {
             Artwork(title.wide, title.title, Modifier.fillMaxSize(), fill = false)
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.92f))))
+            Box(Modifier.matchParentSize().background(scrimDown(0.92f, from = 0.3f)))
             if (watched) Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.45f)))
             Text(
                 "$number",

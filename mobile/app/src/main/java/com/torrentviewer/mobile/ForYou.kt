@@ -36,7 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
@@ -66,7 +65,7 @@ private fun PickCard(pick: Pick, onClick: () -> Unit, modifier: Modifier = Modif
     Tap(onClick, modifier, shape) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(shape).background(Color.Black)) {
             Artwork(t.wide, t.title, Modifier.fillMaxSize(), fill = false)
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.25f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.92f))))
+            Box(Modifier.matchParentSize().background(scrimDown(0.92f, from = 0.25f)))
             Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(12.dp)) {
                 TitleMark(t, Modifier.padding(bottom = 6.dp), maxHeight = 42.dp, style = Type.title.copy(color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp))
                 Row(verticalAlignment = Alignment.CenterVertically) {

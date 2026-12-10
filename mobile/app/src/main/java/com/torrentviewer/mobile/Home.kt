@@ -470,7 +470,7 @@ private fun GenreTile(name: String, kind: String, key: String, onOpen: () -> Uni
             back?.let { Artwork(it, name, Modifier.fillMaxSize()) }
             // Fade it to black on the left, under the name, so the text reads cleanly; a lighter foot across the whole tile.
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.88f), 0.55f to Color.Black.copy(alpha = 0.3f), 1f to Color.Transparent)))
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.6f))))
+            Box(Modifier.fillMaxSize().background(scrimDown(0.6f, from = 0.45f)))
             // The fan, moved to the right of the tile (the owner's ask); the tilts grow symmetrically from the top card.
             if (fan.isNotEmpty()) {
                 val spread = listOf(0f, -12f, 12f)
