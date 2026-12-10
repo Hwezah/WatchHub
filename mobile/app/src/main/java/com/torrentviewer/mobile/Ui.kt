@@ -617,9 +617,14 @@ fun BottomSheet(
     content: @Composable () -> Unit,
 ) {
     BackHandler(LocalShown.current, onDismiss)
-    androidx.compose.runtime.DisposableEffect(Unit) {
-        OpenSheets.count++
-        onDispose { OpenSheets.count-- }
+    // Counted only while this sheet's own page is the one on screen. Pages here stay composed when they're left (hidden,
+    // not thrown away), so a sheet still open on a page you've tabbed away from used to keep counting — the nav then
+    // stayed hidden on every other page, with the sheet out of reach to close, and there was no way left to navigate
+    // (the owner was stranded by this). Off-screen it counts for nothing, and counts again if its page comes back.
+    val onScreen = LocalShown.current
+    androidx.compose.runtime.DisposableEffect(onScreen) {
+        if (onScreen) OpenSheets.count++
+        onDispose { if (onScreen) OpenSheets.count = (OpenSheets.count - 1).coerceAtLeast(0) }
     }
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
