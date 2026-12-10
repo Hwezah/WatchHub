@@ -844,7 +844,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                     )
                 }
             } else {
-                sources(title, episode, kept, shown, busy, quality, { quality = it }, Modifier.widthIn(max = 720.dp), hiddenFew = hiddenFew, onShowFew = { showFew = true }, hiddenLeft = hiddenLeft, onShowLeft = { showLeft = true }, language = searchLang()?.name, onDownload = { downloadFor = it to null }, onMore = { actions = it to null }, onReload = { reloadSources(episode) }, activeUri = watch.item?.uri) { hit -> if (com.torrentviewer.core.downloadOnly(hit)) downloadFor = hit to null else watch.stream(hit, title, among = kept.orEmpty()) }
+                sources(title, episode, kept, shown, busy, quality, { quality = it }, Modifier.widthIn(max = 720.dp), hiddenFew = hiddenFew, onShowFew = { showFew = true }, hiddenLeft = hiddenLeft, onShowLeft = { showLeft = true }, language = searchLang()?.name, onDownload = { downloadFor = it to null }, onMore = { actions = it to null }, onReload = { reloadSources(episode) }, activeUri = watch.item?.uri, settling = !episodesChecked) { hit -> if (com.torrentviewer.core.downloadOnly(hit)) downloadFor = hit to null else watch.stream(hit, title, among = kept.orEmpty()) }
             }
         }
         }
@@ -1130,6 +1130,12 @@ private fun LazyListScope.sources(
     resNote: String? = null,
     /** The uri of the release playing right now, so its row shows green as the active one; null when nothing plays. */
     activeUri: String? = null,
+    /**
+     * The title's own details are still coming in, so the search hasn't begun yet. Opened from a genre row the page
+     * is cold — Cinemeta, then TMDB's episode list — and for that second or two this section read "Choose an episode"
+     * with no episodes above it to choose, which looks like a page that doesn't work (the owner's note).
+     */
+    settling: Boolean = false,
     onPlay: (Hit) -> Unit,
 ) {
     val qualities = hits.orEmpty().mapNotNull { it.quality }.distinct().sortedBy { QUALITY_ORDER.indexOf(it).let { i -> if (i < 0) 9 else i } }
@@ -1185,6 +1191,13 @@ private fun LazyListScope.sources(
                         else -> "Nothing found. Try another episode, or add another addon in the Addons tab."
                     },
                 )
+                // Still being put together: say so, rather than inviting a choice that isn't on the page yet.
+                hits == null && episode == null && settling -> Box(Modifier.fillMaxWidth(), contentAlignment = centre) {
+                    Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Spinner(size = 24.dp)
+                        Text(if (title.isSeries) "   Loading episodes…" else "   Getting this title ready…", style = Type.body)
+                    }
+                }
                 hits == null && episode == null && title.isSeries -> EmptyNote("Choose an episode to see what is available.")
             }
             // What Leave out took away, and a tap to show it for this title.
