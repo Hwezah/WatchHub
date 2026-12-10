@@ -562,7 +562,7 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
                                             Page.Files -> FilesScreen(watch, onBack = ::pop)
                                             Page.Addons -> AddonsScreen(watch, onBack = ::pop)
                                             Page.WatchOrders -> WatchOrdersScreen(onOpen = openOrder, onBack = ::pop)
-                                            is Page.WatchOrder -> WatchOrderScreen(page.order, onOpen = openTitle, onBack = ::pop)
+                                            is Page.WatchOrder -> WatchOrderScreen(page.order, watch, onOpen = openTitle, onBack = ::pop)
                                         }
                                     }
                                 }

@@ -227,7 +227,7 @@ fun WatchOrdersScreen(onOpen: (WatchOrder) -> Unit, onBack: () -> Unit) {
 
 /** One franchise: art for the film up next, how far along, and the films down a timeline. */
 @Composable
-fun WatchOrderScreen(order: WatchOrder, onOpen: (Title) -> Unit, onBack: () -> Unit) {
+fun WatchOrderScreen(order: WatchOrder, watch: com.torrentviewer.core.Watch, onOpen: (Title) -> Unit, onBack: () -> Unit) {
     BackHandler(LocalShown.current, onBack)
     val seen = seenFilms()
     var byStory by rememberSaveable { mutableStateOf(false) }
@@ -241,6 +241,12 @@ fun WatchOrderScreen(order: WatchOrder, onOpen: (Title) -> Unit, onBack: () -> U
     val titles = ids.map { loaded[it] ?: Title(it, "movie", "") }
     val next = nextUp(ids, seen)
     val done = ids.count { it in seen }
+    /** Get Batch! tapped: which downloader, before the batch sheet opens. */
+    var asking by remember { mutableStateOf(false) }
+    /** The batch sheet open, and whether its links go to another app rather than the Downloads tab. */
+    var batching by remember { mutableStateOf(false) }
+    var batchExternal by remember { mutableStateOf(false) }
+    var batchTo by remember { mutableStateOf<Downloader>(Downloader.Default) }
 
     StatusIconsOverArt(true)
     Box(Modifier.fillMaxSize()) {
@@ -279,6 +285,13 @@ fun WatchOrderScreen(order: WatchOrder, onOpen: (Title) -> Unit, onBack: () -> U
                                 Button("Next up: ${t.title}", { onOpen(t) }, Modifier.fillMaxWidth().padding(top = 14.dp), icon = L.drawable.lucide_ic_play, primary = true)
                             }
                         }
+                        // The whole collection in one go, under Next up: the same words and stacked-layers mark a
+                        // series page uses for a season, so a batch is one idea wherever it is. Only once the films
+                        // have loaded — without their names there is nothing to search for.
+                        if (loaded.isNotEmpty()) Button(
+                            "Get Batch!", { asking = true },
+                            Modifier.fillMaxWidth().padding(top = 10.dp), icon = L.drawable.lucide_ic_layers, fill = Ink.download,
+                        )
                     }
                 }
             }
@@ -296,6 +309,23 @@ fun WatchOrderScreen(order: WatchOrder, onOpen: (Title) -> Unit, onBack: () -> U
         }
         RoundIcon(L.drawable.lucide_ic_arrow_left, onBack, Modifier.statusBarsPadding().padding(start = 12.dp, top = 8.dp))
     }
+    // The films in the order shown, so "Story order" takes the films in story order too; only the ones Cinemeta
+    // answered for, since a bare row has no name to search by.
+    val batchFilms = remember(titles) { titles.filter { it.title.isNotEmpty() } }
+    if (asking) DownloadChoice(
+        "${order.name} · ${batchFilms.size} films, each your preferred resolution or the nearest found",
+        onInternal = { batchExternal = false; batching = true },
+        onExternal = { to -> asking = false; batchExternal = true; batchTo = to; batching = true },
+        onDismiss = { asking = false },
+        internalNote = "Pick the filters, see each film's file",
+        externalNote = "Every film's link at once",
+        probe = ExternalDownloaders.sendProbe(),
+        disclaimer = "A collection is a long scan and a lot of files. Resolutions come from Settings → Preferred download.",
+    )
+    if (batching) FilmBatchSheet(
+        order.name, order.id, batchFilms,
+        say = { watch.notes.tryEmit(it) }, onDismiss = { batching = false }, external = batchExternal, sendTo = batchTo,
+    )
 }
 
 /** A small label over a film's art. */

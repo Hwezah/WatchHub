@@ -104,12 +104,18 @@ object SeasonBatch {
      * An episode's sources, as the title page finds them — but not waited on to the end ([gather]). Waiting on
      * every plugin (up to minutes each, per episode) made a season take many minutes for links nobody needed.
      */
-    suspend fun sources(title: Title, ep: Episode, providerMs: Long = CsStreams.PROVIDER_MS, onPartial: (List<Hit>) -> Unit = {}): List<Hit> = kotlinx.coroutines.coroutineScope {
+    // [ep] null is a film (a collection or watch order batch, [FilmBatch]): the same gathering, asking for the title
+    // itself rather than one of its episodes. Everything after the search — the link checks, the early stop on a
+    // confirmed light pick, the size floors — already knows a film from an episode, so only this line differs.
+    suspend fun sources(title: Title, ep: Episode?, providerMs: Long = CsStreams.PROVIDER_MS, onPartial: (List<Hit>) -> Unit = {}): List<Hit> = kotlinx.coroutines.coroutineScope {
         // Links are checked as they arrive, not all at the end: by the time the last site answers, most are known.
         var checking: Job? = null
         var lastCheck = 0L
         val search: suspend (com.torrentviewer.core.OnHits) -> List<Hit> = { onHits ->
-            CsStreams.withPlugins(title, ep, onHits, providerMs) { fromAddons -> searchEpisode(title, ep.season, ep.episode, fromAddons) }
+            CsStreams.withPlugins(title, ep, onHits, providerMs) { fromAddons ->
+                if (ep != null) searchEpisode(title, ep.season, ep.episode, fromAddons)
+                else com.torrentviewer.core.searchStreams(title.title, title.imdb, title.year?.take(4), onHits = fromAddons, type = title.type)
+            }
         }
         val watch: (List<Hit>) -> Unit = { partial ->
             onPartial(partial)
@@ -676,7 +682,7 @@ fun FilterRow(name: String, options: List<Pair<String, Int>>, chosen: String?, l
 
 /** A button with no fill (the owner's choice for the pack and Ask Every Source Again): an icon and words, centred, that dim while pressed. */
 @Composable
-private fun BareButton(label: String, onClick: () -> Unit, modifier: Modifier, @androidx.annotation.DrawableRes icon: Int) {
+fun BareButton(label: String, onClick: () -> Unit, modifier: Modifier, @androidx.annotation.DrawableRes icon: Int) {
     Tap(onClick, modifier, PILL) { pressed ->
         Row(
             Modifier.fillMaxWidth().padding(vertical = 11.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
