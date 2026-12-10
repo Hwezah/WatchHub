@@ -273,7 +273,7 @@ fun TubeScreen(watch: Watch) {
 private fun TubeHeader(typed: String, onTyped: (String) -> Unit, onSubmit: () -> Unit, onLogin: () -> Unit) {
     // One container for the whole bar, barely rounded; the input has no box of its own, only its green cursor.
     Row(
-        Modifier.fillMaxWidth().statusBarsPadding().padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 12.dp)
+        Modifier.fillMaxWidth().statusBarsPadding().padding(start = EDGE, end = EDGE, top = 10.dp, bottom = 12.dp)
             .height(58.dp).frosted(RoundedCornerShape(14.dp)).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -293,7 +293,7 @@ private fun TubeHeader(typed: String, onTyped: (String) -> Unit, onSubmit: () ->
 /** The You page's parts, spread across the width and separated by bars, the chosen one marked (the app's BarChoices). */
 @Composable
 private fun SectionRow(on: TubeSection, onPick: (TubeSection) -> Unit) {
-    BarChoices(TubeSection.entries.map { it.label }, on.ordinal, Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 10.dp)) { onPick(TubeSection.entries[it]) }
+    BarChoices(TubeSection.entries.map { it.label }, on.ordinal, Modifier.fillMaxWidth().padding(horizontal = EDGE).padding(bottom = 10.dp)) { onPick(TubeSection.entries[it]) }
 }
 
 /**
@@ -310,7 +310,7 @@ private fun Loaded(key: Any, load: suspend (fresh: Boolean) -> List<TubeVideo>, 
         runCatching { load(round > 0) }.onSuccess { videos = it }.onFailure { error = tubeError(it) }
     }
     val list = videos
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 190.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = EDGE, end = EDGE, top = 4.dp, bottom = 190.dp)) {
         header()
         when {
             error != null && list == null -> item { Retry(error!!) { round++ } }
@@ -397,7 +397,7 @@ private fun HistoryList(onOpen: (TubeVideo) -> Unit, onMenu: (TubeVideo) -> Unit
         EmptyNote("Videos you watch show up here.", Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
         return
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 190.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = EDGE, end = EDGE, top = 4.dp, bottom = 190.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${history.size} watched", Modifier.weight(1f), style = Type.meta)
@@ -430,7 +430,7 @@ private fun TubeDownloads(watch: Watch) {
         EmptyNote("Videos you download show up here, and in Files under Grabber!/Video/YouTube.", Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
         return
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 190.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = EDGE, end = EDGE, top = 4.dp, bottom = 190.dp)) {
         items(coming, key = { "live-" + it.job.uri }) { row ->
             val f = row.files.firstOrNull()
             val pct = if (f != null && f.size > 0) (f.done * 100 / f.size).toInt() else 0
@@ -485,7 +485,7 @@ private fun YouPage(onOpen: (TubeVideo) -> Unit, onMenu: (TubeVideo) -> Unit, on
     val subs by Tube.subscriptions.collectAsState()
     val history by Tube.history.collectAsState()
     var leaving by remember { mutableStateOf<TubeChannel?>(null) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 190.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = EDGE, end = EDGE, top = 4.dp, bottom = 190.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(bottom = 18.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 Count(history.size, "Watched")
@@ -630,7 +630,7 @@ private fun LinkRow(link: TubeLink, onOpen: () -> Unit) {
 @Composable
 private fun BackBar(title: String, onBack: () -> Unit, trailing: (@Composable () -> Unit)? = null) {
     // The app's titled-page top: centred on an upright phone, as every other page with a back button.
-    BackTitle(title, onBack, Modifier.statusBarsPadding().padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 8.dp), trailing = trailing)
+    BackTitle(title, onBack, Modifier.statusBarsPadding().padding(start = EDGE, end = EDGE, top = 10.dp, bottom = 8.dp), trailing = trailing)
 }
 
 /**
@@ -678,7 +678,7 @@ private fun Paged(
         }.onFailure { next = null }
         loading = false
     }
-    LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 190.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(start = EDGE, end = EDGE, top = 4.dp, bottom = 190.dp)) {
         header()
         items(links, key = { "link-" + it.url }) { l -> LinkRow(l) { if (l.channel) onChannel(l.url, l.name) else onPlaylist(l.url, l.name) } }
         items(videos, key = { it.id }) { if (small) SmallVideoRow(it, onOpen, onMenu) else VideoCard(it, onOpen, onMenu, onChannel) }
@@ -706,7 +706,7 @@ private fun ChannelPage(url: String, name: String, onOpen: (TubeVideo) -> Unit, 
         BackBar(page?.channel?.name ?: name, onBack)
         val p = page
         when {
-            p == null && error != null -> Box(Modifier.padding(horizontal = 16.dp)) { Retry(error!!) { round++ } }
+            p == null && error != null -> Box(Modifier.padding(horizontal = EDGE)) { Retry(error!!) { round++ } }
             p == null -> Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) { Spinner(size = 40.dp) }
             else -> {
                 val handler = if (tab == 1) p.playlists else p.videos
@@ -733,7 +733,7 @@ private fun ChannelPage(url: String, name: String, onOpen: (TubeVideo) -> Unit, 
                         }
                     }
                 }
-                if (handler == null) LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp)) {
+                if (handler == null) LazyColumn(contentPadding = PaddingValues(horizontal = EDGE)) {
                     header()
                     item { EmptyNote("This channel has nothing here.") }
                 } else Paged(
@@ -974,7 +974,7 @@ private fun WatchPage(start: TubeVideo, onClose: () -> Unit, onOpen: (TubeVideo)
             }
             if (!showFull) {
                 val v = d?.video ?: start
-                LazyColumn(Modifier.fillMaxSize().nestedScroll(watchFeed).navigationBarsPadding(), state = watchList, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 40.dp)) {
+                LazyColumn(Modifier.fillMaxSize().nestedScroll(watchFeed).navigationBarsPadding(), state = watchList, contentPadding = PaddingValues(start = EDGE, end = EDGE, top = 14.dp, bottom = 40.dp)) {
                     item {
                         Column(Modifier.fillMaxWidth().clickable(remember { MutableInteractionSource() }, indication = null) { more = !more }) {
                             Text(v.title, style = Type.title.copy(fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 22.sp), maxLines = if (more) 6 else 2, overflow = TextOverflow.Ellipsis)
