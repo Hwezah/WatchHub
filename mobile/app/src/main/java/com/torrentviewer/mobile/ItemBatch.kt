@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,8 +19,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.torrentviewer.core.AppScope
@@ -335,23 +336,8 @@ fun ItemBatchSheet(
                 Modifier.padding(top = 14.dp).fillMaxWidth(), icon = L.drawable.lucide_ic_list_video, tall = true,
             )
             if (showPlan && groups.size > 1) BarChoices(groups.map { it.first }, groupAt, Modifier.padding(top = 10.dp)) { groupAt = it }
-            // A show's seasons, the way the season sheet rows them: plain words parted by dots, no pills. Only what
-            // is shown changes — an episode ticked in season 5 stays ticked while you are looking at season 1.
-            if (showPlan && seasons.size > 1) Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 10.dp, bottom = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                seasons.forEachIndexed { i, s ->
-                    if (i > 0) Text("·", Modifier.padding(horizontal = 9.dp), style = Type.title.copy(fontSize = 19.sp, color = Ink.faint))
-                    val on = s == seasonAt
-                    Tap({ seasonAt = s }, shape = RoundedCornerShape(4.dp)) {
-                        Text(
-                            "S$s", Modifier.padding(vertical = 4.dp, horizontal = 2.dp),
-                            style = Type.title.copy(fontSize = 19.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = if (on) Ink.download else Ink.faint),
-                        )
-                    }
-                }
-            }
+            // Only what is shown changes — an episode ticked in season 5 stays ticked while you look at season 1.
+            if (showPlan && seasons.size > 1) SeasonTabs(seasons, seasonAt, Modifier.padding(top = 10.dp, bottom = 2.dp)) { seasonAt = it }
             // A whole season in one tap, which is what a batch is for: ticking twenty episodes by hand is not.
             if (showPlan && visible.size > 1) Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 val keys = visible.map { it.key }
@@ -378,20 +364,22 @@ fun ItemBatchSheet(
                         )
                     }
                     Column(Modifier.padding(start = 4.dp)) {
+                        // What it is and how it stands on one line, parted by a dot (the owner's ask): two lines per
+                        // episode turned a season into a wall of rows you had to scroll past to reach the buttons.
+                        // Under a show's tab the name is the tab, so the row names only the episode.
+                        val what = if (item.ep == null) item.label else com.torrentviewer.core.episodeTag(item.ep.season, item.ep.episode)
+                        val how = when {
+                            hit != null -> listOfNotNull(hit.quality, t?.format?.takeIf { it != UNKNOWN }, bytes(hit.size).takeIf { hit.size > 0 }, hit.addon.ifEmpty { null }).joinToString(" · ")
+                            item.key !in asked -> if (on) "waiting for Start" else "not ticked"
+                            item.key in finished -> "—"
+                            else -> "searching…"
+                        }
                         Text(
-                            // Under a show's tab the name is the tab: the row says which episode, nothing more.
-                            if (item.ep == null) item.label else com.torrentviewer.core.episodeTag(item.ep.season, item.ep.episode),
-                            style = Type.meta.copy(color = if (on) Ink.text else Ink.faint, fontWeight = FontWeight.SemiBold),
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            when {
-                                hit != null -> listOfNotNull(hit.quality, t?.format?.takeIf { it != UNKNOWN }, bytes(hit.size).takeIf { hit.size > 0 }, hit.addon.ifEmpty { null }).joinToString(" · ")
-                                item.key !in asked -> if (on) "waiting for Start" else "not ticked"
-                                item.key in finished -> "—"
-                                else -> "searching…"
+                            buildAnnotatedString {
+                                withStyle(androidx.compose.ui.text.SpanStyle(color = if (on) Ink.text else Ink.faint, fontWeight = FontWeight.SemiBold)) { append(what) }
+                                if (how.isNotEmpty()) withStyle(androidx.compose.ui.text.SpanStyle(color = Ink.faint)) { append("  ·  $how") }
                             },
-                            style = Type.meta.copy(color = Ink.faint, fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = Type.meta, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                         if (item.key in already && !on) Text(
                             "already saved — tap to get it again", style = Type.meta.copy(color = Ink.faint, fontSize = 12.sp),

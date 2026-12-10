@@ -1376,6 +1376,36 @@ fun ScanLine(
 }
 
 /**
+ * A show's seasons as a row of choices: plain words parted by dots, no pills — the look the rest of the app's choices
+ * have. Three or more are spread across the whole width (the owner's rule); one or two sit from the left, where
+ * spreading a pair to the two edges reads as a mistake rather than a row. Too many to fit across the screen and the
+ * row scrolls sideways instead, since squeezing them would only cut the last ones off.
+ */
+@Composable
+fun SeasonTabs(seasons: List<Int>, at: Int?, modifier: Modifier = Modifier, onPick: (Int) -> Unit) {
+    val spread = seasons.size in 3..9
+    val content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
+        seasons.forEachIndexed { i, s ->
+            if (i > 0) Text("·", Modifier.padding(horizontal = if (spread) 0.dp else 9.dp), style = Type.title.copy(fontSize = 19.sp, color = Ink.faint))
+            val on = s == at
+            Tap({ onPick(s) }, shape = RoundedCornerShape(4.dp)) {
+                Text(
+                    "S$s", Modifier.padding(vertical = 4.dp, horizontal = 2.dp),
+                    style = Type.title.copy(fontSize = 19.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = if (on) Ink.download else Ink.faint),
+                )
+            }
+        }
+    }
+    if (spread) Row(
+        modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically, content = content,
+    ) else Row(
+        modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically, content = content,
+    )
+}
+
+/**
  * [ScanLine]'s twin before anything has been asked for: what a tap would go and look for on the left, the button that
  * starts it on the right. No batch sheet searches on its own any more (the owner's rule) — a list of shows is hundreds
  * of searches, and a sheet opened while still making up your mind should cost nothing.
