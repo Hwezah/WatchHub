@@ -206,7 +206,8 @@ fun Onboarding(onDone: () -> Unit) {
                                         g,
                                         // Solid, not see-through: a poster behind a pill made its word unreadable.
                                         Modifier.background(if (on) Color(0xFFE50914) else Color(0xFF2A2A2E)).padding(horizontal = 14.dp, vertical = 8.dp),
-                                        style = Type.label.copy(color = Color.White, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium),
+                                        // The fill says which one is on; the weight stays put, so the pill keeps its size.
+                                        style = Type.label.copy(color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium),
                                     )
                                 }
                             }

@@ -341,7 +341,9 @@ fun Chip(label: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = M
                 Lc(icon, tint = fg, size = 16.dp)
                 Spacer(Modifier.width(if (compact) 3.dp else 6.dp))
             }
-            Text(label, style = Type.label.copy(fontSize = if (compact) 13.sp else 14.sp, color = fg, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium),
+            // One weight whether it is on or off (the owner's rule: an active button changes colour, not size) —
+            // bolder words are wider words, which made the active pill of a pair look like the bigger button.
+            Text(label, style = Type.label.copy(fontSize = if (compact) 13.sp else 14.sp, color = fg, fontWeight = FontWeight.Medium),
                 maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             if (trailing != null) {
