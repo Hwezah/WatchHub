@@ -872,7 +872,11 @@ fun TitleCard(
             // own dark disc so it carries on any poster, clear of the [badge] (top-left), the rating (bottom-left) and
             // the progress line along the very bottom.
             if (downloaded) Box(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp).size(26.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape),
+                // wrapContentSize first, as the [badge] below does: [Tap] hands its children the card's own minimum
+                // size, which stretched this disc to the full poster and drew the circle across the whole card (the
+                // owner caught it). Wrapped, the 26dp is the disc's real size and the circle closes round the glyph.
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp).wrapContentSize().size(26.dp)
+                    .background(Color.Black.copy(alpha = 0.55f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 androidx.compose.material3.Icon(
