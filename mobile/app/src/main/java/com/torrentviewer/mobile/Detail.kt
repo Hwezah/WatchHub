@@ -1308,11 +1308,15 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                 // Beside the picture, centred on it (the owner's choice): the name across the whole width, and under it the
                 // date · time · rating line with the info and sources buttons at the far right of the same line. The whole
                 // block is measured as it's drawn (no draw-only offset on the meta line), so it centres true on the thumbnail.
-                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                // The ⓘ and sources buttons hang about 12dp below the date line's own text (their tap padding), so a column
+                // centred on the thumbnail puts the words half that too high. The same 12dp above the name balances it, and
+                // the name and date then sit true on the still's middle (the owner's ask).
+                Column(Modifier.weight(1f).padding(start = 12.dp, top = 12.dp)) {
                     // A notch smaller and lighter than before (the owner's ask, portrait): 14sp at the label's Medium weight.
-                    Text("$number. ${ep.name}", style = Type.label.copy(fontSize = 14.sp, lineHeight = 18.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    // Date · time · rating, a touch under the name.
-                    Row(Modifier.padding(top = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // Its leading is trimmed to 16sp so the date line sits a notch closer under it (the owner's ask).
+                    Text("$number. ${ep.name}", style = Type.label.copy(fontSize = 14.sp, lineHeight = 16.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    // Date · time · rating, right under the name.
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                             // On the phone: it plays from the saved copy, with no searching and no data.
                             if (saved) Lc(L.drawable.lucide_ic_hard_drive, Modifier.padding(end = 6.dp).semantics { contentDescription = "Downloaded" }, tint = Ink.download, size = 13.dp)
@@ -1329,10 +1333,12 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                             }
                             if (meta.isNotEmpty()) Text(meta, style = Type.meta.copy(color = Ink.faint, fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        // The episode's full summary ([StorySheet]).
-                        Tap(onStory, shape = CircleShape) { Lc(L.drawable.lucide_ic_info, Modifier.padding(8.dp), tint = Ink.muted, size = 20.dp) }
+                        // The episode's full summary ([StorySheet]). Both buttons are the same size and carry 3dp of extra
+                        // padding under them, which lifts the glyphs onto the date line's own optical line — centred on the
+                        // text box they read as sitting a notch low, since a digit's box keeps room for descenders.
+                        Tap(onStory, shape = CircleShape) { Lc(L.drawable.lucide_ic_info, Modifier.padding(8.dp).padding(bottom = 3.dp), tint = Ink.muted, size = 20.dp) }
                         // Every release for this episode, to pick one by hand.
-                        Tap(onSources, shape = CircleShape) { Lc(L.drawable.lucide_ic_list_video, Modifier.padding(8.dp), tint = Ink.muted, size = 22.dp) }
+                        Tap(onSources, shape = CircleShape) { Lc(L.drawable.lucide_ic_list_video, Modifier.padding(8.dp).padding(bottom = 3.dp), tint = Ink.muted, size = 20.dp) }
                     }
                 }
                 // No ⬇ of its own (the owner's choice): the sources' list has one on every release, and the season its Download.
