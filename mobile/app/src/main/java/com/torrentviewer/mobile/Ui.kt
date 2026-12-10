@@ -321,6 +321,8 @@ fun Chip(label: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = M
      * weight in the row and this makes the fill follow it.
      */
     wide: Boolean = false,
+    /** Its own height, where the usual one is a touch short for the job (the Library's two section pills). */
+    height: Dp? = null,
 ) {
     Tap(onClick, modifier, PILL) { pressed ->
         val bg = when {
@@ -331,7 +333,7 @@ fun Chip(label: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = M
         val fg = if (on) Ink.onAccent else Ink.muted
         Row(
             // With an icon (Pause All…), a notch more room after the words and less between icon and words (the owner's choice).
-            Modifier.background(bg).then(if (wide) Modifier.fillMaxWidth() else Modifier).height(if (tall) 50.dp else if (compact) 32.dp else 34.dp).padding(
+            Modifier.background(bg).then(if (wide) Modifier.fillMaxWidth() else Modifier).height(height ?: if (tall) 50.dp else if (compact) 32.dp else 34.dp).padding(
                 start = if (tall) 20.dp else if (compact) 11.dp else 16.dp,
                 end = (if (tall) 20.dp else if (compact) 11.dp else 16.dp) + if (icon != null) 3.dp else 0.dp,
             ),
