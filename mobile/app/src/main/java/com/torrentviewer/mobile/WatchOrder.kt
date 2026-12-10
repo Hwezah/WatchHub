@@ -72,9 +72,8 @@ import com.torrentviewer.core.rankOrders
 import com.torrentviewer.core.runtimeLabel
 import com.torrentviewer.core.totalRuntime
 import com.torrentviewer.core.watchedFilms
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 private val CARD_SHAPE = RoundedCornerShape(9.dp)
 private val POSTER_SHAPE = RoundedCornerShape(4.dp)
@@ -233,10 +232,14 @@ fun WatchOrderScreen(order: WatchOrder, watch: com.torrentviewer.core.Watch, onO
     var byStory by rememberSaveable { mutableStateOf(false) }
     val ids = if (byStory && order.story.isNotEmpty()) order.story else order.films
     // By id, so changing the order needs no second load. A film Cinemeta won't answer for is a bare row.
+    // Each film put in as it answers, not all of them at the end: awaiting the lot meant one slow lookup held up the
+    // whole header — the page sat there with no Next up and no Get Batch! long enough to look broken (the owner's
+    // note). Now the buttons arrive with the first film that lands.
     val loaded by produceState(emptyMap<String, Title>(), order.id) {
-        value = coroutineScope {
-            order.films.map { id -> async { id to Meta.title(id, "movie") } }.awaitAll()
-        }.mapNotNull { (id, title) -> title?.let { id to it } }.toMap()
+        value = emptyMap()
+        coroutineScope {
+            order.films.forEach { id -> launch { Meta.title(id, "movie")?.let { t -> value = value + (id to t) } } }
+        }
     }
     val titles = ids.map { loaded[it] ?: Title(it, "movie", "") }
     val next = nextUp(ids, seen)
@@ -286,10 +289,13 @@ fun WatchOrderScreen(order: WatchOrder, watch: com.torrentviewer.core.Watch, onO
                             }
                         }
                         // The whole collection in one go, under Next up: the same words and stacked-layers mark a
-                        // series page uses for a season, so a batch is one idea wherever it is. Only once the films
-                        // have loaded — without their names there is nothing to search for.
-                        if (loaded.isNotEmpty()) Button(
-                            "Get Batch!", { asking = true },
+                        // series page uses for a season, so a batch is one idea wherever it is. There from the
+                        // moment the page opens, rather than appearing once the lookups are in — a page whose
+                        // buttons turn up late reads as a page that doesn't work. Tapped before every film has a
+                        // name to search by, it says so instead of quietly batching the handful that have one.
+                        Button(
+                            "Get Batch!",
+                            { if (loaded.size >= order.films.size) asking = true else watch.notes.tryEmit("Still loading the films — one moment") },
                             Modifier.fillMaxWidth().padding(top = 10.dp), icon = L.drawable.lucide_ic_layers, fill = Ink.download,
                         )
                     }
