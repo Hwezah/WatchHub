@@ -979,9 +979,15 @@ private fun GradientBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Mod
                             // The accent tick over the tab you're on, the same mark the flat bar carries (the owner's ask:
                             // Gradient was the one dock without it).
                             if (on) Box(Modifier.align(Alignment.TopCenter).width(22.dp).height(3.dp).clip(RoundedCornerShape(bottomStart = 2.dp, bottomEnd = 2.dp)).background(Ink.accent))
+                            val size = if (t == Tab.YOUTUBE) 27.dp else 24.dp
+                            // A shadow under each glyph, so white icons still read over a pale frame of whatever is playing
+                            // behind them (the owner's ask: this look has no bar to sit them on). The same icon drawn in
+                            // black first, a hair down and to the right — Compose's own shadow follows a shape, not a
+                            // glyph's outline, so it would do nothing for a line icon.
+                            Lc(t.icon, Modifier.align(Alignment.Center).offset(x = 1.dp, y = 1.5.dp), tint = Color.Black.copy(alpha = 0.6f), size = size)
                             Lc(
                                 t.icon, Modifier.align(Alignment.Center),
-                                tint = if (on) Color.White else Color.White.copy(alpha = 0.55f), size = if (t == Tab.YOUTUBE) 27.dp else 24.dp,
+                                tint = if (on) Color.White else Color.White.copy(alpha = 0.55f), size = size,
                             )
                         }
                     }
