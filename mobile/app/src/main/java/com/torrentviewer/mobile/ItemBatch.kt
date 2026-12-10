@@ -90,6 +90,33 @@ object ItemBatch {
     private const val SCAN_PROVIDER_MS = 150_000L
 
     /**
+     * What the viewer has ticked, by [BatchItem.key]. It lives here rather than in the sheet because it has to hold
+     * across everything the sheet does: moving between a show's seasons and its tabs, the scan's own state arriving,
+     * even the sheet being closed and opened again. Ticking a season, moving to the next and coming back used to
+     * come back to nothing (the owner caught it), and the whole point is to tick several seasons, then Start.
+     */
+    private val _ticked = MutableStateFlow<Set<String>>(emptySet())
+    val ticked: StateFlow<Set<String>> = _ticked
+
+    /** The batch the ticks belong to, so another list's sheet starts afresh instead of inheriting them. */
+    private var tickedFor: String? = null
+
+    /**
+     * The ticks a batch starts with, set once per [key]: the films, less anything already on the phone. A show's
+     * episodes start unticked — a few shows are hundreds of episodes, and Start only asks about what is ticked.
+     */
+    fun seedTicks(key: String, items: List<BatchItem>, already: Set<String>) {
+        if (tickedFor == key) return
+        tickedFor = key
+        _ticked.value = items.filter { it.ep == null && it.key !in already }.map { it.key }.toSet()
+    }
+
+    /** Ticks or unticks [keys] — one row, or a whole season at once. */
+    fun tick(keys: Collection<String>, on: Boolean) {
+        _ticked.value = if (on) _ticked.value + keys else _ticked.value - keys.toSet()
+    }
+
+    /**
      * Starts gathering sources for exactly [items], throwing away any earlier scan. Nothing calls this as a sheet
      * opens (the owner's rule: no sheet goes looking on its own) — it is the Start button, over what is ticked.
      */
@@ -206,12 +233,10 @@ fun ItemBatchSheet(
     val already = remember(items) {
         items.filter { Downloads.copyOf(it.title.imdb, it.ep?.let { e -> com.torrentviewer.core.Ep(e.season, e.episode) }) != null }.map { it.key }.toSet()
     }
-    /**
-     * What is ticked: what Start would go looking for and what Download would queue. The films come ticked, since a
-     * list of films is the batch itself; a show's episodes do not, because a few shows are hundreds of episodes and
-     * nobody wants all of them (the owner's rule). What is already on the phone stays out until it is tapped.
-     */
-    var chosen by remember(key) { mutableStateOf(items.filter { it.ep == null && it.key !in already }.map { it.key }.toSet()) }
+    // What is ticked is kept by [ItemBatch], not here: it has to hold while you move between a show's seasons and
+    // its tabs, which is how several seasons are ticked before Start (the owner's ask).
+    remember(key, items, already) { ItemBatch.seedTicks(key, items, already) }
+    val chosen by ItemBatch.ticked.collectAsState()
     /** Download pressed: the row asks once before a franchise's worth of files is queued. There's no undo. */
     var confirming by remember(key) { mutableStateOf(false) }
     /** The Send button held: the "Download With" sheet over this one, and the app picked in it. */
@@ -341,7 +366,7 @@ fun ItemBatchSheet(
             if (showPlan && visible.size > 1) Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 val keys = visible.map { it.key }
                 val allOn = keys.all { it in chosen }
-                Tap({ chosen = if (allOn) chosen - keys.toSet() else chosen + keys }, shape = RoundedCornerShape(4.dp)) {
+                Tap({ ItemBatch.tick(keys, !allOn) }, shape = RoundedCornerShape(4.dp)) {
                     Row(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Lc(
                             if (allOn) L.drawable.lucide_ic_circle_check else L.drawable.lucide_ic_circle,
@@ -356,7 +381,7 @@ fun ItemBatchSheet(
                 val t = hit?.let(::traitsOf)
                 val on = item.key in chosen
                 Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Tap({ chosen = if (on) chosen - item.key else chosen + item.key }, shape = CircleShape) {
+                    Tap({ ItemBatch.tick(listOf(item.key), !on) }, shape = CircleShape) {
                         Lc(
                             if (on) L.drawable.lucide_ic_circle_check else L.drawable.lucide_ic_circle,
                             Modifier.padding(6.dp), tint = if (on) Ink.download else Ink.faint, size = 20.dp,

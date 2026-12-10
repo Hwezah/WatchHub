@@ -364,6 +364,29 @@ object SeasonBatch {
      */
     private const val SCAN_PROVIDER_MS = 150_000L
 
+    /**
+     * The episodes the viewer has ticked off, by id. Kept here rather than in the sheet so it holds across moving
+     * between seasons, the scan's own state arriving, and the sheet being closed and opened again — a tick made in
+     * season 5 is still there when you come back to it, which is the whole point of a plan over a whole show.
+     */
+    private val _skipped = MutableStateFlow<Set<String>>(emptySet())
+    val skipped: StateFlow<Set<String>> = _skipped
+
+    /** Which show and seasons those ticks belong to, so another show's sheet starts afresh. */
+    private var skippedFor: String? = null
+
+    /** The ticks a sheet starts with, once per show and seasons: everything in, less what is already on the phone. */
+    fun seedSkips(key: String, episodes: List<Episode>, already: Set<com.torrentviewer.core.Ep>) {
+        if (skippedFor == key || episodes.isEmpty()) return
+        skippedFor = key
+        _skipped.value = episodes.filter { com.torrentviewer.core.Ep(it.season, it.episode) in already }.map { it.id }.toSet()
+    }
+
+    /** Ticks [ids] back in, or off ([off]) — one episode, or a whole season at once. */
+    fun skip(ids: Collection<String>, off: Boolean) {
+        _skipped.value = if (off) _skipped.value + ids else _skipped.value - ids.toSet()
+    }
+
     /** Each plugin's time on the second look ([begin]), with nothing else running: longer still. */
     private const val SECOND_LOOK_MS = 240_000L
 
@@ -456,20 +479,14 @@ fun BatchSheet(title: Title, seasons: List<Int>, say: (String) -> Unit, onDismis
     val prefs = downloadPrefs()
     // Open from the start: its ticks are how an episode is left out.
     var showPlan by remember { mutableStateOf(true) }
-    /** Episodes ticked off by hand (their ids): left out of the download and the send. */
-    var skipped by remember(title.imdb, seasons) { mutableStateOf(emptySet<String>()) }
+    // Which episodes are ticked off is kept by [SeasonBatch], not here, so moving between seasons keeps them.
+    val skipped by SeasonBatch.skipped.collectAsState()
     /** The episodes of this show already saved on the phone, by [Ep]; they start ticked off below. */
-    val already = remember(title.imdb, scan?.episodes) { Downloads.savedEpisodes(title.imdb) }
-    /** Seeded once per scan, so re-ticking an episode by hand isn't undone the next time the sheet redraws. */
-    var seeded by remember(title.imdb, seasons) { mutableStateOf(false) }
+    val already = remember(title.imdb, allEps) { Downloads.savedEpisodes(title.imdb) }
     // Whatever is already on the phone is left out from the start. Running a batch twice — after a failure, or when a
     // season was half-fetched — would otherwise queue a second copy of everything already saved, which on a whole show
     // is dozens of wasted downloads. Each is still one tap away in the plan below, so nothing is hidden.
-    LaunchedEffect(allEps, already) {
-        if (seeded || allEps.isEmpty()) return@LaunchedEffect
-        seeded = true
-        skipped = allEps.filter { com.torrentviewer.core.Ep(it.season, it.episode) in already }.map { it.id }.toSet()
-    }
+    remember(title.imdb, seasons, allEps, already) { SeasonBatch.seedSkips("${title.imdb}:$seasons", allEps, already) }
     /** Fresh links being fetched before they go to another app. */
     var sending by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -647,7 +664,7 @@ fun BatchSheet(title: Title, seasons: List<Int>, say: (String) -> Unit, onDismis
             if (showPlan && shown.size > 1) Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 val ids = shown.map { it.first.id }
                 val allOn = ids.none { it in skipped }
-                Tap({ skipped = if (allOn) skipped + ids else skipped - ids.toSet() }, shape = RoundedCornerShape(4.dp)) {
+                Tap({ SeasonBatch.skip(ids, allOn) }, shape = RoundedCornerShape(4.dp)) {
                     Row(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Lc(
                             if (allOn) L.drawable.lucide_ic_circle_check else L.drawable.lucide_ic_circle,
@@ -662,7 +679,7 @@ fun BatchSheet(title: Title, seasons: List<Int>, say: (String) -> Unit, onDismis
                 val on = ep.id !in skipped
                 // A tick to keep or leave out each episode, as a pack's episodes have in Downloads.
                 Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Tap({ skipped = if (ep.id in skipped) skipped - ep.id else skipped + ep.id }, shape = CircleShape) {
+                Tap({ SeasonBatch.skip(listOf(ep.id), ep.id !in skipped) }, shape = CircleShape) {
                     Lc(
                         if (on) L.drawable.lucide_ic_circle_check else L.drawable.lucide_ic_circle,
                         Modifier.padding(6.dp), tint = if (on) Ink.download else Ink.faint, size = 20.dp,
