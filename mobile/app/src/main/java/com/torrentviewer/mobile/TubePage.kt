@@ -253,7 +253,10 @@ fun TubeScreen(watch: Watch) {
                     if (handed != Handed.Failed) downloading = null
                 },
                 onDismiss = { downloading = null },
-                internalNote = "Pick a height, or MP3, M4A, Opus, FLAC or WAV. Saved in Grabber!/Video/YouTube or Grabber!/Audio.",
+                // Short enough to set two lines, as the external note does — the full list of audio formats and both
+                // folder paths ran to four and left the two tiles badly uneven (the owner's ask). The formats are all
+                // on the next sheet anyway, where they're picked.
+                internalNote = "Pick a height or an audio format. Saved under Grabber!/Video or /Audio.",
                 externalNote = "Grabber, Snaptube, 1DM or another app gets the video's link and saves it.",
                 probe = ExternalDownloaders.sendProbe(),
             )
