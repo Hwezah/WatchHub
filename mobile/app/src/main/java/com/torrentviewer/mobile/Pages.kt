@@ -722,7 +722,7 @@ private fun StremioRow(s: com.torrentviewer.core.Seen, onOpen: () -> Unit) {
                 Text(state, Modifier.padding(top = 3.dp), style = Type.meta.copy(color = if (paused == null) Ink.good else Ink.text.copy(alpha = 0.8f)), maxLines = 1)
                 Text(listOfNotNull(s.year?.take(4), "on Stremio").joinToString("  ·  "), Modifier.padding(top = 2.dp), style = Type.meta.copy(fontSize = 12.sp, color = Ink.faint), maxLines = 1)
             }
-            Lc(L.drawable.lucide_ic_chevron_right, tint = Ink.muted, size = 20.dp)
+            Lc(L.drawable.lucide_ic_chevron_right, tint = Ink.muted, size = 22.dp)
         }
     }
 }
@@ -1603,7 +1603,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
                     )
                     Lc(
                         if (folded) L.drawable.lucide_ic_chevron_down else L.drawable.lucide_ic_chevron_up,
-                        Modifier.padding(start = 6.dp), tint = Ink.muted, size = 24.dp,
+                        Modifier.padding(start = 6.dp), tint = Ink.muted, size = 26.dp,
                     )
                 }
                 if (!folded) {
@@ -2142,8 +2142,8 @@ private fun AddonCard(a: com.torrentviewer.core.Addon, first: Boolean, last: Boo
             LabeledToggle("Installed", true, { on -> if (!on) { Addons.remove(a.url); onRemoved() } })
             Spacer(Modifier.weight(1f))
             LabeledToggle("On", a.on, { Addons.toggle(a.url) })
-            if (!first) Tap({ Addons.move(a.url, -1) }, shape = CircleShape) { Lc(L.drawable.lucide_ic_chevron_up, Modifier.padding(8.dp), tint = Ink.muted, size = 20.dp) }
-            if (!last) Tap({ Addons.move(a.url, 1) }, shape = CircleShape) { Lc(L.drawable.lucide_ic_chevron_down, Modifier.padding(8.dp), tint = Ink.muted, size = 20.dp) }
+            if (!first) Tap({ Addons.move(a.url, -1) }, shape = CircleShape) { Lc(L.drawable.lucide_ic_chevron_up, Modifier.padding(8.dp), tint = Ink.muted, size = 22.dp) }
+            if (!last) Tap({ Addons.move(a.url, 1) }, shape = CircleShape) { Lc(L.drawable.lucide_ic_chevron_down, Modifier.padding(8.dp), tint = Ink.muted, size = 22.dp) }
         }
     }
 }
@@ -2601,9 +2601,9 @@ private fun PinPad(profile: Profile, onOk: () -> Unit, onBack: () -> Unit) {
 @Composable
 private fun MoveArrows(canUp: Boolean, canDown: Boolean, onUp: () -> Unit, onDown: () -> Unit) {
     Tap({ if (canUp) onUp() }, shape = CircleShape) {
-        Lc(L.drawable.lucide_ic_chevron_up, Modifier.padding(6.dp), tint = if (canUp) Ink.text else Ink.faint.copy(alpha = 0.35f), size = 20.dp)
+        Lc(L.drawable.lucide_ic_chevron_up, Modifier.padding(6.dp), tint = if (canUp) Ink.text else Ink.faint.copy(alpha = 0.35f), size = 22.dp)
     }
     Tap({ if (canDown) onDown() }, shape = CircleShape) {
-        Lc(L.drawable.lucide_ic_chevron_down, Modifier.padding(6.dp), tint = if (canDown) Ink.text else Ink.faint.copy(alpha = 0.35f), size = 20.dp)
+        Lc(L.drawable.lucide_ic_chevron_down, Modifier.padding(6.dp), tint = if (canDown) Ink.text else Ink.faint.copy(alpha = 0.35f), size = 22.dp)
     }
 }

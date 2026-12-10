@@ -90,7 +90,7 @@ fun FusionManageButton(onOpen: () -> Unit) {
         ) {
             Lc(L.drawable.lucide_ic_image, tint = Ink.muted, size = 20.dp)
             Text(summary, Modifier.weight(1f).padding(start = 12.dp), style = Type.body.copy(fontWeight = FontWeight.SemiBold))
-            Lc(L.drawable.lucide_ic_chevron_right, tint = Ink.faint, size = 20.dp)
+            Lc(L.drawable.lucide_ic_chevron_right, tint = Ink.faint, size = 22.dp)
         }
     }
 }

@@ -202,7 +202,7 @@ fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, header: (@Composable ()
                     if (binItems.isNotEmpty()) Tap({ binOpen = true }, shape = CircleShape) {
                         Lc(L.drawable.lucide_ic_trash_2, Modifier.padding(6.dp), tint = Ink.muted, size = 22.dp)
                     }
-                    Lc(if (savedShown) L.drawable.lucide_ic_chevron_up else L.drawable.lucide_ic_chevron_down, Modifier.padding(end = 14.dp), tint = Ink.muted, size = 28.dp)
+                    Lc(if (savedShown) L.drawable.lucide_ic_chevron_up else L.drawable.lucide_ic_chevron_down, Modifier.padding(end = 14.dp), tint = Ink.muted, size = 30.dp)
                 }
             }
         }
@@ -424,7 +424,7 @@ private fun ShowGroup(episodes: List<Finished>, onPlay: (Finished) -> Unit, onSt
                     Text(first.label.substringBefore(" · "), Modifier.basicMarquee(), style = Type.label.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
                     Text("${episodes.size} episodes  ·  ${bytes(episodes.sumOf { it.size })}", Modifier.padding(top = 2.dp), style = Type.meta.copy(fontSize = 12.sp))
                 }
-                Lc(if (open) L.drawable.lucide_ic_chevron_up else L.drawable.lucide_ic_chevron_down, Modifier.padding(8.dp), tint = Ink.muted, size = 26.dp)
+                Lc(if (open) L.drawable.lucide_ic_chevron_up else L.drawable.lucide_ic_chevron_down, Modifier.padding(8.dp), tint = Ink.muted, size = 28.dp)
             }
         }
         if (open) Column(Modifier.padding(top = 8.dp)) {
@@ -569,7 +569,7 @@ private fun ActiveRow(row: LiveDownload, onPause: () -> Unit, onResume: () -> Un
                 Tap(onCancel, shape = CircleShape) { Lc(L.drawable.lucide_ic_x, Modifier.padding(horizontal = 8.dp, vertical = 2.dp), tint = Ink.muted, size = 22.dp) }
                 // A pack's episodes fold under the card from here (the owner's choice), right of the ✕.
                 if (pack) Tap({ open = !open }, shape = CircleShape) {
-                    Lc(if (open) L.drawable.lucide_ic_chevron_up else L.drawable.lucide_ic_chevron_down, Modifier.padding(horizontal = 3.dp, vertical = 1.dp), tint = Ink.muted, size = 28.dp)
+                    Lc(if (open) L.drawable.lucide_ic_chevron_up else L.drawable.lucide_ic_chevron_down, Modifier.padding(horizontal = 3.dp, vertical = 1.dp), tint = Ink.muted, size = 30.dp)
                 }
                 }
             }
@@ -640,7 +640,7 @@ private fun SeasonGroup(
                         Modifier.padding(end = 6.dp),
                         style = Type.meta.copy(fontSize = 12.sp, color = if (chosen.isNotEmpty() && saved == chosen.size) Ink.good else Ink.faint),
                     )
-                    Lc(if (expanded) L.drawable.lucide_ic_chevron_up else L.drawable.lucide_ic_chevron_down, tint = Ink.muted, size = 24.dp)
+                    Lc(if (expanded) L.drawable.lucide_ic_chevron_up else L.drawable.lucide_ic_chevron_down, tint = Ink.muted, size = 26.dp)
                 }
             }
         }

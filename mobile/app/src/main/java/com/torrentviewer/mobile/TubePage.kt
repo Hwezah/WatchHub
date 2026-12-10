@@ -956,7 +956,7 @@ private fun WatchPage(start: TubeVideo, onClose: () -> Unit, onOpen: (TubeVideo)
                 // Full screen: kept inside the screen's safe area (clear of the cutout and the hidden bars' edges).
                 Row(Modifier.align(Alignment.TopStart).fillMaxWidth().then(if (showFull) Modifier.safeDrawingPadding() else Modifier).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Tap({ if (showFull) leaveFull() else onClose() }, shape = CircleShape) {
-                        Lc(if (showFull) L.drawable.lucide_ic_arrow_left else L.drawable.lucide_ic_chevron_down, Modifier.padding(10.dp), tint = Color.White, size = 22.dp)
+                        Lc(if (showFull) L.drawable.lucide_ic_arrow_left else L.drawable.lucide_ic_chevron_down, Modifier.padding(10.dp), tint = Color.White, size = 24.dp)
                     }
                     Spacer(Modifier.weight(1f))
                     // One quiet mark for the player's menu (quality, speed) instead of words on the picture.

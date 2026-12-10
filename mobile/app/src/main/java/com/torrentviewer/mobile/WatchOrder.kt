@@ -186,7 +186,7 @@ fun FranchiseRail(order: WatchOrder, imdb: String, onAll: () -> Unit, onOpen: (T
                     )
                 }
                 Text("Watch order", style = Type.meta)
-                Lc(L.drawable.lucide_ic_chevron_right, tint = Ink.muted, size = 16.dp)
+                Lc(L.drawable.lucide_ic_chevron_right, tint = Ink.muted, size = 18.dp)
             }
         }
         LazyRow(Modifier.padding(top = 8.dp), state = rememberLazyListState((at - 1).coerceAtLeast(0)), horizontalArrangement = Arrangement.spacedBy(CARD_GAP)) {

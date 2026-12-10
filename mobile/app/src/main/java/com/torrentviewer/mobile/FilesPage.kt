@@ -456,7 +456,7 @@ private fun EntryRow(e: FileEntry, picking: Boolean, blocked: Boolean, acts: Lis
                     Box(contentAlignment = Alignment.Center) { Lc(L.drawable.lucide_ic_info, tint = Ink.muted, size = 20.dp) }
                 }
             }
-            Lc(if (e.folder) L.drawable.lucide_ic_chevron_right else if (kindOf(e.file) == Kind.VIDEO) L.drawable.lucide_ic_play else L.drawable.lucide_ic_external_link, tint = Ink.muted, size = 20.dp)
+            Lc(if (e.folder) L.drawable.lucide_ic_chevron_right else if (kindOf(e.file) == Kind.VIDEO) L.drawable.lucide_ic_play else L.drawable.lucide_ic_external_link, tint = Ink.muted, size = 22.dp)
             if (!picking) Tap(onMenu, Modifier.size(40.dp).semantics { contentDescription = "Options for ${e.file.name}"; role = Role.Button }, CircleShape) {
                 Box(contentAlignment = Alignment.Center) { Lc(L.drawable.lucide_ic_ellipsis_vertical, tint = Ink.muted, size = 20.dp) }
             }

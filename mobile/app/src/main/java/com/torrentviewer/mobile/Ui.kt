@@ -1440,7 +1440,7 @@ fun RevealLine(text: String, @DrawableRes icon: Int, open: Boolean, modifier: Mo
                 Lc(icon, tint = Ink.muted, size = 20.dp)
                 Text(text, Modifier.padding(start = 10.dp), style = Type.label.copy(color = Ink.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Lc(if (open) L.drawable.lucide_ic_chevron_up else L.drawable.lucide_ic_chevron_down, tint = Ink.muted, size = 20.dp)
+            Lc(if (open) L.drawable.lucide_ic_chevron_up else L.drawable.lucide_ic_chevron_down, tint = Ink.muted, size = 22.dp)
         }
     }
 }
@@ -1527,7 +1527,7 @@ fun PathText(
     val tint = style.color.takeOrElse { Ink.text }
     val inline = mapOf(
         CHEVRON to androidx.compose.foundation.text.InlineTextContent(
-            androidx.compose.ui.text.Placeholder(size * 1.3f, size, androidx.compose.ui.text.PlaceholderVerticalAlign.TextCenter),
+            androidx.compose.ui.text.Placeholder(size * 1.5f, size * 1.2f, androidx.compose.ui.text.PlaceholderVerticalAlign.TextCenter),
         ) {
             androidx.compose.material3.Icon(
                 androidx.compose.ui.res.painterResource(L.drawable.lucide_ic_chevron_right), null,

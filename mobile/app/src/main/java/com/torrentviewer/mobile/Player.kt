@@ -1781,8 +1781,8 @@ private fun SeekFlash(flash: Flash?) {
         ) {
             // Overlapped, so the two read as one arrowhead.
             Row {
-                Lc(chevron, tint = Color.White, size = 22.dp)
-                Lc(chevron, Modifier.offset(x = (-10).dp), tint = Color.White, size = 22.dp)
+                Lc(chevron, tint = Color.White, size = 24.dp)
+                Lc(chevron, Modifier.offset(x = (-10).dp), tint = Color.White, size = 24.dp)
             }
             Text("${abs(f.seconds)} seconds", Modifier.padding(top = 2.dp), style = Type.meta.copy(color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium))
         }

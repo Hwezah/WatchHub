@@ -512,7 +512,7 @@ private fun Rail(heading: String, onMore: (() -> Unit)? = null, content: @Compos
             if (onMore != null) Tap(onMore, shape = CircleShape) {
                 Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("See all", style = Type.meta)
-                    Lc(L.drawable.lucide_ic_chevron_right, tint = Ink.muted, size = 16.dp)
+                    Lc(L.drawable.lucide_ic_chevron_right, tint = Ink.muted, size = 18.dp)
                 }
             }
         }
