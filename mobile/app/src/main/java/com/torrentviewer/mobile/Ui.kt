@@ -1367,6 +1367,30 @@ fun ScanLine(
 }
 
 /**
+ * [ScanLine]'s twin before anything has been asked for: what a tap would go and look for on the left, the button that
+ * starts it on the right. No batch sheet searches on its own any more (the owner's rule) — a list of shows is hundreds
+ * of searches, and a sheet opened while still making up your mind should cost nothing.
+ */
+@Composable
+fun StartScanLine(text: String, modifier: Modifier = Modifier, onStart: () -> Unit) {
+    Row(
+        modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically) {
+            Lc(L.drawable.lucide_ic_search, tint = Ink.download, size = 20.dp)
+            Text(text, Modifier.padding(start = 10.dp), style = Type.meta.copy(color = Ink.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Tap(onStart, shape = RoundedCornerShape(6.dp)) {
+            Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Lc(L.drawable.lucide_ic_play, tint = Ink.download, size = 20.dp)
+                Text("  Start", style = Type.meta.copy(color = Ink.download, fontWeight = FontWeight.SemiBold))
+            }
+        }
+    }
+}
+
+/**
  * A page's top with a back button: the button on the left, the [title] (and a [subtitle] under it) beside it — in the
  * middle of the screen on an upright phone (the owner's rule for every titled page), from the left elsewhere. Space
  * the button's width is kept on the right so "the middle" is the screen's, unless [trailing] fills it.

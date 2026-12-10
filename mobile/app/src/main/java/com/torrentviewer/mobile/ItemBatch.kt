@@ -5,8 +5,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -78,22 +80,38 @@ object ItemBatch {
 
     private val _scan = MutableStateFlow<ItemScan?>(null)
     val scan: StateFlow<ItemScan?> = _scan
-    private var job: Job? = null
+
+    /** Every run under way, as [SeasonBatch] keeps them: a scan can be added to, so a stop has to reach them all. */
+    private val jobs = mutableListOf<Job>()
+
+    private fun stopJobs() = synchronized(jobs) { jobs.forEach { it.cancel() }; jobs.clear() }
 
     /** Each plugin's time per item, as a season scan gives per episode: nobody sits watching a collection scan. */
     private const val SCAN_PROVIDER_MS = 150_000L
 
-    /** Starts gathering [items]' sources, unless that's already under way or done for this collection. */
+    /**
+     * Starts gathering sources for exactly [items], throwing away any earlier scan. Nothing calls this as a sheet
+     * opens (the owner's rule: no sheet goes looking on its own) — it is the Start button, over what is ticked.
+     */
     fun begin(key: String, items: List<BatchItem>, again: Boolean = false) {
-        val now = _scan.value
-        if (!again && now != null && now.key == key && now.items.map { it.key } == items.map { it.key }) return
         // Something Cinemeta wouldn't answer for has no name to search by, so it can't be in the batch.
         val wanted = items.filter { it.title.imdb.isNotEmpty() && it.title.title.isNotEmpty() }.distinctBy { it.key }
-        job?.cancel()
+        if (wanted.isEmpty()) return
+        stopJobs()
         if (again) com.torrentviewer.core.forgetStreams()
         val mine = ItemScan(key, wanted)
         _scan.value = mine
         launchScan(key, mine.at, wanted, again)
+    }
+
+    /** More ticked after a scan started: only the new ones are asked about, and what was found already stays. */
+    fun add(key: String, items: List<BatchItem>) {
+        val now = _scan.value?.takeIf { it.key == key }
+        if (now == null) { begin(key, items); return }
+        val more = items.filter { i -> i.title.imdb.isNotEmpty() && i.title.title.isNotEmpty() && now.items.none { it.key == i.key } }.distinctBy { it.key }
+        if (more.isEmpty()) return
+        _scan.value = now.copy(items = now.items + more, paused = false)
+        launchScan(key, now.at, more)
     }
 
     /** The gathering itself, apart from [begin] so [resume] can start it again over the items that never answered. */
@@ -105,7 +123,7 @@ object ItemBatch {
             }
         }
         // Off the main thread, as a season's is: ranking hundreds of releases per item there makes the app stutter.
-        job = AppScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+        val run = AppScope.launch(kotlinx.coroutines.Dispatchers.Default) {
             if (again) com.torrentviewer.mobile.cs.CsPlugins.forgetPages()
             kotlinx.coroutines.coroutineScope {
                 for (item in wanted) launch {
@@ -114,17 +132,18 @@ object ItemBatch {
                 }
             }
         }
+        synchronized(jobs) { jobs.removeAll { it.isCompleted }; jobs += run }
     }
 
     /** Stops the scan and keeps what it found, as [SeasonBatch.stop] does: the items still out are marked answered. */
     fun stop() {
-        job?.cancel()
+        stopJobs()
         _scan.value = _scan.value?.let { it.copy(finished = it.items.map { item -> item.key }.toSet(), paused = false) }
     }
 
     /** Held where it is, as [SeasonBatch.pause] holds a season's: the finds stay and [resume] takes up the rest. */
     fun pause() {
-        job?.cancel()
+        stopJobs()
         _scan.value = _scan.value?.copy(paused = true)
     }
 
@@ -171,62 +190,87 @@ fun ItemBatchSheet(
     val headersGo = remember(sendTo) { external && ExternalDownloaders.sendsHeaders(context, sendTo) }
     /** The app the links go to opens torrents (1DM does): magnets can go too. */
     val magnetsGo = remember(sendTo) { external && ExternalDownloaders.takesMagnets(context, sendTo) }
-    LaunchedEffect(key, items) { ItemBatch.begin(key, items) }
     val scanned by ItemBatch.scan.collectAsState()
     val scan = scanned?.takeIf { it.key == key }
+    /** What has been asked about so far (nothing until Start), what each one found, and which are answered. */
+    val asked = remember(scan?.items) { scan?.items.orEmpty().map { it.key }.toSet() }
+    val found = scan?.found.orEmpty()
+    val finished = scan?.finished.orEmpty()
     var filter by remember(key) {
         mutableStateOf(BatchFilter(qualities = com.torrentviewer.core.SettingsStore.value.value.batchResolutions
             .sortedByDescending { com.torrentviewer.core.resolutionOf(it) ?: 0 }.take(1).toSet()))
     }
     val prefs = downloadPrefs()
     var showPlan by remember { mutableStateOf(true) }
-    /** Items ticked off by hand (their keys): left out of the download and the send. */
-    var skipped by remember(key) { mutableStateOf(emptySet<String>()) }
+    /** Which of these already have a copy on the phone — the film itself, or that very episode. */
+    val already = remember(items) {
+        items.filter { Downloads.copyOf(it.title.imdb, it.ep?.let { e -> com.torrentviewer.core.Ep(e.season, e.episode) }) != null }.map { it.key }.toSet()
+    }
+    /**
+     * What is ticked: what Start would go looking for and what Download would queue. The films come ticked, since a
+     * list of films is the batch itself; a show's episodes do not, because a few shows are hundreds of episodes and
+     * nobody wants all of them (the owner's rule). What is already on the phone stays out until it is tapped.
+     */
+    var chosen by remember(key) { mutableStateOf(items.filter { it.ep == null && it.key !in already }.map { it.key }.toSet()) }
     /** Download pressed: the row asks once before a franchise's worth of files is queued. There's no undo. */
     var confirming by remember(key) { mutableStateOf(false) }
+    /** The Send button held: the "Download With" sheet over this one, and the app picked in it. */
     var choosing by remember { mutableStateOf(false) }
-    var chosen by remember { mutableStateOf<Downloader?>(null) }
-    /** Which of these already have a copy on the phone — the film itself, or that very episode; ticked off. */
-    val already = remember(scan?.items) {
-        scan?.items.orEmpty().filter { Downloads.copyOf(it.title.imdb, it.ep?.let { e -> com.torrentviewer.core.Ep(e.season, e.episode) }) != null }.map { it.key }.toSet()
+    var chosenApp by remember { mutableStateOf<Downloader?>(null) }
+
+    /**
+     * The plan list's tabs: the films under one, then one per show — rather than a flat stack where three shows'
+     * episodes run into each other. Under a show, its seasons are a second row, as the season sheet has.
+     */
+    val groups = remember(items) {
+        val films = items.filter { it.ep == null }
+        buildList<Pair<String, List<BatchItem>>> {
+            if (films.isNotEmpty()) add("Films · ${films.size}" to films)
+            items.filter { it.ep != null }.groupBy { it.title.imdb }.forEach { (_, eps) ->
+                add(eps.first().title.title to eps.sortedWith(compareBy({ it.ep?.season ?: 0 }, { it.ep?.episode ?: 0 })))
+            }
+        }
     }
-    var seeded by remember(key) { mutableStateOf(false) }
-    // What is already saved is left out from the start, as a season's episodes are: running a collection batch twice
-    // would otherwise fetch a second copy of every film already on the phone. One tap below puts any of them back.
-    LaunchedEffect(already) {
-        if (seeded || scan?.items.isNullOrEmpty()) return@LaunchedEffect
-        seeded = true
-        skipped = already
+    var groupAt by remember(key) { mutableStateOf(0) }
+    val group = groups.getOrNull(groupAt.coerceIn(0, (groups.size - 1).coerceAtLeast(0)))
+    val seasons = remember(group) { group?.second.orEmpty().mapNotNull { it.ep?.season }.distinct().sorted() }
+    var seasonAt by remember(key, groupAt) { mutableStateOf(seasons.firstOrNull()) }
+    /** The rows on screen: one tab's items, and under a show one season's. Everything ticked still counts. */
+    val visible = group?.second.orEmpty().filter { it.ep == null || seasonAt == null || it.ep.season == seasonAt }
+
+    /** What the plan may take: for another app, the links it can actually be handed. */
+    fun usableFor(hits: List<Hit>): List<Hit> {
+        if (!external) return hits
+        return hits.filter { (it.direct || magnetsGo) && (headersGo || it.headers.isEmpty()) }.ifEmpty { hits }
     }
 
     BottomSheet("Download $name", onDismiss) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = CARD).padding(bottom = 12.dp)) {
-            if (scan == null) {
-                LoadingLine("Starting…", Modifier.padding(bottom = 12.dp))
+            if (items.isEmpty()) {
+                EmptyNote("Nothing here to fetch.")
                 return@Column
             }
-            /** What the plan may take: for another app, the links it can actually be handed. */
-            fun usableFor(hits: List<Hit>): List<Hit> {
-                if (!external) return hits
-                return hits.filter { (it.direct || magnetsGo) && (headersGo || it.headers.isEmpty()) }.ifEmpty { hits }
-            }
+            // Nothing is searched for until this is tapped (the owner's rule): a sheet opened while you are still
+            // making up your mind costs nothing, and a show's seasons ticked later cost only those seasons.
+            val toScan = items.filter { it.key in chosen && it.key !in asked }
+            if (toScan.isNotEmpty()) StartScanLine(
+                "Find sources · ${toScan.size} ${if (toScan.size == 1) unit else units}" + if (asked.isEmpty()) "" else " more",
+                Modifier.padding(bottom = 12.dp),
+            ) { ItemBatch.add(key, toScan) }
             // The count at one end, hold and stop at the other, as a season batch has: a collection is a long scan.
-            if (!scan.done) ScanLine(
+            if (scan != null && !scan.done) ScanLine(
                 (if (scan.paused) "Paused · " else "Checking $units · ") + "${scan.checked} of ${scan.items.size}",
                 Modifier.padding(bottom = 12.dp),
                 paused = scan.paused,
                 onPause = { if (scan.paused) ItemBatch.resume() else ItemBatch.pause() },
                 onStop = { ItemBatch.stop() },
             )
-            val all = prefs.usable(scan.found.values.flatten())
-            if (scan.done && all.none(::batchable)) {
-                EmptyNote("Nothing downloadable was found for these $units.")
-                return@Column
-            }
+            val all = prefs.usable(found.values.flatten())
+            if (scan != null && scan.done && all.none(::batchable)) EmptyNote("Nothing downloadable was found for these $units.")
 
             // The same five rows a season has, each offering only what was found and how many films it can fill.
-            val options = remember(scan, filter, external, headersGo, magnetsGo) {
-                val each = scan.found.values.map { hits -> usableFor(prefs.usable(hits)) }
+            val options = remember(found, filter, external, headersGo, magnetsGo) {
+                val each = found.values.map { hits -> usableFor(prefs.usable(hits)) }
                 listOf(
                     episodeOptions(each, filter.copy(quality = null, qualities = emptySet())) { it.quality },
                     episodeOptions(each, filter.copy(codec = null)) { it.codec },
@@ -245,7 +289,11 @@ fun ItemBatchSheet(
                 BarChoices(listOf("Any") + allRes.map { q -> "$q · ${foundMap[q] ?: 0}" }, values.indexOf(chosenRes).takeIf { it >= 0 }) { i ->
                     val picked = values[i]
                     filter = filter.copy(qualities = if (picked == null || filter.qualities == setOf(picked)) emptySet() else setOf(picked))
-                    if (picked != null && (foundMap[picked] ?: 0) == 0) { say("Looking again for $picked…"); ItemBatch.begin(key, items, again = true) }
+                    // Only worth asking again once something has been asked at all, and only about what is ticked.
+                    if (picked != null && asked.isNotEmpty() && (foundMap[picked] ?: 0) == 0) {
+                        say("Looking again for $picked…")
+                        ItemBatch.begin(key, items.filter { it.key in chosen }, again = true)
+                    }
                 }
             }
             FilterRow("Codec", options[1], filter.codec) { filter = filter.copy(codec = it) }
@@ -253,25 +301,26 @@ fun ItemBatchSheet(
             FilterRow("Subtitles", options[3], if (filter.subsOnly) "With subs" else null) { filter = filter.copy(subsOnly = it != null) }
             FilterRow("Source", options[4], filter.source, label = { if (it == "Link") "Direct link" else it }) { filter = filter.copy(source = it) }
 
-            val plan = remember(scan, filter, prefs, external, headersGo, magnetsGo) {
-                scan.items.map { item ->
-                    val from = usableFor(scan.found[item.key].orEmpty())
+            val plan = remember(found, filter, prefs, external, headersGo, magnetsGo, items) {
+                items.map { item ->
+                    val from = usableFor(found[item.key].orEmpty())
                     item to if (filter == BatchFilter()) seasonPick(from, prefs) else batchPick(from, filter, prefs.direct, prefs)
                 }
             }
-            val picks = plan.mapNotNull { (item, hit) -> hit?.takeIf { item.key !in skipped }?.let { item to it } }
+            val hitOf = remember(plan) { plan.toMap() }
+            val picks = plan.mapNotNull { (item, hit) -> hit?.takeIf { item.key in chosen }?.let { item to it } }
             val known = picks.sumOf { it.second.size }
             Text(
-                "Matches ${picks.size} of ${scan.items.size} $units" +
+                "Matches ${picks.size} of ${chosen.size} ticked $units" +
                     (if (known > 0) " · about ${bytes(known)}" else "") +
                     (if (picks.any { it.second.size == 0L }) " + some of unknown size" else ""),
                 Modifier.padding(top = 6.dp), style = Type.body.copy(fontWeight = FontWeight.SemiBold),
             )
-            val haveN = plan.count { (item, _) -> item.key in already && item.key in skipped }
+            val haveN = items.count { it.key in already && it.key !in chosen }
             if (haveN > 0) Text("$haveN already on your phone, left out", Modifier.padding(top = 2.dp), style = Type.meta.copy(color = Ink.download))
-            val missing = plan.filter { it.second == null && it.first.key in scan.finished }.map { it.first.label }
+            val missing = plan.filter { it.second == null && it.first.key in finished && it.first.key in chosen }.map { it.first.label }
             if (missing.isNotEmpty()) Text(
-                "No match for ${missing.joinToString(", ")}" + if (!scan.done) " yet" else "",
+                "No match for ${missing.joinToString(", ")}" + if (scan?.done != true) " yet" else "",
                 Modifier.padding(top = 2.dp), style = Type.meta.copy(color = Ink.faint), maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             // A film is three times an episode, so a franchise runs to a lot: the numbers are said here, before the
@@ -285,24 +334,66 @@ fun ItemBatchSheet(
                 if (showPlan) "Hide what each one gets" else "Show what each one gets", { showPlan = !showPlan },
                 Modifier.padding(top = 14.dp).fillMaxWidth(), icon = L.drawable.lucide_ic_list_video, tall = true,
             )
-            if (showPlan) plan.forEach { (item, hit) ->
+            if (showPlan && groups.size > 1) BarChoices(groups.map { it.first }, groupAt, Modifier.padding(top = 10.dp)) { groupAt = it }
+            // A show's seasons, the way the season sheet rows them: plain words parted by dots, no pills. Only what
+            // is shown changes — an episode ticked in season 5 stays ticked while you are looking at season 1.
+            if (showPlan && seasons.size > 1) Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 10.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                seasons.forEachIndexed { i, s ->
+                    if (i > 0) Text("·", Modifier.padding(horizontal = 9.dp), style = Type.title.copy(fontSize = 19.sp, color = Ink.faint))
+                    val on = s == seasonAt
+                    Tap({ seasonAt = s }, shape = RoundedCornerShape(4.dp)) {
+                        Text(
+                            "S$s", Modifier.padding(vertical = 4.dp, horizontal = 2.dp),
+                            style = Type.title.copy(fontSize = 19.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = if (on) Ink.download else Ink.faint),
+                        )
+                    }
+                }
+            }
+            // A whole season in one tap, which is what a batch is for: ticking twenty episodes by hand is not.
+            if (showPlan && visible.size > 1) Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                val keys = visible.map { it.key }
+                val allOn = keys.all { it in chosen }
+                Tap({ chosen = if (allOn) chosen - keys.toSet() else chosen + keys }, shape = RoundedCornerShape(4.dp)) {
+                    Row(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Lc(
+                            if (allOn) L.drawable.lucide_ic_circle_check else L.drawable.lucide_ic_circle,
+                            tint = if (allOn) Ink.download else Ink.faint, size = 18.dp,
+                        )
+                        Text(if (allOn) "  Tick none of these" else "  Tick all ${visible.size} of these", style = Type.meta.copy(color = Ink.muted))
+                    }
+                }
+            }
+            if (showPlan) visible.forEach { item ->
+                val hit = hitOf[item]
                 val t = hit?.let(::traitsOf)
-                val on = hit != null && item.key !in skipped
+                val on = item.key in chosen
                 Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Tap({ if (hit != null) skipped = if (item.key in skipped) skipped - item.key else skipped + item.key }, shape = CircleShape) {
+                    Tap({ chosen = if (on) chosen - item.key else chosen + item.key }, shape = CircleShape) {
                         Lc(
                             if (on) L.drawable.lucide_ic_circle_check else L.drawable.lucide_ic_circle,
                             Modifier.padding(6.dp), tint = if (on) Ink.download else Ink.faint, size = 20.dp,
                         )
                     }
                     Column(Modifier.padding(start = 4.dp)) {
-                        Text(item.label, style = Type.meta.copy(color = if (on) Ink.text else Ink.faint, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            if (hit == null) (if (item.key in scan.finished) "—" else "searching…") else
-                                listOfNotNull(hit.quality, t?.format?.takeIf { it != UNKNOWN }, bytes(hit.size).takeIf { hit.size > 0 }, hit.addon.ifEmpty { null }).joinToString(" · "),
+                            // Under a show's tab the name is the tab: the row says which episode, nothing more.
+                            if (item.ep == null) item.label else com.torrentviewer.core.episodeTag(item.ep.season, item.ep.episode),
+                            style = Type.meta.copy(color = if (on) Ink.text else Ink.faint, fontWeight = FontWeight.SemiBold),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            when {
+                                hit != null -> listOfNotNull(hit.quality, t?.format?.takeIf { it != UNKNOWN }, bytes(hit.size).takeIf { hit.size > 0 }, hit.addon.ifEmpty { null }).joinToString(" · ")
+                                item.key !in asked -> if (on) "waiting for Start" else "not ticked"
+                                item.key in finished -> "—"
+                                else -> "searching…"
+                            },
                             style = Type.meta.copy(color = Ink.faint, fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
-                        if (item.key in already && item.key in skipped) Text(
+                        if (item.key in already && !on) Text(
                             "already saved — tap to get it again", style = Type.meta.copy(color = Ink.faint, fontSize = 12.sp),
                         )
                     }
@@ -316,7 +407,7 @@ fun ItemBatchSheet(
                 ExternalDownloaders.note(handed, many = true)?.let(say)
                 if (handed != Handed.Failed) onDismiss()
             }
-            LaunchedEffect(chosen) { chosen?.let { chosen = null; send(it) } }
+            LaunchedEffect(chosenApp) { chosenApp?.let { chosenApp = null; send(it) } }
             if (!external && picks.isNotEmpty()) {
                 fun queue(paused: Boolean) {
                     ItemBatch.download(picks, paused = paused)
@@ -346,26 +437,27 @@ fun ItemBatchSheet(
                 "Long tap for share and download options!",
                 Modifier.fillMaxWidth().padding(top = 8.dp), style = Type.meta.copy(color = Ink.faint), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
-            if (scan.done) BareButton("Ask Every Source Again", { ItemBatch.begin(key, items, again = true) }, Modifier.padding(top = 10.dp, bottom = 6.dp).fillMaxWidth(), L.drawable.lucide_ic_rotate_cw)
+            if (scan?.done == true) BareButton(
+                "Ask Every Source Again", { ItemBatch.begin(key, items.filter { it.key in chosen }, again = true) },
+                Modifier.padding(top = 10.dp, bottom = 6.dp).fillMaxWidth(), L.drawable.lucide_ic_rotate_cw,
+            )
         }
     }
-    if (choosing) DownloaderSheet(ExternalDownloaders.sendProbe(), many = true, onPick = { chosen = it }, onDismiss = { choosing = false })
+    if (choosing) DownloaderSheet(ExternalDownloaders.sendProbe(), many = true, onPick = { chosenApp = it }, onDismiss = { choosing = false })
 }
 
 /**
- * Batch over My Listing or Favourites, which hold films and series side by side. A series can't be taken whole here
- * — a list of five shows is thousands of episodes — so each one contributes the **one episode you'd watch next**
- * (where you stopped, or its first), which is what a list like this is for: filling the phone with what comes next.
- * The films come as themselves. Which of the two groups goes in is picked on the way through, since wanting the
- * films and not the episodes (or the reverse) is the common case.
+ * Batch over My Listing or Favourites, which hold films and series side by side. Each show brings **every episode it
+ * has aired** (the owner's rule: no "next episode" anywhere — this is for batch downloads), and the sheet puts the
+ * films under one tab and each show under its own, with its seasons as a second row. Nothing is searched for until
+ * Start is tapped there, so a list of five shows costs nothing to open. Which of the two groups goes in is picked on
+ * the way through, since wanting the films and not the shows (or the reverse) is the common case.
  *
  * It resolves each saved title first — a saved row knows only a name and an id, not the episodes — and shows that
  * as it goes rather than opening on an empty sheet.
  */
 @Composable
 fun ListBatchFlow(name: String, listed: List<Title>, watch: com.torrentviewer.core.Watch, onDismiss: () -> Unit) {
-    val history by com.torrentviewer.core.History.items.collectAsState()
-    val stremio by com.torrentviewer.core.WatchedEverywhere.collectAsState(com.torrentviewer.core.Stremio.library.value)
     /** Each saved title's full entry, filled in as it answers, so the count climbs instead of sitting at nothing. */
     val full by androidx.compose.runtime.produceState(emptyMap<String, Title>(), listed) {
         value = emptyMap()
@@ -373,8 +465,8 @@ fun ListBatchFlow(name: String, listed: List<Title>, watch: com.torrentviewer.co
             listed.forEach { t ->
                 launch {
                     val got = com.torrentviewer.core.Meta.title(t.imdb, t.kind) ?: return@launch
-                    // A series with no episode list yet gets TMDB's, as a title page does: without it there is no
-                    // "next episode" to fetch, and the show would silently drop out of the batch.
+                    // A series with no episode list yet gets TMDB's, as a title page does: without it the show has
+                    // no episodes to offer, and it would silently drop out of the batch.
                     val withEps = if (got.isSeries && got.episodes.isEmpty()) {
                         com.torrentviewer.core.Tmdb.episodes(got.imdb).takeIf { it.isNotEmpty() }?.let { got.copy(episodes = it) } ?: got
                     } else got
@@ -384,26 +476,25 @@ fun ListBatchFlow(name: String, listed: List<Title>, watch: com.torrentviewer.co
         }
     }
     val ready = full.size >= listed.size
-    // A film is itself; a series is wherever you left it, else its first episode. Only what has aired, so a show
-    // you are up to date with contributes nothing rather than an episode that doesn't exist yet.
+    // A film is itself; a show brings every episode it has aired — specials (season 0) aside, and nothing still to
+    // come, which has no release anyway. Which of them get fetched is ticked in the sheet, season by season.
     val films = remember(full) { full.values.filter { !it.isSeries }.map { BatchItem(it) } }
-    val nextEps = remember(full, history, stremio) {
-        full.values.filter { it.isSeries }.mapNotNull { t ->
-            val aired = com.torrentviewer.core.airedBy(t.episodes.filter { it.season > 0 })
-            val next = com.torrentviewer.core.continueEpisode(t, history, stremio)?.takeIf { e -> aired.any { it.id == e.id } }
-                ?: aired.minWithOrNull(compareBy({ it.season }, { it.episode }))
-            next?.let { BatchItem(t, it) }
+    val shows = remember(full) { full.values.filter { it.isSeries }.sortedBy { it.title } }
+    val showEps = remember(shows) {
+        shows.flatMap { t ->
+            com.torrentviewer.core.airedBy(t.episodes.filter { it.season > 0 })
+                .distinctBy { it.id }.sortedWith(compareBy({ it.season }, { it.episode })).map { BatchItem(t, it) }
         }
     }
-    /** 0 films, 1 next episodes, 2 both. Both by default: the list as a whole is what was asked for. */
+    /** 0 films, 1 shows, 2 both. Both by default: the list as a whole is what was asked for. */
     var scope by remember { mutableStateOf(2) }
     var asking by remember { mutableStateOf(true) }
     var external by remember { mutableStateOf(false) }
     var sendTo by remember { mutableStateOf<Downloader>(Downloader.Default) }
     val picked = when (scope) {
         0 -> films
-        1 -> nextEps
-        else -> films + nextEps
+        1 -> showEps
+        else -> films + showEps
     }
     if (asking) {
         // Still reading the list: a sheet that says so, rather than counts that climb under the viewer's thumb while
@@ -415,7 +506,7 @@ fun ListBatchFlow(name: String, listed: List<Title>, watch: com.torrentviewer.co
                 ScanLine("Reading your list · ${full.size} of ${listed.size}", onStop = onDismiss)
             }
         } else DownloadChoice(
-            "$name · ${picked.size} to get, each your preferred resolution or the nearest found",
+            "$name · ${films.size + shows.size} to pick from, each your preferred resolution or the nearest found",
             onInternal = { external = false; asking = false },
             onExternal = { to -> external = true; sendTo = to; asking = false },
             // Only a real dismissal closes the flow: picking a downloader leaves [asking] false and the batch sheet
@@ -424,14 +515,15 @@ fun ListBatchFlow(name: String, listed: List<Title>, watch: com.torrentviewer.co
             internalNote = "Pick the filters, see each file",
             externalNote = "Every link at once",
             probe = ExternalDownloaders.sendProbe(),
-            // Said here, where the choice is made: a series in a list gives one episode, not the whole show.
-            disclaimer = if (nextEps.isEmpty()) "Resolutions come from Settings → Preferred download."
-            else "Each series gives the one episode you'd watch next, not the whole show. Resolutions come from Settings → Preferred download.",
-            // "Shows", not "Next episodes": the number is how many shows are in the list, not how many episodes come
-            // of it, and reading it as episodes made 20 films beside 3 look like a strange batch. What one show gives
-            // is the green line under the tiles, which is where it belongs.
-            scopes = if (films.isEmpty() || nextEps.isEmpty()) emptyList()
-            else listOf("Films · ${films.size}", "Shows · ${nextEps.size}", "Both · ${films.size + nextEps.size}"),
+            // Said here, where the choice is made: a show brings its whole episode list, and nothing is searched
+            // for until you tap Start in the next sheet — so this choice costs nothing on its own.
+            disclaimer = if (shows.isEmpty()) "Resolutions come from Settings → Preferred download."
+            else "Each show brings every episode it has aired — tick the seasons you want, then tap Start. Resolutions come from Settings → Preferred download.",
+            // "Shows", not episodes: the number is how many shows are in the list, not how many episodes come of
+            // it — reading it as episodes made 20 films beside 3 look like a strange batch. How many episodes each
+            // show is offering is the season rows in the sheet, which is where it belongs.
+            scopes = if (films.isEmpty() || shows.isEmpty()) emptyList()
+            else listOf("Films · ${films.size}", "Shows · ${shows.size}", "Both · ${films.size + shows.size}"),
             scopeAt = scope,
             onScope = { scope = it },
         )
