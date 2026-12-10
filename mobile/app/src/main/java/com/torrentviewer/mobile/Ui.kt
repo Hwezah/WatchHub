@@ -872,7 +872,7 @@ fun TitleCard(
             // own dark disc so it carries on any poster, clear of the [badge] (top-left), the rating (bottom-left) and
             // the progress line along the very bottom.
             if (downloaded) Box(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp).size(30.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape),
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp).size(26.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 androidx.compose.material3.Icon(
