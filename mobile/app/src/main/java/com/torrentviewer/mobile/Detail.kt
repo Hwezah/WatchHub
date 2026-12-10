@@ -1492,6 +1492,12 @@ private fun QualityChips(chips: List<com.torrentviewer.core.StreamChip>, plain: 
         com.torrentviewer.core.ChipKind.CODEC -> Ink.good
         com.torrentviewer.core.ChipKind.AUDIO -> Ink.text
         com.torrentviewer.core.ChipKind.SOURCE -> Ink.muted
+        // The three that come after the picture and sound set. Languages take the download green so a Dual Audio
+        // release stands out at a glance; subtitles the plain ink, since ESub is the commonest of them all and a
+        // loud colour on every row would be noise; the cut and the rest stay faint — they're the least of it.
+        com.torrentviewer.core.ChipKind.LANG -> Ink.download
+        com.torrentviewer.core.ChipKind.SUBS -> Ink.text
+        com.torrentviewer.core.ChipKind.EXTRA -> Ink.faint
     }
     Row(
         if (scrolling) modifier
