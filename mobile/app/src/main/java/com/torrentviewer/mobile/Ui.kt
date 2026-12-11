@@ -333,7 +333,9 @@ fun Chip(label: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = M
         val fg = if (on) Ink.onPick else Ink.muted
         Row(
             // With an icon (Pause All…), a notch more room after the words and less between icon and words (the owner's choice).
-            Modifier.background(bg).then(if (wide) Modifier.fillMaxWidth() else Modifier).height(height ?: if (tall) 50.dp else if (compact) 32.dp else 34.dp).padding(
+            // Frosted like the app's other filled surfaces: a flat white or black pill reads as a hole in the page
+            // (the owner's ask). Settings → Plain surfaces takes the grain off here with everything else.
+            Modifier.background(bg).grain().then(if (wide) Modifier.fillMaxWidth() else Modifier).height(height ?: if (tall) 50.dp else if (compact) 32.dp else 34.dp).padding(
                 start = if (tall) 20.dp else if (compact) 11.dp else 16.dp,
                 end = (if (tall) 20.dp else if (compact) 11.dp else 16.dp) + if (icon != null) 3.dp else 0.dp,
             ),
@@ -1396,7 +1398,9 @@ fun SeasonTabs(
             val on = s == at
             Tap({ onPick(s) }, shape = CircleShape) { pressed ->
                 Box(
-                    Modifier.background(if (on) tint else Ink.text.copy(alpha = if (pressed) 0.18f else 0.08f))
+                    // Frosted, as the app's other filled surfaces are: a flat white or black pill reads as a hole in
+                    // the page (the owner's ask). Settings → Plain surfaces takes the grain off here too.
+                    Modifier.background(if (on) tint else Ink.text.copy(alpha = if (pressed) 0.18f else 0.08f)).grain()
                         .height(32.dp).padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
