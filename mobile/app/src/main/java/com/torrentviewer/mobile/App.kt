@@ -646,8 +646,12 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
         androidx.compose.runtime.snapshotFlow { Browser.goingDown }.drop(1).collect { if (browserTabNow == Tab.BROWSER && Browser.url.isNotBlank() && Browser.painted) browserNavShown = false }
     }
 
+    /** The nav's filter pill sheet: which source the app's stream searches ask. */
+    var sourceFilter by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         if (isWide()) {
+            // A side rail, nothing along the foot: anything resting on a bottom bar has none to clear here.
+            androidx.compose.runtime.SideEffect { NavBar.noBottomBar() }
             Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal))) {
                 NavRail(tab, me, choose, onProfile = { switching = true }, combineWeb = settings.navCombineWeb)
                 Box(Modifier.weight(1f).fillMaxHeight()) { host(body) }
@@ -734,6 +738,8 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
                 // The nav rides the scroll in the Browser too (the owner's ask: it shows on a swipe down and hides on the
                 // way down the page), the same as YouTube — pillShown already follows the Browser's scroll. The code pad is
                 // its own sheet now (not a row in this bar), so the nav just steps aside for it like any other sheet.
+                // The filter pill rests on this bar, so it comes and goes with it.
+                androidx.compose.runtime.SideEffect { NavBar.shown = pillShown }
                 AnimatedVisibility(
                     pillShown && OpenSheets.count == 0,
                     Modifier.align(Alignment.BottomCenter),
@@ -751,6 +757,7 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
             // Gradient with the fixed bar: the page runs to the bottom edge and the plain icons sit over it on a black
             // scrim, same as the floating look (the owner's choice: no bar background anywhere in Gradient).
             Box(Modifier.fillMaxSize()) {
+                androidx.compose.runtime.SideEffect { NavBar.shown = true }
                 host(body)
                 // The Browser's nav floats over the page and rides its scroll (the owner's ask), like the floating pill;
                 // every other tab keeps the fixed bar.
@@ -781,6 +788,7 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
             }
         } else {
             Column(Modifier.fillMaxSize()) {
+                androidx.compose.runtime.SideEffect { NavBar.shown = true }
                 Box(Modifier.weight(1f).fillMaxWidth()) { host(body) }
                 TabBar(tab, choose, allTabs = settings.navAllTabs, labels = settings.navLabels, combineWeb = combineWeb)
             }
@@ -788,6 +796,12 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
 
         // The Undo strip for a held delete, over everything, just above the nav (the owner's ask, as Grabber's).
         UndoStrip(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (tab == Tab.BROWSER) 16.dp else 92.dp))
+
+        // Which addon or plugin the app's stream searches ask, as CloudStream's home has it. It lives out here with
+        // the nav rather than on one page, so it follows the bar across every tab — but not YouTube or the Browser
+        // (the owner's ask: neither reads the app's sources), and not over a sheet, which the bar steps aside for.
+        FloatingSourceFilter(tab != Tab.YOUTUBE && tab != Tab.BROWSER && OpenSheets.count == 0) { sourceFilter = true }
+        if (sourceFilter) StreamSourceSheet({ sourceFilter = false }) {}
 
         if (AddLink.open) AddLinkSheet { AddLink.open = false }
         // A link Shared to WatchHub, or copied and opened here: its grab sheet, over everything, straight to the formats.

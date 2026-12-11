@@ -305,9 +305,6 @@ fun HomeScreen(state: HomeState, watch: Watch, who: Profile, onOpen: (Title) -> 
     }
     /** An addon's genres for the Genres row, while the shelves come from addons and none is hidden in Settings. */
     val genreTiles = remember(addons, kids.on) { if (kids.on) null else com.torrentviewer.core.Addons.genres() }
-    /** The floating filter pill's sheet: which source the app's stream searches ask. */
-    var sourceFilter by remember { mutableStateOf(false) }
-
     Box(Modifier.fillMaxSize()) {
         LazyColumn(state = state.list, contentPadding = PaddingValues(bottom = NAV_CLEARANCE), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item(key = "hero") {
@@ -409,11 +406,7 @@ fun HomeScreen(state: HomeState, watch: Watch, who: Profile, onOpen: (Title) -> 
                 style = Type.meta.copy(color = Ink.text),
             )
         }
-        // Which addon or plugin the app's sources come from, floating at the bottom right as CloudStream has it on
-        // its own home (the owner's ask: here and nowhere else). It clears the tab bar, so it never sits on a tab.
-        FloatingSourceFilter { sourceFilter = true }
     }
-    if (sourceFilter) StreamSourceSheet({ sourceFilter = false }) {}
 
     menu?.let { item ->
         Sheet(

@@ -146,16 +146,25 @@ private fun SourceLine(name: String, on: Boolean, hint: String? = null, onClick:
 }
 
 /**
- * The pill floating at the bottom right of Home, over the rows scrolling under it. It rests 10 dp over the tab bar —
- * slightly above it, the owner's ask — in every nav mode: the flat bar, the flat bar with word labels, the two-row
- * panel, the floating pill and Gradient.
+ * The pill at the bottom right of the shell, over whatever page is open. It rests 10 dp over the tab bar — slightly
+ * above it, the owner's ask — in every nav mode: the flat bar, the flat bar with word labels, the two-row panel,
+ * the floating pill and Gradient. [NavBar] reports that bar's measured height, so there is no number here to guess
+ * wrong, and no system-bar inset either, since the measured height already carries the bar's own.
  *
- * [NAV_FLOAT] is what carries that: the measured height of a bar drawn over the page, and nothing where the bar
- * takes its own room under the page and the 10 dp is the whole gap. No system-bar inset here either — a floating
- * bar's measured height already holds one, and a bar in a column of its own has already stepped past it.
+ * It travels with the bar rather than merely sitting near it ([NavBar.shown]): where the bar slides away down a
+ * page it goes too, and comes back with it, so the foot of the screen stays one thing.
+ *
+ * [here] is false on the pages that leave it out (YouTube and the Browser, the owner's ask) and while a sheet is up,
+ * which the bar itself steps aside for.
  */
 @Composable
-fun androidx.compose.foundation.layout.BoxScope.FloatingSourceFilter(onClick: () -> Unit) = SourceFilterPill(
-    Modifier.align(Alignment.BottomEnd).padding(end = EDGE + 6.dp, bottom = NAV_FLOAT + 10.dp),
-    onClick,
-)
+fun androidx.compose.foundation.layout.BoxScope.FloatingSourceFilter(here: Boolean, onClick: () -> Unit) {
+    androidx.compose.animation.AnimatedVisibility(
+        here && NavBar.shown,
+        Modifier.align(Alignment.BottomEnd),
+        enter = androidx.compose.animation.slideInVertically { it * 2 } + androidx.compose.animation.fadeIn(),
+        exit = androidx.compose.animation.slideOutVertically { it * 2 } + androidx.compose.animation.fadeOut(),
+    ) {
+        SourceFilterPill(Modifier.padding(end = EDGE + 6.dp, bottom = NavBar.height + 10.dp), onClick)
+    }
+}
