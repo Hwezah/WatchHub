@@ -81,6 +81,26 @@ fun isTorrentSource(url: String): Boolean {
 fun magnetFor(hash: String, name: String) =
     withTrackers("magnet:?xt=urn:btih:$hash&dn=${java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20")}")
 
+/**
+ * The exact media size of a byte-range HLS playlist, read straight from the text: each segment carries its length in
+ * an `#EXT-X-BYTERANGE:<length>[@<offset>]` tag, and the init map in an `#EXT-X-MAP:...BYTERANGE="<length>[@<offset>]"`,
+ * so the sizes are already there — no per-segment HEAD needed, which is what the browser otherwise falls back to and
+ * which byte-range streams don't answer usefully (every segment is one sub-range of a single big file). Null when the
+ * playlist has no byte-range tag at all (an ordinary playlist, sized by a segment HEAD instead).
+ */
+fun hlsByteRangeTotal(playlist: String): Long? {
+    val seg = Regex("""#EXT-X-BYTERANGE:(\d+)""", RegexOption.IGNORE_CASE)
+    val map = Regex("""#EXT-X-MAP:[^\r\n]*BYTERANGE="?(\d+)""", RegexOption.IGNORE_CASE)
+    var total = 0L
+    var any = false
+    playlist.lineSequence().forEach { raw ->
+        val line = raw.trim()
+        seg.find(line)?.let { total += it.groupValues[1].toLong(); any = true }
+        map.find(line)?.let { total += it.groupValues[1].toLong(); any = true }
+    }
+    return if (any) total else null
+}
+
 /* -------------------------------------------------------------- episodes */
 
 data class Ep(val season: Int, val episode: Int)
@@ -230,6 +250,8 @@ data class Hit(
     val addonUrl: String = "",
     /** The release's own name: a season pack's, where [name] is the one file in it the addon meant. */
     val release: String = name,
+    /** The stream's MIME type when its link can't say (a CloudStream HLS link with no .m3u8); null to guess. */
+    val mime: String? = null,
 ) {
     /** Plays straight from its link: no swarm, no seeders to count. */
     val direct get() = !external && isDirectLink(uri)
@@ -244,12 +266,177 @@ fun isDirectLink(uri: String) = Regex("^https?://", RegexOption.IGNORE_CASE).con
 
 private val HASH = Regex("^[0-9a-fA-F]{40}$")
 
+// Compiled once: run on every release name. Word edges are letters and digits only, so "4KHDHub" (a site's
+// name) isn't 4K and "1080p" in "h264.1080p" is still found.
+private val Q4K = Regex("""(?<![a-z0-9])(2160p|4k|uhd)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val Q1440 = Regex("""(?<![a-z0-9])(1440p|2k)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val Q1080 = Regex("""(?<![a-z0-9])1080[pi](?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val Q720 = Regex("""(?<![a-z0-9])720p(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val Q480 = Regex("""(?<![a-z0-9])(480p|540p|576p)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val Q360 = Regex("""(?<![a-z0-9])360p(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val Q240 = Regex("""(?<![a-z0-9])(240p|144p)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val QCAM = Regex("""(?<![a-z0-9])(cam|camrip|hdcam|hdts|telesync|telecine|hdtc)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+
+/**
+ * A release's resolution from its name: the best one it states (a name listing "2160p" and "1080p" is the 4K),
+ * and CAM for a cinema recording whatever its pixels. Null when it says none.
+ */
 fun quality(name: String): String? = when {
-    Regex("""2160p|\buhd\b|\b4k\b""", RegexOption.IGNORE_CASE).containsMatchIn(name) -> "4K"
-    Regex("1080p", RegexOption.IGNORE_CASE).containsMatchIn(name) -> "1080p"
-    Regex("720p", RegexOption.IGNORE_CASE).containsMatchIn(name) -> "720p"
-    Regex("""\bcam\b|\bhdts\b|\btelesync\b""", RegexOption.IGNORE_CASE).containsMatchIn(name) -> "CAM"
+    QCAM.containsMatchIn(name) -> "CAM"
+    Q4K.containsMatchIn(name) -> "4K"
+    Q1440.containsMatchIn(name) -> "1440p"
+    Q1080.containsMatchIn(name) -> "1080p"
+    Q720.containsMatchIn(name) -> "720p"
+    Q480.containsMatchIn(name) -> "480p"
+    Q360.containsMatchIn(name) -> "360p"
+    Q240.containsMatchIn(name) -> "240p"
     else -> null
+}
+
+// The feature tags a release names beyond its resolution. Word edges are letters and digits only, so "dv" catches
+// " DV " and ".DV." but not "DVDRip", and "HDR" in "HDR10+" is read as HDR10+, not plain HDR.
+private val T_DV = Regex("""(?<![a-z0-9])(dolby.?vision|dovi|dv)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val T_HDR10P = Regex("""(?<![a-z0-9])(hdr10\+|hdr10plus)""", RegexOption.IGNORE_CASE)
+private val T_HDR = Regex("""(?<![a-z0-9])hdr(?:10)?(?![a-z0-9+])""", RegexOption.IGNORE_CASE)
+private val T_HEVC = Regex("""(?<![a-z0-9])(hevc|x265|h\.?265)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+
+/**
+ * The extra quality features a release's name states, beyond its resolution ([quality]): Dolby Vision, then HDR10+
+ * or plain HDR, then HEVC — in that display order, each at most once. Empty when it names none, so a row can show
+ * "DV · HEVC" without repeating the resolution the pills already sort by.
+ */
+fun streamTags(name: String): List<String> {
+    val out = ArrayList<String>(3)
+    if (T_DV.containsMatchIn(name)) out += "DV"
+    when {
+        T_HDR10P.containsMatchIn(name) -> out += "HDR10+"
+        T_HDR.containsMatchIn(name) -> out += "HDR"
+    }
+    if (T_HEVC.containsMatchIn(name)) out += "HEVC"
+    return out
+}
+
+// The fuller "community" chip set, beyond the DV/HDR/HEVC tags above: codec, audio and source, each bounded by word
+// edges so a token inside a word (the "web" in "webserver") isn't matched.
+private val C_AV1 = Regex("""(?<![a-z0-9])av1(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val C_X264 = Regex("""(?<![a-z0-9])(x264|h\.?264|avc)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+// Audio codecs: only a leading word edge — channel digits often follow ("DDP5.1", "TrueHD.7.1", "DTS-HD"), so no
+// trailing guard, which would otherwise reject them.
+private val A_ATMOS = Regex("""(?<![a-z0-9])atmos""", RegexOption.IGNORE_CASE)
+private val A_TRUEHD = Regex("""(?<![a-z0-9])true.?hd""", RegexOption.IGNORE_CASE)
+private val A_DTS = Regex("""(?<![a-z0-9])dts""", RegexOption.IGNORE_CASE)
+private val A_DDP = Regex("""(?<![a-z0-9])(ddp|dd\+|eac3|e[-.]ac[-.]?3)""", RegexOption.IGNORE_CASE)
+private val S_REMUX = Regex("""(?<![a-z0-9])remux(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val S_BLURAY = Regex("""(?<![a-z0-9])(blu.?ray|bdrip|brrip|bd25|bd50)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val S_WEB = Regex("""(?<![a-z0-9])(web.?dl|web.?rip|webrip|web)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val S_HDTV = Regex("""(?<![a-z0-9])hdtv(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+
+// What a release brags about after the picture and the sound: how many audio tracks it carries, whether subtitles are
+// baked in, and the cut. Indian and South-East Asian release groups lean on these — "[BluRay ESub English]",
+// "Dual Audio", "MSub" — and until now the row threw every one of them away (the owner asked for ESub by name).
+private val L_DUAL = Regex("""(?<![a-z0-9])dual(?:[-. ]?audio)?(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val L_MULTI = Regex("""(?<![a-z0-9])multi(?:[-. ]?(?:audio|lang\w*))?(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val L_DUB = Regex("""(?<![a-z0-9])(?:dubbed|dub)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+// "ESub" and "MSub" are the scene's shorthand for English-only and multi-language subtitles; the long forms are spelt
+// out too. Tried most specific first, so "English Subs" isn't read as the bare "Sub".
+private val U_ESUB = Regex("""(?<![a-z0-9])(?:e[-. ]?subs?|eng(?:lish)?[-. ]?(?:sub(?:s|bed)?|title[sd]?|subtitle[sd]?))(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val U_MSUB = Regex("""(?<![a-z0-9])(?:m[-. ]?subs?|multi[-. ]?(?:sub(?:s|bed)?|subtitle[sd]?))(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val U_SUB = Regex("""(?<![a-z0-9])(?:subs?|subbed|subtitle[sd]?|hard[-. ]?subs?|soft[-. ]?subs?)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val X_10BIT = Regex("""(?<![a-z0-9])10[-. ]?bits?(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val X_IMAX = Regex("""(?<![a-z0-9])imax(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val X_CUT = Regex("""(?<![a-z0-9])(?:extended|uncut|unrated|director'?s[-. ]?cut)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+private val X_PROPER = Regex("""(?<![a-z0-9])(?:proper|repack)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+
+/** What a [StreamChip] describes, so the UI can tint each kind without the core knowing any colours. */
+enum class ChipKind { RES, HDR, CODEC, AUDIO, SOURCE, LANG, SUBS, EXTRA }
+
+/** One quality chip from a release name: its [label] to show, and its [kind] for the UI to colour. */
+data class StreamChip(val label: String, val kind: ChipKind)
+
+/**
+ * The full set of quality chips a release's name states, in display order: resolution, dynamic range (DV / HDR10+ /
+ * HDR), codec (HEVC / AV1 / x264), the most notable audio (Atmos / TrueHD / DTS / DDP), the source (REMUX / BluRay
+ * / WEB / HDTV), the audio languages (Dual / MULTi / Dub), the subtitles (ESub / MSub / Sub) and then the cut and the
+ * rest (10bit, IMAX, Extended, PROPER). One chip per category, except the last, which may add two — a name rarely
+ * states more, and the row scrolls its chips rather than wrapping them. This is the opt-in "community badges" view;
+ * the default row uses [streamTags]. Empty when the name states nothing recognisable.
+ */
+fun streamChips(name: String): List<StreamChip> {
+    val out = ArrayList<StreamChip>(6)
+    quality(name)?.let { out += StreamChip(it, ChipKind.RES) }
+    if (T_DV.containsMatchIn(name)) out += StreamChip("DV", ChipKind.HDR)
+    when {
+        T_HDR10P.containsMatchIn(name) -> out += StreamChip("HDR10+", ChipKind.HDR)
+        T_HDR.containsMatchIn(name) -> out += StreamChip("HDR", ChipKind.HDR)
+    }
+    when {
+        T_HEVC.containsMatchIn(name) -> out += StreamChip("HEVC", ChipKind.CODEC)
+        C_AV1.containsMatchIn(name) -> out += StreamChip("AV1", ChipKind.CODEC)
+        C_X264.containsMatchIn(name) -> out += StreamChip("x264", ChipKind.CODEC)
+    }
+    when {
+        A_ATMOS.containsMatchIn(name) -> out += StreamChip("Atmos", ChipKind.AUDIO)
+        A_TRUEHD.containsMatchIn(name) -> out += StreamChip("TrueHD", ChipKind.AUDIO)
+        A_DTS.containsMatchIn(name) -> out += StreamChip("DTS", ChipKind.AUDIO)
+        A_DDP.containsMatchIn(name) -> out += StreamChip("DDP", ChipKind.AUDIO)
+    }
+    when {
+        S_REMUX.containsMatchIn(name) -> out += StreamChip("REMUX", ChipKind.SOURCE)
+        S_BLURAY.containsMatchIn(name) -> out += StreamChip("BluRay", ChipKind.SOURCE)
+        S_WEB.containsMatchIn(name) -> out += StreamChip("WEB", ChipKind.SOURCE)
+        S_HDTV.containsMatchIn(name) -> out += StreamChip("HDTV", ChipKind.SOURCE)
+    }
+    // Subtitles read before the languages: "Multi.Sub" is a subtitle claim, and MULTi beside MSub would say it twice.
+    val subs = when {
+        U_ESUB.containsMatchIn(name) -> "ESub"
+        U_MSUB.containsMatchIn(name) -> "MSub"
+        U_SUB.containsMatchIn(name) -> "Sub"
+        else -> null
+    }
+    when {
+        L_DUAL.containsMatchIn(name) -> out += StreamChip("Dual", ChipKind.LANG)
+        subs != "MSub" && L_MULTI.containsMatchIn(name) -> out += StreamChip("MULTi", ChipKind.LANG)
+        L_DUB.containsMatchIn(name) -> out += StreamChip("Dub", ChipKind.LANG)
+    }
+    subs?.let { out += StreamChip(it, ChipKind.SUBS) }
+    // The only category that may show more than one: a name saying "IMAX Extended 10bit" means all three, and they
+    // are what tells two otherwise identical releases apart. Capped at two so one wordy name can't fill the row.
+    val extras = ArrayList<String>(2)
+    if (X_10BIT.containsMatchIn(name)) extras += "10bit"
+    if (X_IMAX.containsMatchIn(name)) extras += "IMAX"
+    if (X_CUT.containsMatchIn(name)) extras += "Extended"
+    if (X_PROPER.containsMatchIn(name)) extras += "PROPER"
+    extras.take(2).forEach { out += StreamChip(it, ChipKind.EXTRA) }
+    return out
+}
+
+private val SIZE_IN_NAME = Regex("""(?<![a-z0-9.])(\d{1,4}(?:\.\d{1,3})?)\s?(TB|GB|MB)(?![a-z])""", RegexOption.IGNORE_CASE)
+
+/**
+ * A size written in a link's name ("[964.83MB]", "💾 8.46 GB"): plugins give no size of their own, and without
+ * one their links can't be sorted by weight or chosen as the lightest. 0 when none is written, or it isn't
+ * plausible for a video (under 1 MB). Mbps figures ("6Mbps") aren't sizes.
+ */
+/**
+ * A plugin link's name on one line: some (PenguPlay) write five lines with an emoji each, which a one-line row
+ * squashes into "720pHLSH.264". Lines are joined with " · " and their leading emoji dropped.
+ */
+fun oneLineName(name: String): String = name.lines()
+    .map { it.trim().replace(LEADING_SYMBOLS, "").trim() }
+    .filter { it.isNotEmpty() }
+    .joinToString(" · ")
+
+private val LEADING_SYMBOLS = Regex("""^[^\p{L}\p{N}\[(]+""")
+
+fun sizeInName(name: String): Long {
+    val m = SIZE_IN_NAME.find(name) ?: return 0
+    val n = m.groupValues[1].toDoubleOrNull() ?: return 0
+    val bytes = when (m.groupValues[2].uppercase()) {
+        "TB" -> n * (1L shl 40)
+        "GB" -> n * (1L shl 30)
+        else -> n * (1L shl 20)
+    }.toLong()
+    return if (bytes >= 1L shl 20) bytes else 0
 }
 
 enum class Health(val label: String) { FAST("Fast"), GOOD("Good"), WEAK("Weak"), DEAD("No seeds") }
@@ -262,7 +449,8 @@ fun health(seeders: Int) = when {
 }
 
 private val SEEDERS = Regex("""\x{1F464}\s*(\d+)""")
-private val SIZE = Regex("""\x{1F4BE}\s*([\d.]+)\s*(TB|GB|MB|KB)""", RegexOption.IGNORE_CASE)
+/** "💾 51.3 GB"; never "💾3Mbps", a bitrate some addons put where the size usually goes. */
+private val SIZE = Regex("""\x{1F4BE}\s*([\d.]+)\s*(TB|GB|MB|KB)(?![a-z])""", RegexOption.IGNORE_CASE)
 private val UNIT = mapOf("kb" to 1024.0, "mb" to 1024.0 * 1024, "gb" to 1024.0 * 1024 * 1024, "tb" to 1024.0 * 1024 * 1024 * 1024)
 
 /**
@@ -373,6 +561,30 @@ private suspend fun source(name: String, ms: Long, job: suspend () -> List<Hit>)
  * Every enabled addon that streams [type] for [id], at once; [onHits] hears the merged, ranked list
  * each time one answers, so the page fills as they land. One addon being unreachable is the normal case.
  */
+/**
+ * The one source a stream search may ask, by name — an addon's or a CloudStream provider's — as picked from the
+ * filter pill on a sources list. Null, the default and the only thing the TV ever sets, asks every source.
+ *
+ * It is here rather than read from [Settings] because the phone must check the pick against the sources actually
+ * installed ([askedSources]) before it takes effect, and the plugins' names live in the phone app, not in core.
+ */
+object StreamOnly {
+    var name: String? = null
+}
+
+/**
+ * The pick that actually counts, out of the sources [available] right now: null — meaning ask them all — when the
+ * viewer has picked none, or when the one they picked is no longer there (its plugin removed, its addon turned off
+ * since). Without that second check a stale pick would filter every source away and the list would stay empty for
+ * good, with nothing on screen to say why.
+ */
+fun usedSource(available: List<String>, picked: String?): String? =
+    if (picked.isNullOrBlank() || picked !in available) null else picked
+
+/** The stream sources a search will ask: the one picked, or every one of them ([usedSource]). */
+fun askedSources(available: List<String>, picked: String?): List<String> =
+    usedSource(available, picked)?.let { listOf(it) } ?: available
+
 private suspend fun fromAddons(type: String, id: String, lang: Lang?, onHits: OnHits?, order: (List<Hit>) -> List<Hit>): List<Hit> {
     val kind = kindOfType(type)
     val bags = mutableListOf<List<Hit>>()
@@ -380,7 +592,10 @@ private suspend fun fromAddons(type: String, id: String, lang: Lang?, onHits: On
     fun now() = synchronized(bags) { order(merge(bags.toList())) }.let { all -> if (lang == null) all else all.filter { lang.match.containsMatchIn(it.name) } }
     // Off the main thread: ranking reruns on every addon that lands, and on a TV that froze the remote.
     withContext(Dispatchers.Default) {
-        for (a in Addons.serving("stream", type, id)) launch {
+        // With one source picked on the sources list, the others aren't even asked: the point of the pill is a
+        // shorter wait as well as a shorter list. Nothing picked ([StreamOnly]) asks them all, as it always did.
+        val only = StreamOnly.name
+        for (a in Addons.serving("stream", type, id).filter { only == null || it.name == only }) launch {
             val hits = source(a.name, SOURCE_MS) { toStreamHits(a.get("stream", type, id).optJSONArray("streams") ?: JSONArray(), kind, a.name, a.url) }
             if (hits.isEmpty()) return@launch
             synchronized(bags) { bags.add(hits) }
@@ -396,11 +611,78 @@ private suspend fun fromAddons(type: String, id: String, lang: Lang?, onHits: On
  */
 suspend fun searchStreams(title: String, imdb: String? = null, year: String? = null, lang: Lang? = null, type: String = "movie", onHits: OnHits? = null): List<Hit> {
     linkHit(title)?.let { return listOf(it).also { one -> onHits?.invoke(one) } }
-    val id = imdb ?: Meta.resolve(listOfNotNull(title, year).joinToString(" "))?.takeIf { !it.isSeries }?.imdb ?: return emptyList()
-    return fromAddons(type, id, lang, onHits) { rank(it, title) }
+    if (imdb != null) return fromAddons(type, imdb, lang, onHits) { rank(it, title) }
+    val (found, episode) = typedTarget(title, year) ?: return emptyList()
+    return if (episode != null) fromAddons(found.type, "${found.imdb}:${episode.first}:${episode.second}", lang, onHits) { rankEpisode(it, found.title, episode.first) }
+    else fromAddons("movie", found.imdb, lang, onHits) { rank(it, episodeAsked(title)?.first ?: title) }
+}
+
+/**
+ * What typed text names, for a streams search: the title — found by the same forgiving search the Titles view uses
+ * (typos, "the", numbers, a year), a series when an episode is named — and for a series its episode (season to
+ * number): the one named, else S01E01, since addons and plugins list a series' streams per episode.
+ */
+suspend fun typedTarget(text: String, year: String? = null): Pair<Title, Pair<Int, Int>?>? {
+    val asked = episodeAsked(text)
+    val name = asked?.first ?: text
+    val ranked = Meta.searchEverywhere(listOfNotNull(name, year).joinToString(" "), withAddons = false)
+    val found = (if (asked != null) ranked.firstOrNull { it.isSeries } else ranked.firstOrNull())
+        ?: Meta.resolve(listOfNotNull(name, year).joinToString(" "))
+        ?: return null
+    return found to if (found.isSeries) (asked?.let { it.second to it.third } ?: (1 to 1)) else null
+}
+
+/*
+ * An episode named in typed text, however it's written: "s1e1", "S01 E01", "s01.e01", "s1ep1", "s1 ep 1", "1x01",
+ * "season 1 episode 1", "season 2 ep 3"; a season alone ("s2", "season 2") is its first episode; an episode alone
+ * ("ep 3", "episode 3", "e3") is in season 1. Each needs a word edge, so "Se7en" or "1917" name none.
+ */
+private val SEASON_EPISODE = Regex("""(?<![\p{L}\p{N}])(?:s|season)\s*[.\-_]?\s*(\d{1,2})\s*[.\-_,:]?\s*(?:e|ep|episode|x)\s*[.\-_]?\s*(\d{1,4})(?![\p{L}\p{N}])""", RegexOption.IGNORE_CASE)
+private val CROSS = Regex("""(?<![\p{L}\p{N}])(\d{1,2})\s*x\s*(\d{1,4})(?![\p{L}\p{N}])""", RegexOption.IGNORE_CASE)
+// Alone, a bare "s"/"e" must touch its number: "Ocean's 8" isn't season 8.
+private val SEASON_ONLY = Regex("""(?<![\p{L}\p{N}])(?:s|season\s*[.\-_]?\s*)(\d{1,2})(?![\p{L}\p{N}])""", RegexOption.IGNORE_CASE)
+private val EPISODE_ONLY = Regex("""(?<![\p{L}\p{N}])(?:e|(?:ep|episode)\s*[.\-_]?\s*)(\d{1,4})(?![\p{L}\p{N}])""", RegexOption.IGNORE_CASE)
+
+/** Release tags that mark where a scene name's real title ends: resolution, source, codec, audio, and the like. */
+private val RELEASE_TAG = Regex(
+    """(?i)(?<![\p{L}\p{N}])(2160p|1080p|720p|480p|360p|4k|uhd|web[-.\s]?dl|web[-.\s]?rip|webrip|web|bluray|blu[-.\s]?ray|brrip|bdrip|bdremux|hdrip|dvdrip|dvdscr|hdtv|hdcam|cam|ts|telesync|x264|x265|h[.\s]?264|h[.\s]?265|hevc|avc|xvid|divx|aac|ac3|eac3|dd[p+]?5|dts(?:[-.\s]?hd)?|truehd|atmos|remux|hdr10\+?|hdr|dv|dolby|imax|proper|repack|extended|unrated|multi|dual|dubbed|subbed)(?![\p{L}\p{N}])""",
+)
+
+/**
+ * A readable name from a scene/release filename, for a download that has no clean title from metadata:
+ * "The.Movie.2021.1080p.WEBRip.x264-GRP.mkv" → "The Movie 2021". Dots, underscores and brackets become spaces, the
+ * name is cut at the first release tag (resolution, source, codec…), and a trailing group or stray punctuation is
+ * dropped. Deliberately cautious: it never reorders words or guesses a year, so a title is tidied, never mangled.
+ * Falls back to the spaced input (or the raw input) when nothing recognisable is found.
+ */
+fun cleanReleaseName(raw: String): String {
+    val video = setOf("mkv", "mp4", "avi", "m4v", "ts", "mov", "wmv", "flv", "webm", "mpg", "mpeg", "m2ts")
+    val base = raw.substringAfterLast('/').substringAfterLast('\\').let { n ->
+        if (n.substringAfterLast('.', "").lowercase() in video) n.substringBeforeLast('.') else n
+    }
+    val spaced = base.replace(Regex("""[._\[\]()]+"""), " ").replace(Regex("""\s+"""), " ").trim()
+    val cut = RELEASE_TAG.find(spaced)?.let { spaced.substring(0, it.range.first) } ?: spaced
+    val tidy = cut.trim().trimEnd('-', '–', '—', '.', ',', ':', ';', '|', ' ').trim()
+    return tidy.ifBlank { spaced.ifBlank { raw } }
+}
+
+/** "dope thief s01e03" → the name, season 1, episode 3; null when no episode or season is named. */
+fun episodeAsked(query: String): Triple<String, Int, Int>? {
+    fun rest(m: MatchResult) = query.removeRange(m.range).replace(Regex("""\s+"""), " ").trim().trimEnd('-', '–', ':', ',').trim()
+    val hit = SEASON_EPISODE.find(query)?.let { m -> Triple(m, m.groupValues[1].toInt(), m.groupValues[2].toInt()) }
+        ?: CROSS.find(query)?.let { m -> Triple(m, m.groupValues[1].toInt(), m.groupValues[2].toInt()) }
+        ?: SEASON_ONLY.find(query)?.let { m -> Triple(m, m.groupValues[1].toInt(), 1) }
+        ?: EPISODE_ONLY.find(query)?.let { m -> Triple(m, 1, m.groupValues[1].toInt()) }
+        ?: return null
+    val name = rest(hit.first)
+    if (name.length < 2 || hit.second < 1 || hit.third < 1) return null
+    return Triple(name, hit.second, hit.third)
 }
 
 private val episodeMemo = java.util.concurrent.ConcurrentHashMap<String, List<Hit>>()
+
+/** Forget the episodes' kept answers: links in them can expire, and a retry needs fresh ones. */
+fun forgetStreams() = episodeMemo.clear()
 
 /**
  * Does release [name] say it is this episode? Null when it names none (a season pack): a batch
@@ -679,4 +961,16 @@ fun rankSubtitles(subs: List<Sub>, language: String, fileName: String): List<Sub
     return mine.ifEmpty { subs }
         .distinctBy { (it.language + it.release).lowercase().ifEmpty { it.url } }
         .sortedByDescending { (words(it.release) intersect playing).size }
+}
+
+private val SEASON_MARK = Regex("""\bs\d{1,2}(?:e\d{1,4})?\b|\bseasons?[ ._-]?\d{1,2}\b|\b\d{1,2}x\d{2}\b""", RegexOption.IGNORE_CASE)
+
+/**
+ * Whether a "film"'s releases are really a series' (S01E02, S01, Season 1 in most names): some addon
+ * catalogues list a series as a movie, and its page would then miss its episodes and season download.
+ */
+fun looksLikeSeries(names: List<String>): Boolean {
+    if (names.isEmpty()) return false
+    val marked = names.count { SEASON_MARK.containsMatchIn(it) }
+    return marked >= 2 && marked * 2 >= names.size
 }

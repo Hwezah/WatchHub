@@ -25,6 +25,22 @@ class TmdbTitleTest {
         assertEquals(listOf(TmdbCard(1, "movie", "Batman", "https://image.tmdb.org/t/p/w342/b.jpg", "1989")), t.similar)
     }
 
+    @Test fun aFilmsPlainFactsFillInForANewTitle() {
+        val json = """{"overview":"A hero's tale.","genres":[{"id":28,"name":"Action"},{"id":12,"name":"Adventure"}],
+          "runtime":128,"backdrop_path":"/wide.jpg"}"""
+        val t = parseTmdbTitle(json, "movie")
+        assertEquals("A hero's tale.", t.overview)
+        assertEquals(listOf("Action", "Adventure"), t.genres)
+        assertEquals("128 min", t.runtime)
+        assertEquals("https://image.tmdb.org/t/p/w780/wide.jpg", t.backdrop)
+    }
+
+    @Test fun aSeriesRuntimeComesFromEpisodeRunTime() {
+        val t = parseTmdbTitle("""{"episode_run_time":[0,42],"genres":[]}""", "tv")
+        assertEquals("42 min", t.runtime)
+        assertNull(parseTmdbTitle("{}", "movie").runtime)
+    }
+
     @Test fun aSeriesHasItsRatingElsewhere() {
         val json = """{"content_ratings":{"results":[{"iso_3166_1":"DE","rating":"16"},{"iso_3166_1":"US","rating":"TV-MA"}]}}"""
         assertEquals("TV-MA", parseTmdbTitle(json, "tv").certificate)
@@ -68,5 +84,38 @@ class TmdbTitleTest {
         val p = parseTmdbPerson(json)
         assertEquals("Tobey Maguire", p.name)
         assertEquals(listOf("Spider-Man", "Small"), p.credits.map { it.title })
+    }
+}
+
+class PickTrailerTest {
+    @org.junit.Test fun officialTrailerFirst() {
+        val json = """{"results":[
+            {"site":"YouTube","key":"teaser1","type":"Teaser","official":true},
+            {"site":"YouTube","key":"fan","type":"Trailer","official":false},
+            {"site":"Vimeo","key":"vim","type":"Trailer","official":true},
+            {"site":"YouTube","key":"real","type":"Trailer","official":true},
+            {"site":"YouTube","key":"clip","type":"Clip","official":true}]}"""
+        org.junit.Assert.assertEquals("real", pickTrailer(json))
+        org.junit.Assert.assertEquals("teaser1", pickTrailer("""{"results":[{"site":"YouTube","key":"teaser1","type":"Teaser"},{"site":"YouTube","key":"c","type":"Clip"}]}"""))
+        org.junit.Assert.assertNull(pickTrailer("""{"results":[]}"""))
+    }
+
+    @Test fun aFilmsFirstCinemaAndHomeDatesFromAnyCountry() {
+        val json = """{"release_dates":{"results":[
+          {"iso_3166_1":"US","release_dates":[{"type":1,"release_date":"2026-01-02T00:00:00.000Z"},{"type":3,"release_date":"2026-03-06T00:00:00.000Z"}]},
+          {"iso_3166_1":"FR","release_dates":[{"type":3,"release_date":"2026-03-04T00:00:00.000Z"},{"type":4,"release_date":"2026-05-20T00:00:00.000Z"}]}]}}"""
+        val t = parseTmdbTitle(json, "movie")
+        assertEquals("2026-03-04", t.cinemas)
+        assertEquals("2026-05-20", t.digital)
+        assertNull(parseTmdbTitle("{}", "movie").digital)
+    }
+
+    @Test fun theReleaseLineSaysWhetherItsOutAtHome() {
+        assertEquals("Digital Since May 20, 2026", releaseLine("2026-03-04", "2026-05-20", "2026-11-19"))
+        assertEquals("In Cinemas Since Mar 4, 2026  •  Digital May 20, 2026", releaseLine("2026-03-04", "2026-05-20", "2026-04-01"))
+        assertEquals("In Cinemas Since Mar 4, 2026", releaseLine("2026-03-04", null, "2026-04-01"))
+        assertEquals("In Cinemas Mar 4, 2026", releaseLine("2026-03-04", null, "2026-01-01"))
+        assertEquals("Digital May 20, 2026", releaseLine(null, "2026-05-20", "2026-01-01"))
+        assertNull(releaseLine(null, null, "2026-01-01"))
     }
 }

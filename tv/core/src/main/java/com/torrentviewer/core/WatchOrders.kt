@@ -96,6 +96,41 @@ fun homeOrders(orders: List<WatchOrder>, genres: List<String>, seen: Set<String>
     return (if (genres.isEmpty() || orders.all { it.genres.isEmpty() }) ranked else fits.ifEmpty { ranked }).take(size)
 }
 
+/**
+ * The Home hero's styles ([Settings.heroStyle]): "slide" a sliding carousel, "stack" a swipeable fanned deck, "cover" a
+ * flanking carousel (the neighbours peek left and right of the centred poster). No still single-billboard any more
+ * (the owner's choice: the hero is always a carousel); a stored "" falls back to "slide".
+ */
+val HERO_STYLES = listOf("slide", "stack", "cover")
+
+/**
+ * A Home hero slide: a [title] to show, and when [order] isn't null a franchise's "watch order" journey — the slide
+ * wears its lead film's art and logo, but a tap opens the order's page, not that one film.
+ */
+data class HeroSlide(val title: Title, val order: WatchOrder? = null)
+
+/**
+ * The hero's slides for the carousel ([Settings.heroStyle]): a franchise journey seeded in every [perFranchise]
+ * title slides, so the orders are spread through the billboard rather than clustered or swamping it. A film that is
+ * already a franchise's lead isn't shown twice (de-duped by imdb, the franchise slide winning), and the whole thing
+ * is capped at [max]. A franchise's lead film stands in as its [Title] — the hero loads the full entry by imdb anyway.
+ */
+fun heroSlides(titles: List<Title>, orders: List<WatchOrder>, max: Int, perFranchise: Int = 3): List<HeroSlide> {
+    val franchises = orders.mapNotNull { o -> o.films.firstOrNull()?.let { HeroSlide(Title(it, "movie", o.name), o) } }
+    val plain = titles.map { HeroSlide(it) }
+    val out = ArrayList<HeroSlide>(max)
+    val seen = HashSet<String>()
+    fun add(s: HeroSlide) { if (seen.add(s.title.imdb)) out += s }
+    var f = 0
+    var t = 0
+    while (out.size < max && (f < franchises.size || t < plain.size)) {
+        if (f < franchises.size) add(franchises[f++])
+        var n = 0
+        while (n < perFranchise && t < plain.size) { add(plain[t++]); n++ }
+    }
+    return out.take(max)
+}
+
 /** A TMDB collection: what is out, oldest first, by TMDB id; [more] when a part has no date yet or one still to come. */
 data class TmdbCollection(val name: String, val parts: List<Int>, val more: Boolean)
 
@@ -119,8 +154,10 @@ object Tmdb {
     /** From the app's build; empty leaves this out. */
     var key = ""
 
+    /** Either kind of TMDB credential works: the short API key (a query parameter), or the long "Read Access Token" (a bearer header). */
     private suspend fun get(path: String) =
-        Net.get("$API$path${if ('?' in path) '&' else '?'}api_key=$key", 15_000, quiet = true)
+        if (key.startsWith("eyJ")) Net.get("$API$path", 15_000, quiet = true, headers = mapOf("Authorization" to "Bearer $key", "Accept" to "application/json"))
+        else Net.get("$API$path${if ('?' in path) '&' else '?'}api_key=$key", 15_000, quiet = true)
 
     /** This run's answers: a film's page is often opened twice, going back and forth. */
     private val titles = java.util.concurrent.ConcurrentHashMap<String, TmdbTitle>()
@@ -132,10 +169,84 @@ object Tmdb {
         return withContext(Dispatchers.Default) {
             runCatching {
                 val found = JSONObject(get("/find/$imdb?external_source=imdb_id"))
-                val tv = kind == "tv"
-                val id = found.optJSONArray(if (tv) "tv_results" else "movie_results")?.optJSONObject(0)?.optInt("id") ?: return@withContext null
+                fun first(list: String) = found.optJSONArray(list)?.optJSONObject(0)?.optInt("id")
+                // As asked; else as the other kind — a special or a mini-series some catalogues file as a film, or the reverse.
+                val asked = kind == "tv"
+                val askedId = first(if (asked) "tv_results" else "movie_results")
+                val tv = if (askedId != null) asked else !asked
+                val id = askedId ?: first(if (tv) "tv_results" else "movie_results") ?: return@withContext null
                 val json = get(if (tv) "/tv/$id?append_to_response=credits,content_ratings,recommendations" else "/movie/$id?append_to_response=credits,release_dates,recommendations")
                 parseTmdbTitle(json, if (tv) "tv" else "movie").also { titles[imdb] = it }
+            }.getOrNull()
+        }
+    }
+
+    /** Whether TMDB knows [imdb] only as a series (and not as a film); false with no key or no answer. */
+    suspend fun isSeries(imdb: String): Boolean {
+        if (key.isEmpty()) return false
+        return withContext(Dispatchers.Default) {
+            runCatching {
+                val found = JSONObject(get("/find/$imdb?external_source=imdb_id"))
+                (found.optJSONArray("tv_results")?.length() ?: 0) > 0 && (found.optJSONArray("movie_results")?.length() ?: 0) == 0
+            }.getOrDefault(false)
+        }
+    }
+
+    private val trailers = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /**
+     * A YouTube trailer for a title Cinemeta has none for: TMDB's videos, an official trailer first, then any
+     * trailer, then a teaser. Null with no key, nothing found, or no answer.
+     */
+    suspend fun trailer(imdb: String, kind: String): String? {
+        if (key.isEmpty()) return null
+        trailers[imdb]?.let { return it }
+        return withContext(Dispatchers.Default) {
+            runCatching {
+                val tv = kind == "tv"
+                val id = JSONObject(get("/find/$imdb?external_source=imdb_id"))
+                    .optJSONArray(if (tv) "tv_results" else "movie_results")?.optJSONObject(0)?.optInt("id") ?: return@withContext null
+                // A series' trailers usually hang on its seasons, not the show: the newest season's, then the first's.
+                val seasons = if (tv) parseTmdbSeasons(get("/tv/$id")).let { listOfNotNull(it.maxOrNull(), it.minOrNull()).distinct() } else emptyList()
+                (pickTrailer(get(if (tv) "/tv/$id/videos?include_video_language=en,null" else "/movie/$id/videos?include_video_language=en,null"))
+                    ?: seasons.firstNotNullOfOrNull { s -> runCatching { pickTrailer(get("/tv/$id/season/$s/videos?include_video_language=en,null")) }.getOrNull() })
+                    ?.also { trailers[imdb] = it }
+            }.getOrNull()
+        }
+    }
+
+    private val episodeLists = java.util.concurrent.ConcurrentHashMap<String, List<Episode>>()
+
+    /**
+     * A series' aired episodes, every season, for one Cinemeta has no list for yet (a new show): without
+     * them the page can't offer episodes or a season download. Empty with no key, unknown, or no answer.
+     */
+    suspend fun episodes(imdb: String): List<Episode> {
+        if (key.isEmpty()) return emptyList()
+        episodeLists[imdb]?.let { return it }
+        return withContext(Dispatchers.Default) {
+            runCatching {
+                val id = JSONObject(get("/find/$imdb?external_source=imdb_id")).optJSONArray("tv_results")?.optJSONObject(0)?.optInt("id")
+                    ?: return@withContext emptyList()
+                val today = isoNow().take(10)
+                parseTmdbSeasons(get("/tv/$id")).flatMap { s -> runCatching { parseTmdbSeason(get("/tv/$id/season/$s"), imdb, today) }.getOrDefault(emptyList()) }
+                    .also { if (it.isNotEmpty()) episodeLists[imdb] = it }
+            }.getOrDefault(emptyList())
+        }
+    }
+
+    private val byName = java.util.concurrent.ConcurrentHashMap<String, CastMember>()
+
+    /**
+     * A cast member known only by name (TMDB had no cast for the title): the person TMDB has by that name, an
+     * actor first — so their photo shows and their page opens. Null with no key, no match, or no answer.
+     */
+    suspend fun personNamed(name: String): CastMember? {
+        if (key.isEmpty()) return null
+        byName[name]?.let { return it }
+        return withContext(Dispatchers.Default) {
+            runCatching {
+                parsePersonSearch(get("/search/person?query=${java.net.URLEncoder.encode(name, "UTF-8")}"), name)?.also { byName[name] = it }
             }.getOrNull()
         }
     }
@@ -207,4 +318,17 @@ fun orderLine(order: WatchOrder, seen: Set<String>): String {
 fun totalRuntime(titles: List<Title>): String? {
     val minutes = titles.sumOf { (runtimeSeconds(it.runtime) / 60).toInt() }
     return if (minutes > 0) "${minutes / 60}h ${minutes % 60}m" else null
+}
+
+/** TMDB's /videos answer → the best YouTube key: an official trailer, then any trailer, then a teaser. */
+fun pickTrailer(json: String): String? {
+    val videos = runCatching { JSONObject(json).optJSONArray("results")?.objects() }.getOrNull().orEmpty()
+        .filter { it.optString("site").equals("YouTube", true) && !it.str("key").isNullOrBlank() }
+    fun rank(v: JSONObject) = when {
+        v.optString("type") == "Trailer" && v.optBoolean("official") -> 0
+        v.optString("type") == "Trailer" -> 1
+        v.optString("type") == "Teaser" -> 2
+        else -> 9
+    }
+    return videos.filter { rank(it) < 9 }.minByOrNull(::rank)?.str("key")
 }

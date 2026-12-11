@@ -25,6 +25,8 @@ import com.torrentviewer.core.SUB_SIZES
 import com.torrentviewer.core.langName
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +45,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items as lazyItems
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -50,6 +56,8 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -83,7 +91,6 @@ import com.torrentviewer.core.Ink
 import com.torrentviewer.core.Item
 import com.torrentviewer.core.Lc
 import com.torrentviewer.core.Meta
-import com.torrentviewer.core.Note
 import com.torrentviewer.core.Profile
 import com.torrentviewer.core.Profiles
 import com.torrentviewer.core.SavedStore
@@ -111,6 +118,7 @@ import androidx.compose.foundation.border
 import com.torrentviewer.core.colorOf
 import com.torrentviewer.core.parseEpisode
 import com.torrentviewer.core.searchStreams
+import com.torrentviewer.core.fromLastYears
 import com.torrentviewer.core.sortTitles
 import com.torrentviewer.core.ADDON_SHELF
 import com.torrentviewer.core.TOP_SHELF
@@ -121,42 +129,152 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.composables.icons.lucide.R as L
 
-/** Poster columns: three across a phone held upright. */
-private val POSTER = GridCells.Adaptive(104.dp)
+/** Poster columns: three across a phone held upright, more turned sideways ([PosterGrid]). */
+private val POSTER = PosterGrid
 
 private fun subOf(t: Title) = listOfNotNull(if (t.isSeries) "Series" else "Film", t.year?.take(4)).joinToString("  ·  ")
 
 /* -------------------------------------------------------------- catalog */
 
-/** A whole shelf as a grid, with the phone's four orders. */
+/** App-wide: whether "See all" lists leave out cartoons and anime (Settings → No Animation Results). */
+private const val NO_ANIMATION = "noAnimation"
+
+/** How far back an addon's list shows in "See all": what's recent, not a century of film. */
+private const val RECENT_YEARS = 10
+
+/** How much of a list is read before its order shows: enough for the top of every year. */
+private const val FIRST_ORDER = 400
+
+/**
+ * How much of a list is read to put it in order, the rest after [FIRST_ORDER] while the grid is up: a list ranked by
+ * rating across all years ("Highly Rated") holds only a few dozen of any one year in its first 400. Past this, later
+ * pages still come as the grid is scrolled. ponytail: a list of thousands is cut here; raise it if a year still runs short.
+ */
+private const val WHOLE_LIST = 2000
+
+/**
+ * A whole shelf as a grid, with the phone's four orders. An addon's list opens newest first, a year at a time and each
+ * year's best rated first, the whole list read for it; the built-in shelves open as they're ranked.
+ */
 @Composable
 fun CatalogScreen(shelf: Shelf, onOpen: (Title) -> Unit, onBack: () -> Unit) {
-    var sort by rememberSaveable { mutableStateOf(Sort.POPULAR) }
+    // A Genres tile's list: Movies and Shows tabs, each kind's own browse list in that genre (Xperience keeps them apart).
+    val kinds = remember(shelf.genre) { shelf.genre?.let { com.torrentviewer.core.Addons.genreKinds(it) } }
+    var tab by rememberSaveable(shelf.genre) { mutableStateOf(shelf.kind) }
+    val kind = if (kinds != null) tab else shelf.kind
+    val genreKey = if (kinds != null) kinds[tab] else shelf.genre
+    /** A tab with no list of that genre (no "Horror" among series): nothing to fetch, rather than every show there is. */
+    val missing = kinds != null && genreKey == null
+    var sort by rememberSaveable { mutableStateOf(if (genreKey?.startsWith(ADDON_SHELF) == true) Sort.YEAR else Sort.POPULAR) }
     // Top rated is the genre's real best, not just its fifty most popular reordered. An addon's list is only itself.
-    val source = if (sort == Sort.RATING && shelf.genre?.startsWith(ADDON_SHELF) != true) TOP_SHELF + shelf.genre.orEmpty() else shelf.genre
-    var titles by remember(source) { mutableStateOf(Meta.peekCatalog(shelf.kind, source)) }
-    LaunchedEffect(source) { if (titles.isNullOrEmpty()) titles = Meta.catalog(shelf.kind, source) }
-    val shown = remember(titles, sort) { sortTitles(Kids.only(titles.orEmpty()), sort) }
+    val source = if (sort == Sort.RATING && genreKey?.startsWith(ADDON_SHELF) != true) TOP_SHELF + genreKey.orEmpty() else genreKey
+    var titles by remember(source, kind) { mutableStateOf(if (missing) emptyList() else Meta.peekCatalog(kind, source)) }
+    LaunchedEffect(source, kind) { if (!missing && titles.isNullOrEmpty()) titles = Meta.catalog(kind, source) }
+    // An addon's film list shows its last ten years only (the owner's choice: it runs back to silent films); the built-in
+    // shelves are this week's popular and IMDb's best, whatever their age. Series carry only their debut year, so the
+    // same window wrongly drops shows that began earlier but are still airing (a Thriller series from 2014, say) and
+    // empties the Shows grid — so it applies to films only; series show the whole addon list, newest debut first.
+    val recentOnly = genreKey?.startsWith(ADDON_SHELF) == true && kind == "movie"
+    val thisYear = remember { java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) }
+    // Cartoons and anime hidden when asked (Settings → No Animation Results) — not in a list that is them.
+    val drawnList = shelf.title.contains("Anim", true) || genreKey.orEmpty().contains("Anim", true)
+    val noAnimation = remember { com.torrentviewer.core.Kv.global(NO_ANIMATION) == "1" }
+    val shown = remember(titles, sort, noAnimation) {
+        Kids.only(titles.orEmpty()).let { if (recentOnly) fromLastYears(it, RECENT_YEARS, thisYear) else it }
+            .let { if (noAnimation && !drawnList) com.torrentviewer.core.withoutAnimation(it) else it }.let { sortTitles(it, sort) }
+    }
+    val grid = rememberLazyGridState()
+    /** A longer list in, never a shorter one: a scroll's page and the ordering's can finish in either order. */
+    fun grow(next: List<Title>?) {
+        if (next != null && next.size > (titles?.size ?: 0)) titles = next
+    }
+    // Put in an order of its own (by year, rating, name): the list read first, a few pages at once, so a year isn't
+    // done before its later pages came. Hidden until [FIRST_ORDER] are in; then shown while the rest, up to
+    // [WHOLE_LIST], slots into place (the grid keeps its place by the card at the top). The catalogue's own order
+    // needs only what's scrolled to.
+    var filling by remember(source) { mutableStateOf(false) }
+    var topping by remember(source) { mutableStateOf(false) }
+    LaunchedEffect(source, sort, titles != null) {
+        if (sort == Sort.POPULAR || titles == null || missing) {
+            filling = false
+            topping = false
+            return@LaunchedEffect
+        }
+        filling = (titles?.size ?: 0) < FIRST_ORDER
+        topping = !filling
+        try {
+            while ((titles?.size ?: 0) < WHOLE_LIST && Meta.pages(kind, source)) {
+                val next = Meta.more(kind, source, batch = 4) ?: break
+                grow(next)
+                if (filling && (titles?.size ?: 0) >= FIRST_ORDER) {
+                    filling = false
+                    topping = true
+                }
+            }
+        } finally {
+            // Also when another order is picked mid-way, which starts this afresh.
+            filling = false
+            topping = false
+        }
+    }
+    // Near the foot of the grid, the list's next page (an addon that pages, Cinemeta's lists): newest-first lists go on
+    // back in time rather than stopping at the first answer's twenty-odd.
+    var loading by remember(source) { mutableStateOf(false) }
+    LaunchedEffect(grid, source) {
+        androidx.compose.runtime.snapshotFlow { grid.layoutInfo.let { i -> i.totalItemsCount > 1 && (i.visibleItemsInfo.lastOrNull()?.index ?: 0) >= i.totalItemsCount - 9 } }
+            .collect { near ->
+                if (near && !missing && !loading && !filling && !topping && titles != null && Meta.pages(kind, source)) {
+                    loading = true
+                    grow(Meta.more(kind, source))
+                    loading = false
+                }
+            }
+    }
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             POSTER,
-            state = rememberLazyGridState(),
+            state = grid,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = EDGE, end = EDGE, bottom = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(start = EDGE, end = EDGE, bottom = NAV_CLEARANCE),
+            horizontalArrangement = Arrangement.spacedBy(CARD_GAP),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column {
-                    Heading(shelf.title, Modifier.padding(start = 48.dp))
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Sort.entries.forEach { s -> Chip(s.label, s == sort, onClick = { sort = s }) }
+                    Heading(shelf.title, Modifier.padding(start = 48.dp, end = if (isPortraitPhone()) 48.dp else 0.dp), centred = isPortraitPhone())
+                    // No line under these (the owner's choice): the chosen one has the red dot beside it instead.
+                    if (kinds != null) TextTabs(listOf("Movies", "Shows"), if (tab == "tv") 1 else 0, dotAt = if (tab == "tv") 1 else 0, underline = false) { tab = if (it == 1) "tv" else "movie" }
+                    // End to end, like the app's other pill rows. No A–Z here (the owner's choice); No Animation is in Settings.
+                    SpreadRow {
+                        Sort.entries.filter { it != Sort.TITLE }.forEach { s -> Chip(s.label, s == sort, onClick = { sort = s }) }
+                    }
+                    // The rest of the list still coming in, each title to its year: centred on an upright phone (the owner's rule).
+                    if (topping) Row(
+                        Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = if (isPortraitPhone()) Arrangement.Center else Arrangement.Start,
+                    ) {
+                        Spinner(size = 14.dp)
+                        Text("Adding the rest of the list · ${titles?.size ?: 0} titles", Modifier.padding(start = 8.dp), style = Type.meta)
                     }
                 }
             }
-            if (titles == null) item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.padding(top = 40.dp), contentAlignment = Alignment.Center) { Spinner(size = 36.dp) } }
-            else if (shown.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Note("Nothing on this shelf right now.") }
-            items(shown, key = { it.imdb }) { t -> PosterCard(t, { onOpen(t) }, sub = subOf(t)) }
+            if (titles == null) item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.Center) { Spinner(size = 36.dp) } }
+            else if (filling) item(span = { GridItemSpan(maxLineSpan) }) {
+                // The order shows once the list is all in, rather than titles jumping about as each page lands.
+                Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Spinner(size = 36.dp)
+                    Text("Putting the list in order · ${titles?.size ?: 0} titles", Modifier.padding(top = 12.dp), style = Type.meta)
+                }
+            }
+            else if (shown.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                EmptyNote(if (kinds != null && genreKey == null) "No ${if (tab == "tv") "shows" else "films"} in this genre." else "Nothing on this shelf right now.")
+            }
+            if (!filling) items(shown, key = { it.imdb }) { t -> PosterCard(t, { onOpen(t) }, sub = subOf(t)) }
+            // Read to its end: how many it held, so a short year is the list's, not the app's.
+            if (!filling && !topping && !loading && sort != Sort.POPULAR && shown.isNotEmpty() && !Meta.pages(kind, source)) item(key = "~end~", span = { GridItemSpan(maxLineSpan) }) {
+                Text(if (recentOnly) "All ${shown.size} titles from the last $RECENT_YEARS years in this list" else "All ${shown.size} titles in this list", Modifier.fillMaxWidth().padding(vertical = 16.dp), style = Type.meta, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+            if (loading) item(key = "~more~", span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) { Spinner(size = 28.dp) } }
         }
         BackButton(onBack)
     }
@@ -164,226 +282,291 @@ fun CatalogScreen(shelf: Shelf, onOpen: (Title) -> Unit, onBack: () -> Unit) {
 
 /* --------------------------------------------------------------- search */
 
-/** How well a title answers what was typed; lower is better. */
-private fun relevance(title: String, query: String): Int {
-    val a = title.trim().lowercase()
-    val q = query.trim().lowercase()
-    return when {
-        a == q -> 0
-        a.startsWith(q) -> 1
-        q in a -> 2
-        else -> 3
-    }
-}
-
 /** "2020s"… and before 1990 one bucket; the year a title's releaseInfo starts with. */
 private val DECADES = listOf(2020 to "2020s", 2010 to "2010s", 2000 to "2000s", 1990 to "1990s", 0 to "Before 1990")
 
 private fun decadeOf(t: Title) = t.year?.take(4)?.toIntOrNull()?.let { if (it < 1990) 0 else it / 10 * 10 }
 
-/** Which filter's list is up. */
-private enum class Picking { KIND, GENRE, DECADE, RATING, SORT, QUALITY, ORDER }
-
-/** How releases are ordered: the ranking (seeds, then fit), or by size. */
-private enum class HitOrder(val label: String) { BEST("Best match"), BIGGEST("Biggest"), SMALLEST("Smallest") }
-
 /**
- * Results arrive as the letters do; the Torrents switch searches release names instead.
- * Filters narrow either list — film or series, genre, decade and order for titles; quality
- * and size for releases. A genre with nothing typed browses that genre's shelf.
+ * Search is a place to discover, not just a box. With nothing typed it browses: two sideways rails, Trending Films and
+ * Popular Series, under any recent searches. Type two letters and those rails become the results — films in one row,
+ * series in the next. A description ("the one where a man relives the same day") goes to the viewer's AI, whose guesses
+ * ride above as their own rail. No filters and no release search here (the owner's choice): a title's own page is where
+ * releases are found; this page is for finding the title.
  */
 @Composable
 fun SearchScreen(watch: Watch, onOpen: (Title) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
-    // Off again whenever kids mode changes, so a kids profile never lands on the torrent list.
-    var torrents by rememberSaveable(Kids.on) { mutableStateOf(false) }
     var results by remember { mutableStateOf<List<Title>?>(null) }
-    var hits by remember { mutableStateOf<List<Hit>?>(null) }
     var busy by remember { mutableStateOf(false) }
     var recents by remember { mutableStateOf(Searches.load()) }
-    // Filters: null is "any".
-    var kind by rememberSaveable { mutableStateOf<String?>(null) }
-    var genre by rememberSaveable { mutableStateOf<String?>(null) }
-    var decade by rememberSaveable { mutableStateOf<Int?>(null) }
-    var atLeast by rememberSaveable { mutableStateOf<Int?>(null) }
-    var sort by rememberSaveable { mutableStateOf(Sort.POPULAR) }
-    var quality by rememberSaveable { mutableStateOf<String?>(null) }
-    var order by rememberSaveable { mutableStateOf(HitOrder.BEST) }
-    var picking by remember { mutableStateOf<Picking?>(null) }
-    val filtered = !torrents && (kind != null || genre != null || decade != null || atLeast != null || sort != Sort.POPULAR) || torrents && (quality != null || order != HitOrder.BEST)
-    /** Going by rating: browse the best of the genre, or of everything, not only what's popular this week. */
-    val byRating = sort == Sort.RATING || atLeast != null
+    // The browse rails, fetched once (and again when kids mode flips, so a kids profile never keeps grown-up shelves).
+    // A cached shelf shows at once; otherwise it fills when the fetch lands.
+    var trendingFilms by remember { mutableStateOf<List<Title>?>(null) }
+    var popularSeries by remember { mutableStateOf<List<Title>?>(null) }
+    LaunchedEffect(Kids.on) {
+        trendingFilms = null
+        popularSeries = null
+        trendingFilms = Kids.only(Meta.peekCatalog("movie", null) ?: Meta.catalog("movie", null))
+        popularSeries = Kids.only(Meta.peekCatalog("tv", null) ?: Meta.catalog("tv", null))
+    }
+    // AI search: a description also goes to the viewer's AI, whose guesses show above the usual results. Only with a
+    // service and key set (Settings → AI Search), never for kids.
+    val aiReady by com.torrentviewer.core.AiSearch.ready.collectAsState()
+    var aiTitles by remember { mutableStateOf<List<Title>?>(null) }
+    var aiBusy by remember { mutableStateOf(false) }
+    var aiNote by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(query, aiReady) {
+        val q = query.trim()
+        aiTitles = null
+        aiNote = null
+        aiBusy = false
+        if (Kids.on || !aiReady || !com.torrentviewer.core.looksLikeDescription(q) || com.torrentviewer.core.episodeAsked(q) != null) return@LaunchedEffect
+        // Longer than the title search's pause: a description is still being typed, and each ask costs the viewer.
+        delay(900)
+        aiBusy = true
+        runCatching { com.torrentviewer.core.AiSearch.suggest(q) { partial -> aiTitles = partial } }
+            .onSuccess { aiTitles = it; if (it.isEmpty()) aiNote = "The AI's guesses aren't in the catalogue — try more detail" }
+            .onFailure { e -> if (e !is kotlinx.coroutines.CancellationException) aiNote = e.message ?: "AI search failed" }
+        aiBusy = false
+    }
+    val aiShown = aiBusy || aiNote != null || !aiTitles.isNullOrEmpty()
 
-    LaunchedEffect(query, torrents, genre, kind, byRating) {
+    LaunchedEffect(query) {
         val q = query.trim()
         if (q.length < 2) {
-            hits = null
-            // Nothing typed, a genre picked: that genre's shelf, films and series together unless one is chosen.
-            val g = if (byRating) TOP_SHELF + genre.orEmpty() else genre
-            results = if (!torrents && g != null) {
-                busy = true
-                coroutineScope {
-                    Kids.only(listOf("movie", "tv").filter { kind == null || it == kind }.map { k -> async { Meta.catalog(k, g) } }.flatMap { it.await() }.distinctBy { it.imdb })
-                }
-            } else null
+            results = null
             busy = false
             return@LaunchedEffect
         }
         delay(400)
         busy = true
-        // A kids profile has no torrent search (a release name can't be vetted) and sees family titles only.
-        if (torrents && !Kids.on) {
-            hits = searchStreams(q) { hits = it }
-        } else {
-            results = coroutineScope {
-                val films = async { Meta.search(q, "movie") }
-                val series = async { Meta.search(q, "tv") }
-                // And every addon catalogue that searches, as Stremio asks them all.
-                val mine = async { Meta.searchAddons(q) }
-                Kids.only((films.await() + series.await() + mine.await()).distinctBy { it.imdb }.sortedBy { relevance(it.title, q) })
-            }
-        }
+        // Forgiving: spelling, "the", numbers, a year after the name; a second round with parts of it when nothing
+        // close came back. Results show as soon as the first round is in.
+        results = Kids.only(Meta.searchEverywhere(q) { first -> if (first.isNotEmpty()) results = Kids.only(first) })
         busy = false
     }
-    val browsing = query.trim().length < 2
-    val titles = results?.let { list ->
-        sortTitles(
-            list.filter { t ->
-                (kind == null || t.kind == kind) && (decade == null || decadeOf(t) == decade) &&
-                    atLeast.let { it == null || (t.imdbScore ?: 0.0) >= it } &&
-                    // A genre's own shelf is that genre already; a search result says so in its genres.
-                    (genre == null || browsing || genre in t.genres)
-            },
-            sort,
-        )
-    }
-    val releases = hits?.let { list ->
-        val q = list.filter { quality == null || it.quality == quality }
-        when (order) {
-            HitOrder.BEST -> q
-            HitOrder.BIGGEST -> q.sortedByDescending { it.size }
-            HitOrder.SMALLEST -> q.sortedBy { it.size }
-        }
-    }
+    val typed = query.trim()
+    val browsing = typed.length < 2
+    // The results, split the owner's way: films in one rail, series in the next.
+    val films = results?.filter { it.kind == "movie" }
+    val series = results?.filter { it.kind != "movie" }
+    val nothingFound = results != null && results!!.isEmpty()
 
-    LazyVerticalGrid(
-        POSTER,
-        state = rememberLazyGridState(),
+    LazyColumn(
+        state = rememberLazyListState(),
         modifier = Modifier.fillMaxSize().imePadding(),
-        contentPadding = PaddingValues(start = EDGE, end = EDGE, bottom = 24.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(top = 0.dp, bottom = NAV_CLEARANCE),
+        verticalArrangement = Arrangement.spacedBy(22.dp),
     ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Column {
+        item(key = "head") {
+            Column(Modifier.padding(horizontal = EDGE)) {
                 Heading("Search")
                 Field(
                     query,
                     { query = it },
-                    if (torrents) "A film, or a link to play" else "Movies, shows, anime",
+                    "Movies, shows, anime",
                     Modifier.fillMaxWidth(),
                     leading = L.drawable.lucide_ic_search,
                     onSubmit = { recents = Searches.remember(query) },
                     trailing = {
                         when {
                             busy -> Spinner(size = 20.dp)
-                            query.isNotEmpty() -> Tap({ query = "" }, shape = CircleShape) { Lc(L.drawable.lucide_ic_x, Modifier.padding(4.dp), tint = Ink.muted, size = 18.dp) }
+                            query.isNotEmpty() -> Tap({ query = "" }, shape = CircleShape) { Lc(L.drawable.lucide_ic_x, Modifier.padding(4.dp), tint = Ink.muted, size = 24.dp) }
                         }
                     },
                 )
-                // A kids profile searches titles only.
-                if (!Kids.on) Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Chip("Titles", !torrents, onClick = { torrents = false; hits = null })
-                    Chip("Streams", torrents, onClick = { torrents = true; results = null }, icon = L.drawable.lucide_ic_layers)
+                // What AI search can do, said once where a search starts: centred on an upright phone.
+                if (!Kids.on && query.isBlank()) {
+                    val portrait = isPortraitPhone()
+                    PathText(
+                        "Can't remember the name? Describe it — “a man relives the same day over and over” — and AI suggests titles." +
+                            if (aiReady) "" else " Set it up in Settings → AI Search.",
+                        Modifier.fillMaxWidth().padding(top = 16.dp, start = if (portrait) 12.dp else 0.dp, end = if (portrait) 12.dp else 0.dp),
+                        style = Type.meta.copy(color = Ink.faint),
+                        textAlign = if (portrait) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
+                    )
                 }
-                // One chip per filter, red while it narrows anything.
-                Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!torrents) {
-                        Chip(when (kind) { "movie" -> "Films"; "tv" -> "Series"; else -> "Films & series" }, kind != null, onClick = { picking = Picking.KIND })
-                        Chip(genre ?: "Any genre", genre != null, onClick = { picking = Picking.GENRE })
-                        Chip(DECADES.find { it.first == decade }?.second ?: "Any year", decade != null, onClick = { picking = Picking.DECADE })
-                        Chip(atLeast?.let { "IMDb $it+" } ?: "Any rating", atLeast != null, onClick = { picking = Picking.RATING })
-                        Chip(if (sort == Sort.POPULAR) "Best match" else sort.label, sort != Sort.POPULAR, onClick = { picking = Picking.SORT })
-                    } else {
-                        Chip(quality ?: "Any quality", quality != null, onClick = { picking = Picking.QUALITY })
-                        Chip(order.label, order != HitOrder.BEST, onClick = { picking = Picking.ORDER })
-                    }
-                    if (filtered) Chip("Clear", false, icon = L.drawable.lucide_ic_x, onClick = {
-                        kind = null; genre = null; decade = null; atLeast = null; sort = Sort.POPULAR; quality = null; order = HitOrder.BEST
-                    })
-                }
-                if (recents.isNotEmpty() && results == null && hits == null) {
-                    Row(Modifier.padding(top = 26.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Recent searches", Modifier.weight(1f), style = Type.title.copy(fontWeight = FontWeight.Bold))
-                        Tap({ recents = Searches.clear() }, shape = CircleShape) { Text("Clear", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = Type.meta) }
-                    }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        recents.forEach { r -> Chip(r, false, onClick = { query = r }, icon = L.drawable.lucide_ic_history) }
-                    }
-                }
-                val q = query.trim()
-                val heading = when {
-                    torrents && releases != null -> if (releases.isEmpty()) if (busy) "Searching…" else if (hits!!.isNotEmpty()) "No releases match the filters" else "No releases for “$q”" else "${releases.size} releases" + if (busy) "  ·  finding more…" else ""
-                    !torrents && titles != null -> when {
-                        titles.isNotEmpty() -> if (browsing) genre ?: "Top results" else "Top results"
-                        results!!.isNotEmpty() -> "Nothing matches the filters"
-                        else -> "Nothing found for “$q”"
-                    }
-                    else -> null
-                }
-                heading?.let { Text(it, Modifier.padding(top = 24.dp), style = Type.title.copy(fontWeight = FontWeight.Bold)) }
             }
         }
-        if (torrents) {
-            items(releases.orEmpty(), key = { it.id }, span = { GridItemSpan(maxLineSpan) }) { hit ->
-                Source(hit, onDownload = {
-                    Downloads.add(downloadJob(hit, null))
-                    watch.notes.tryEmit("Downloading ${hit.name} — see Downloads")
-                }) {
-                    recents = Searches.remember(query)
-                    watch.stream(hit, null)
+        // Recent searches, only while browsing (they'd be noise over results).
+        if (browsing && recents.isNotEmpty()) item(key = "recents") {
+            Column(Modifier.padding(horizontal = EDGE)) {
+                Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Recent searches", Modifier.weight(1f), style = Type.title.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold))
+                    Tap({ recents = Searches.clear() }, shape = PILL) { Text("Clear", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = Type.meta) }
+                }
+                // Not bunched to the left: each wrapped row stretches its chips to fill the full width,
+                // so the recents read as a justified mosaic (the owner's choice) rather than a ragged column.
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    recents.forEach { r -> Chip(r, false, onClick = { query = r }, modifier = Modifier.weight(1f), icon = L.drawable.lucide_ic_history) }
                 }
             }
-        } else {
-            items(titles.orEmpty(), key = { it.imdb }) { t ->
-                PosterCard(t, {
-                    if (!browsing) recents = Searches.remember(query)
-                    onOpen(t)
-                }, sub = subOf(t))
-            }
         }
-    }
 
-    picking?.let { which ->
-        val close = { picking = null }
-        when (which) {
-            Picking.KIND -> Sheet("Show", listOf(Option<String?>(null, "Films & series"), Option("movie", "Films"), Option("tv", "Series")), kind, { kind = it; close() }, close)
-            Picking.GENRE -> Sheet("Genre", listOf(Option<String?>(null, "Any genre")) + GENRES.map { Option<String?>(it, it) }, genre, { genre = it; close() }, close)
-            Picking.DECADE -> Sheet("Year", listOf(Option<Int?>(null, "Any year")) + DECADES.map { (y, label) -> Option<Int?>(y, label) }, decade, { decade = it; close() }, close)
-            Picking.RATING -> Sheet("IMDb rating", listOf(Option<Int?>(null, "Any rating")) + listOf(6, 7, 8, 9).map { Option<Int?>(it, "IMDb $it+") }, atLeast, { atLeast = it; close() }, close)
-            Picking.SORT -> Sheet("Order", Sort.entries.map { Option(it, if (it == Sort.POPULAR) "Best match" else it.label) }, sort, { sort = it; close() }, close)
-            Picking.QUALITY -> Sheet("Quality", listOf(Option<String?>(null, "Any quality")) + listOf("4K", "1080p", "720p").map { Option<String?>(it, it) }, quality, { quality = it; close() }, close)
-            Picking.ORDER -> Sheet("Order", HitOrder.entries.map { Option(it, it.label) }, order, { order = it; close() }, close)
+        if (browsing) {
+            // Discovery: two rails to wander, as the home page's shelves.
+            item(key = "browse-films") { SearchRail("Trending Films", trendingFilms, onOpen) }
+            item(key = "browse-series") { SearchRail("Popular Series", popularSeries, onOpen) }
+        } else {
+            // The AI's guesses, where it was asked, as their own rail above the plain results.
+            if (!Kids.on && aiShown) item(key = "ai") {
+                Column {
+                    Row(Modifier.padding(start = EDGE, end = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Lc(L.drawable.lucide_ic_sparkles, tint = Ink.accent, size = 18.dp)
+                        Text("  AI Suggestions", Modifier.weight(1f), style = Type.title.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold))
+                        if (aiBusy) Spinner(size = 18.dp)
+                    }
+                    aiNote?.let { note ->
+                        PathText(note, Modifier.fillMaxWidth().padding(start = EDGE, end = EDGE, bottom = 8.dp), style = Type.meta.copy(color = Ink.muted))
+                    }
+                    if (!aiTitles.isNullOrEmpty()) RailRow(aiTitles!!, onOpen)
+                }
+            }
+            if (nothingFound && !aiShown) item(key = "empty") {
+                Text(
+                    "Nothing found for “$typed”",
+                    Modifier.fillMaxWidth().padding(horizontal = EDGE),
+                    style = headingStyle("Nothing found for “$typed”", isPortraitPhone()),
+                )
+            } else {
+                item(key = "films") { SearchRail("Films", films, onOpen, hideWhenEmpty = true) }
+                item(key = "series") { SearchRail("Series", series, onOpen, hideWhenEmpty = true) }
+            }
         }
     }
 }
 
+/**
+ * One titled rail on the Search page: the heading, then a sideways row of posters. While the titles are still null it
+ * shows gently pulsing placeholders; an empty result ([hideWhenEmpty]) drops the rail entirely so a films-only or
+ * series-only search shows just the one row.
+ */
+@Composable
+private fun SearchRail(heading: String, titles: List<Title>?, onOpen: (Title) -> Unit, hideWhenEmpty: Boolean = false) {
+    if (hideWhenEmpty && titles != null && titles.isEmpty()) return
+    Column {
+        Text(heading, Modifier.padding(start = EDGE, end = EDGE, bottom = 10.dp), style = Type.title.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold))
+        if (titles == null) {
+            Row(Modifier.padding(start = EDGE), horizontalArrangement = Arrangement.spacedBy(CARD_GAP)) {
+                repeat(4) { CardPlaceholder(Modifier.width(posterWidth())) }
+            }
+        } else {
+            RailRow(titles, onOpen)
+        }
+    }
+}
+
+/** The sideways row of posters a [SearchRail] is built from, its own scroll remembered as the list is rebuilt. */
+@Composable
+private fun RailRow(titles: List<Title>, onOpen: (Title) -> Unit) {
+    LazyRow(state = rememberLazyListState(), contentPadding = PaddingValues(horizontal = EDGE), horizontalArrangement = Arrangement.spacedBy(CARD_GAP)) {
+        lazyItems(titles, key = { it.imdb }) { t ->
+            PosterCard(t, { onOpen(t) }, Modifier.width(posterWidth()), sub = subOf(t))
+        }
+    }
+}
+
+/**
+ * A results heading is bold; "Nothing found…" and the like are a quiet note, not a headline — in the middle on an
+ * upright phone ([centred], the owner's choice), as the app's other empty notes are.
+ */
+private fun headingStyle(text: String, centred: Boolean = false) =
+    if (text.startsWith("No")) Type.label.copy(fontWeight = FontWeight.Normal, color = Ink.muted, textAlign = if (centred) TextAlign.Center else TextAlign.Start)
+    else Type.title.copy(fontWeight = FontWeight.Bold)
+
 /* -------------------------------------------------------------- library */
 
-private enum class Shelfs(val label: String) { HISTORY("History"), LATER("My List"), FAVORITE("Favourites") }
+private enum class Shelfs(val label: String) { HISTORY("History"), LATER("My Listing"), FAVORITE("Favourites") }
+
+private enum class LibrarySection(val label: String) { WISHLIST("My Wishlist"), DOWNLOADS("Downloads") }
+
+/**
+ * The Library's two tabs, spread across the width: plain words, the chosen one bright with a line under it
+ * (a little below the word, as wide as it); a red dot by Downloads while one is running.
+ */
+@Composable
+private fun LibraryTabs(on: LibrarySection, running: Boolean, onPick: (LibrarySection) -> Unit) =
+    // The chosen tab's red dot, no line under (the owner's choice); a download running shows green by Downloads.
+    // Only the chosen tab has a dot (the owner's choice); the two sit at the row's far ends.
+    TextTabs(LibrarySection.entries.map { it.label }, on.ordinal, dotAt = on.ordinal, underline = false, ends = true) { onPick(LibrarySection.entries[it]) }
+
+/**
+ * Tabs as plain words spread across the width, the chosen one bright with a red line under it as wide as the word;
+ * a red dot beside the one at [dotAt]. The Library's Wishlist / Downloads, a genre's Movies / Shows.
+ */
+@Composable
+fun TextTabs(labels: List<String>, chosen: Int, dotAt: Int? = null, underline: Boolean = true, busyAt: Int? = null, ends: Boolean = false, onPick: (Int) -> Unit) {
+    // [ends]: the first at the left edge and the last at the right, rather than spread evenly.
+    Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = if (ends) Arrangement.SpaceBetween else Arrangement.SpaceEvenly) {
+        labels.forEachIndexed { i, label ->
+            val on = i == chosen
+            Column(
+                Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max).clip(RoundedCornerShape(4.dp))
+                    .then(Modifier.clickable { onPick(i) }).padding(horizontal = 6.dp, vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, style = Type.title.copy(fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = if (on) Ink.text else Ink.muted))
+                    if (i == dotAt) Box(Modifier.padding(start = 6.dp).size(7.dp).clip(CircleShape).background(Ink.accent))
+                    // Something going on behind a tab not chosen (a download running): a green dot.
+                    else if (i == busyAt) Box(Modifier.padding(start = 6.dp).size(7.dp).clip(CircleShape).background(Ink.download))
+                }
+                if (underline) Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(if (on) Ink.accent else Color.Transparent))
+            }
+        }
+    }
+}
 
 /** Everything played (the only way back to a magnet watched once), and the two saved lists. */
 @Composable
-fun LibraryScreen(watch: Watch, me: Profile, onOpen: (Title) -> Unit, onDownloads: () -> Unit) {
+fun LibraryScreen(watch: Watch, me: Profile, onOpen: (Title) -> Unit, onDownloads: () -> Unit, onFiles: () -> Unit) {
     val downloading by Downloads.live.collectAsState()
+    /** The Library's two halves: what is watched and wanted, and what is on (or coming to) this phone. */
+    // Downloads first (the owner's choice), and back to it whenever something new is sent to download.
+    var section by rememberSaveable { mutableStateOf(LibrarySection.DOWNLOADS) }
+    var seenDownloads by remember { mutableStateOf(downloading.size) }
+    LaunchedEffect(downloading.size) {
+        if (downloading.size > seenDownloads) section = LibrarySection.DOWNLOADS
+        seenDownloads = downloading.size
+    }
+    // Leaving Downloads for the Wishlist locks it again, as leaving the tab does (the owner's choice).
+    LaunchedEffect(section) { if (section != LibrarySection.DOWNLOADS) FilesLock.relock() }
+    if (section == LibrarySection.DOWNLOADS && FilesLock.needed()) {
+        // Behind the code (Settings → Lock): the green lock waits for a tap, then the code sheet comes up (no pad pops up
+        // by itself). Leaving Downloads puts any open pad away, so it never strays over another tab.
+        val shown = LocalShown.current
+        LaunchedEffect(shown) { if (!shown && FilesLock.asking == Tab.LIBRARY) FilesLock.dismiss() }
+        // The same lock as everywhere (the owner's design): in the middle of the screen, the whole page a tap to unlock;
+        // the heading and the Wishlist tab above it still answer.
+        Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().tapToUnlock(Tab.LIBRARY), contentAlignment = Alignment.Center) { LockPrompt("Downloads are locked.") }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                Heading("Library") { FilesButton(onFiles); AddLinkPlus() }
+                LibraryTabs(section, downloading.isNotEmpty()) { section = it }
+            }
+        }
+        return
+    }
+    if (section == LibrarySection.DOWNLOADS) {
+        DownloadsScreen(watch, onBack = null) {
+            Heading("Library") { FilesButton(onFiles); AddLinkPlus() }
+            LibraryTabs(section, downloading.isNotEmpty()) { section = it }
+        }
+        return
+    }
     val stremio by Stremio.connected.collectAsState()
     val stremioLibrary by Stremio.library.collectAsState()
     /** Per profile; the guest is offered nothing it would lose on exit. */
     var stremioLater by remember(me.id) { mutableStateOf(me.isGuest || Kv.get(STREMIO_LATER) != null) }
     val history by History.items.collectAsState()
     val saved by SavedStore.items.collectAsState()
-    var shelf by rememberSaveable { mutableStateOf(Shelfs.HISTORY) }
+    // History's chip is gone (the owner's choice: Home's Continue Watching row has what's part-watched); its list is
+    // kept here in code, unreached. ponytail: finished titles and "From Stremio" have no list now; revisit if missed.
+    var shelf by rememberSaveable(key = "library-shelf") { mutableStateOf(Shelfs.LATER) }
     var menu by remember { mutableStateOf<Item?>(null) }
+    /** Get Batch! on this shelf: the whole list at once ([ListBatchFlow]). */
+    var batching by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
     var releases by remember { mutableStateOf<List<Item>?>(null) }
     // One row per title, however many torrents it was played from: its latest one.
@@ -397,8 +580,9 @@ fun LibraryScreen(watch: Watch, me: Profile, onOpen: (Title) -> Unit, onDownload
         if (shelf == Shelfs.HISTORY) GridCells.Adaptive(340.dp) else POSTER,
         state = rememberLazyGridState(),
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = EDGE, end = EDGE, bottom = 24.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(start = EDGE, end = EDGE, bottom = NAV_CLEARANCE),
+        // Posters take the same tight gap as every other poster grid; History's wide rows keep their own.
+        horizontalArrangement = Arrangement.spacedBy(if (shelf == Shelfs.HISTORY) 10.dp else CARD_GAP),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -407,14 +591,16 @@ fun LibraryScreen(watch: Watch, me: Profile, onOpen: (Title) -> Unit, onDownload
                     if (shelf == Shelfs.HISTORY && items.isNotEmpty()) Tap({ clearing = true }, shape = CircleShape) {
                         Lc(L.drawable.lucide_ic_trash_2, Modifier.padding(8.dp), tint = Ink.muted, size = 20.dp)
                     }
-                    // Downloads live here now, off the tab bar; the dot says one is running.
-                    Tap(onDownloads, shape = CircleShape) {
-                        Box {
-                            Lc(L.drawable.lucide_ic_download, Modifier.padding(8.dp), tint = Ink.muted, size = 22.dp)
-                            if (downloading.isNotEmpty()) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(8.dp).clip(CircleShape).background(Ink.accent))
-                        }
+                    // The whole shelf in one go, up with the page's other actions and the size of them (26dp, the
+                    // folder's): a line of its own under the pills gave one shelf a heading no other page has, and
+                    // the mark alone says it — the sheet it opens is titled.
+                    if (listed.isNotEmpty()) Tap({ batching = true }, shape = CircleShape) {
+                        Lc(L.drawable.lucide_ic_layers, Modifier.padding(6.dp), tint = Ink.download, size = 26.dp)
                     }
+                    FilesButton(onFiles)
+                    AddLinkPlus()
                 }
+                LibraryTabs(section, downloading.isNotEmpty()) { section = it }
                 // Where the history is, the history's sync is offered.
                 if (Stremio.available && !stremio && !stremioLater) {
                     StremioSection(me, onLater = {
@@ -423,13 +609,23 @@ fun LibraryScreen(watch: Watch, me: Profile, onOpen: (Title) -> Unit, onDownload
                     })
                 }
                 if (stremio) Text("✓ Signed in to Stremio — your library and where you stopped are below", Modifier.padding(bottom = 10.dp), style = Type.meta.copy(color = Ink.faint))
-                Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Shelfs.entries.forEach { s -> Chip(s.label, s == shelf, onClick = { shelf = s }) }
+                // Two pills of exactly one size, whichever is active: each takes half of what is left after the
+                // margins, rather than being as wide as its own words — the active pill's words are bolder, and
+                // bolder words are wider, which made My Listing look like the bigger button (the owner caught it).
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Shelfs.entries.filter { it != Shelfs.HISTORY }.forEach { s ->
+                        // A notch taller than a filter chip (the owner's ask): these two are the page's own sections,
+                        // not a choice inside it, and they sit alone on their line.
+                        Chip(s.label, s == shelf, onClick = { shelf = s }, Modifier.weight(1f), wide = true, height = 38.dp)
+                    }
                 }
             }
         }
         if (shelf == Shelfs.HISTORY) {
-            if (items.isEmpty() && fromStremio.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Note("Nothing here yet. Anything you play turns up in this list.", Modifier.padding(top = 16.dp)) }
+            if (items.isEmpty() && fromStremio.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { EmptyNote("Nothing here yet. Anything you play turns up in this list.", Modifier.padding(top = 16.dp)) }
             items(items, key = { it.titleKey }) { item ->
                 HistoryRow(item, sources[item.titleKey] ?: 1, onPlay = {
                     // Played from more than one release: ask which, as Continue watching does.
@@ -443,7 +639,7 @@ fun LibraryScreen(watch: Watch, me: Profile, onOpen: (Title) -> Unit, onDownload
             items(fromStremio, key = { "stremio:${it.imdb}" }) { s -> StremioRow(s) { onOpen(Title(s.imdb, s.kind, s.title, year = s.year)) } }
         } else {
             if (listed.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                Note(if (shelf == Shelfs.LATER) "Titles you add to My List wait here." else "Titles you like collect here.", Modifier.padding(top = 16.dp))
+                EmptyNote(if (shelf == Shelfs.LATER) "Titles you add to My Listing wait here." else "Titles you like collect here.", Modifier.padding(top = 16.dp))
             }
             items(listed, key = { it.imdb }) { t -> PosterCard(t, { onOpen(t) }, sub = subOf(t)) }
         }
@@ -454,9 +650,9 @@ fun LibraryScreen(watch: Watch, me: Profile, onOpen: (Title) -> Unit, onDownload
         Sheet(
             title = name,
             options = listOfNotNull(
-                Option("play", "Resume"),
-                item.imdb?.let { Option("info", "Details") },
-                Option("remove", "Remove from Library", if ((sources[item.titleKey] ?: 1) > 1) "With every release it was played from" else null),
+                Option("play", "Resume", icon = L.drawable.lucide_ic_play),
+                item.imdb?.let { Option("info", "Details", icon = L.drawable.lucide_ic_info) },
+                Option("remove", "Remove from Library", if ((sources[item.titleKey] ?: 1) > 1) "With every release it was played from" else null, icon = L.drawable.lucide_ic_trash_2, iconTint = Ink.danger),
             ),
             selected = null,
             onPick = {
@@ -470,11 +666,15 @@ fun LibraryScreen(watch: Watch, me: Profile, onOpen: (Title) -> Unit, onDownload
             onDismiss = { menu = null },
         )
     }
+    if (batching) ListBatchFlow(shelf.label, listed, watch) { batching = false }
     releases?.let { all -> ReleasesSheet(all, watch) { releases = null } }
     if (clearing) {
         Sheet(
             title = "Clear everything you have played?",
-            options = listOf(Option(true, "Clear all", "Resume points and downloaded subtitles go too"), Option(false, "Cancel")),
+            options = listOf(
+                Option(true, "Clear all", "Resume points and downloaded subtitles go too", icon = L.drawable.lucide_ic_trash_2, iconTint = Ink.danger),
+                Option(false, "Cancel", icon = L.drawable.lucide_ic_x),
+            ),
             selected = null,
             onPick = {
                 if (it) History.clear(watch.engine)
@@ -505,9 +705,10 @@ fun whereLeft(item: Item): String? {
 @Composable
 private fun StremioRow(s: com.torrentviewer.core.Seen, onOpen: () -> Unit) {
     val paused = com.torrentviewer.core.Stremio.library.collectAsState().value.paused.find { it.imdb == s.imdb }
-    Tap(onOpen, Modifier.fillMaxWidth(), RoundedCornerShape(10.dp)) { pressed ->
-        Row(Modifier.background(if (pressed) Ink.surface2 else Ink.surface).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(64.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp))) {
+    Tap(onOpen, Modifier.fillMaxWidth(), RoundedCornerShape(6.dp)) { pressed ->
+        // The poster runs to the card's top, bottom and left edges (the owner's choice: a shorter card); 2 dp on the right.
+        Row((if (pressed) Modifier.background(Ink.surface2) else Modifier.frosted(RoundedCornerShape(6.dp))).padding(end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(88.dp).height(96.dp)) {
                 Artwork("https://images.metahub.space/poster/medium/${s.imdb}/img", s.title, Modifier.fillMaxSize())
                 paused?.let { ProgressLine((it.progress / 100).toFloat(), Modifier.align(Alignment.BottomStart), height = 3.dp) }
             }
@@ -521,7 +722,7 @@ private fun StremioRow(s: com.torrentviewer.core.Seen, onOpen: () -> Unit) {
                 Text(state, Modifier.padding(top = 3.dp), style = Type.meta.copy(color = if (paused == null) Ink.good else Ink.text.copy(alpha = 0.8f)), maxLines = 1)
                 Text(listOfNotNull(s.year?.take(4), "on Stremio").joinToString("  ·  "), Modifier.padding(top = 2.dp), style = Type.meta.copy(fontSize = 12.sp, color = Ink.faint), maxLines = 1)
             }
-            Lc(L.drawable.lucide_ic_chevron_right, tint = Ink.muted, size = 20.dp)
+            Lc(L.drawable.lucide_ic_chevron_right, tint = Ink.muted, size = 22.dp)
         }
     }
 }
@@ -529,9 +730,14 @@ private fun StremioRow(s: com.torrentviewer.core.Seen, onOpen: () -> Unit) {
 /** One title in the Library: its poster with the progress along the foot, where it was left, when, and a menu. */
 @Composable
 private fun HistoryRow(item: Item, releases: Int, onPlay: () -> Unit, onMore: () -> Unit) {
-    Tap(onPlay, Modifier.fillMaxWidth(), RoundedCornerShape(10.dp), onLongClick = onMore) { pressed ->
-        Row(Modifier.background(if (pressed) Ink.surface2 else Ink.surface).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(64.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp))) {
+    Tap(onPlay, Modifier.fillMaxWidth(), RoundedCornerShape(6.dp), onLongClick = onMore) { pressed ->
+        // The poster runs to the card's top, bottom and left edges (the owner's choice: a shorter card). The ⋮'s dots are
+        // a thin line in the middle of a 20dp icon: 4dp at the end keeps them clear of the card's edge.
+        Row(
+            Modifier.background(if (pressed) Ink.surface2 else Ink.surface).padding(end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.width(88.dp).height(96.dp)) {
                 Artwork(remoteArt(item.poster) ?: item.art(), item.label, Modifier.fillMaxSize())
                 if (item.ratio > 0) ProgressLine(item.ratio.toFloat(), Modifier.align(Alignment.BottomStart), height = 3.dp)
             }
@@ -545,10 +751,12 @@ private fun HistoryRow(item: Item, releases: Int, onPlay: () -> Unit, onMore: ()
                     maxLines = 1,
                 )
             }
-            Box(Modifier.size(38.dp).clip(CircleShape).background(Ink.accent), contentAlignment = Alignment.Center) {
-                Lc(L.drawable.lucide_ic_play, tint = Color.White, size = 18.dp)
+            // A bare ▷, no disc behind it (the owner's choice), as on the downloading cards.
+            Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+                Lc(L.drawable.lucide_ic_play, tint = Ink.text, size = 22.dp)
             }
-            Tap(onMore, shape = CircleShape) { Lc(L.drawable.lucide_ic_ellipsis_vertical, Modifier.padding(8.dp), tint = Ink.muted, size = 20.dp) }
+            // Tall tap room above and below, little beside: the card's edge is right there.
+            Tap(onMore, shape = RoundedCornerShape(5.dp)) { Lc(L.drawable.lucide_ic_ellipsis_vertical, Modifier.padding(start = 6.dp, top = 12.dp, bottom = 12.dp), tint = Ink.muted, size = 20.dp) }
         }
     }
 }
@@ -556,7 +764,7 @@ private fun HistoryRow(item: Item, releases: Int, onPlay: () -> Unit, onMore: ()
 /* ------------------------------------------------------------- settings */
 
 @Composable
-fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
+fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAddons: () -> Unit) {
     val settings by SettingsStore.value.collectAsState()
     val profiles by Profiles.list.collectAsState()
     val me = profiles.find { it.id == who.id } ?: who
@@ -580,15 +788,23 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
     /** The page open, by its title; null is the list of them. */
     var page by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
+    /** A setting's ⓘ sheet: its title and full explanation, or null when closed. */
+    var info by remember { mutableStateOf<Pair<String, String>?>(null) }
+    /** The Fusion badge URLs import sheet (Appearance), open or not; hoisted here so it overlays the whole screen. */
+    var showFusionBadges by remember { mutableStateOf(false) }
     val update by Updates.release.collectAsState()
     val appContext = LocalContext.current
-    BackHandler(page != null) { page = null }
+    /** Something to read under Last crash report: looked at again each time the list comes back. */
+    val crashed = remember(page) { CrashGuard.anything(appContext) }
+    BackHandler(page != null && LocalShown.current) { page = null }
     // The list keeps its own place, for coming back to; a page always opens at its top.
     val listScroll = rememberScrollState()
     val pageScroll = rememberScrollState()
     LaunchedEffect(page) { if (page != null) pageScroll.scrollTo(0) }
 
-    Column(Modifier.fillMaxSize().verticalScroll(if (page == null) listScroll else pageScroll).padding(horizontal = EDGE).padding(bottom = 32.dp)) {
+    // Its foot scrolls up clear of the tab bar, as every page's does (the owner's choice).
+    androidx.compose.runtime.CompositionLocalProvider(LocalSettingInfo provides { t, b -> info = t to b }) {
+    Column(Modifier.fillMaxSize().verticalScroll(if (page == null) listScroll else pageScroll).padding(horizontal = EDGE).padding(bottom = NAV_CLEARANCE)) {
         if (page == null) {
             Heading("Settings")
             Field(query, { query = it }, "Search settings", Modifier.fillMaxWidth().padding(bottom = 12.dp), leading = L.drawable.lucide_ic_search)
@@ -597,8 +813,13 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                     // Stays here until it is installed, "Not now" or not: the card is the one that goes away.
                     update?.let { r ->
                         listOf(
-                            Entry(L.drawable.lucide_ic_download, "Update available", "Version ${r.version}  ·  ${bytes(r.size)}", "new version upgrade", Ink.accent) {
-                                downloadUpdate(appContext, r) { watch.notes.tryEmit(it) }
+                            Entry(R.drawable.ic_download, "Update available", "Version ${r.version}  ·  ${bytes(r.size)}", "new version upgrade", Ink.accent) {
+                                // Already fetched in the background: straight to the installer. Still coming: said so.
+                                when {
+                                    Updates.ready.value == r -> Updates.installReady(appContext)
+                                    Updates.progress.value != null -> watch.notes.tryEmit("Still downloading — Install shows at the top when it's ready")
+                                    else -> Updates.download(appContext, r) { watch.notes.tryEmit(it) }
+                                }
                             },
                         )
                     },
@@ -607,26 +828,40 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                         Entry(L.drawable.lucide_ic_users, "Switch profile", "Change to a different profile", onClick = onSwitchProfile),
                     ),
                     listOf(
-                        Entry(L.drawable.lucide_ic_palette, "Appearance", "Theme and home screen genres", "light dark") { page = "Appearance" },
+                        Entry(L.drawable.lucide_ic_house, "Home screen", "Built-in rows, and which addon catalogues show", "metadata tmdb catalog rows") { page = "Home screen" },
+                        Entry(L.drawable.lucide_ic_palette, "Appearance", "Theme, navigation and home screen genres", "light dark pill bar tabs") { page = "Appearance" },
                     ),
                     listOf(
                         Entry(L.drawable.lucide_ic_radio, "Streaming", "Storage, buffer and trackers", "cache magnet") { page = "Streaming" },
-                        Entry(L.drawable.lucide_ic_play, "Playback", "Player, languages and subtitles", "vlc media3 skip intro audio") { page = "Playback" },
-                        Entry(L.drawable.lucide_ic_download, "Downloads", "Network, order and storage", "wi-fi sd card battery") { page = "Downloads" },
+                        Entry(L.drawable.lucide_ic_play, "Playback", "Streaming resolution, languages and subtitles", "vlc media3 skip intro audio resolution quality 720p 1080p 480p stream") { page = "Playback" },
+                        Entry(R.drawable.ic_download, "Downloads", "Network, order and storage", "wi-fi sd card battery") { page = "Downloads" },
+                        Entry(L.drawable.lucide_ic_youtube, "YouTube", "Sign-in and the mini player", "youtube google login sign in account subscriptions tube mini player") { page = "YouTube" },
+                        Entry(L.drawable.lucide_ic_shield, "VPN", "WireGuard: Mullvad, Proton… for this app or the whole phone", "vpn wireguard mullvad proton privacy") { page = "VPN" },
+                        Entry(L.drawable.lucide_ic_globe, "Browser", "Search engine, ads, pop-ups, redirects", "google duckduckgo bing brave ads popups redirects dark cookies") { page = "Browser" },
+                        Entry(L.drawable.lucide_ic_shield, "Secure DNS", "For plugins: look sites up past your provider's blocks", "doh dns over https cloudflare google blocked network") { page = "Secure DNS" },
+                        Entry(L.drawable.lucide_ic_sliders_horizontal, "Preferred download", "What one-tap Download picks: resolution, codec, format…", "720p x265 hevc mkv mp4 quality codec") { page = "Preferred download" },
                     ),
-                    listOf(
+                    listOfNotNull(
+                        // Addons was its own tab; it lives here now (hidden for a kids profile, as the tab was).
+                        if (Kids.on) null else Entry(L.drawable.lucide_ic_puzzle, "Addons", "Stremio addons and CloudStream plugins", "addons sources stremio cloudstream plugins repo repository streams", onClick = onAddons),
                         Entry(L.drawable.lucide_ic_link, "Integrations", "Simkl and MDBList", "tracking watched sync") { page = "Integrations" },
-                        Entry(L.drawable.lucide_ic_key, "Services", "SubDL and TorBox keys", "subtitles api") { page = "Services" },
+                        Entry(L.drawable.lucide_ic_settings, "Services", "SubDL and TorBox keys", "subtitles api") { page = "Services" },
+                        Entry(L.drawable.lucide_ic_sparkles, "AI Search", "Describe a film or show; your AI names it", "ai claude gemini chatgpt openai deepseek openrouter describe") { page = "AI Search" },
                     ),
                     listOf(
                         Entry(L.drawable.lucide_ic_history, "Backup", "Save or restore your library", "export import") { page = "Backup" },
                         Entry(L.drawable.lucide_ic_sparkles, "Welcome tour", "See the first-run tour again", "onboarding") { tourAgain = true },
-                        Entry(L.drawable.lucide_ic_refresh_cw, "Check for updates", "You have version ${BuildConfig.VERSION_NAME}", "new version upgrade") { Updates.checkNow { watch.notes.tryEmit(it) } },
+                        Entry(L.drawable.lucide_ic_refresh_cw, "Check for updates", "You have version ${BuildConfig.VERSION_NAME}", "new version upgrade") {
+                            watch.notes.tryEmit("Checking for a newer build…")
+                            Updates.checkPhoneBuild(BuildConfig.VERSION_CODE, "WatchHub-phone-", force = true) { watch.notes.tryEmit(it) }
+                        },
                     ),
                     listOf(
-                        Entry(L.drawable.lucide_ic_scale, "Legal notice", "Watchly is a media player only", "disclaimer copyright dmca") { page = "Legal notice" },
+                        Entry(L.drawable.lucide_ic_lock, "Lock", "A code before Library and Files", "pin password code private downloads") { page = "Lock" },
+                        Entry(L.drawable.lucide_ic_file_text, "Last crash report", if (crashed) "Something failed — open to read and share it" else "Nothing has gone wrong", "crash error bug log") { page = "Last crash report" },
+                        Entry(L.drawable.lucide_ic_scale, "Legal notice", "WatchHub is a media player only", "disclaimer copyright dmca") { page = "Legal notice" },
                         Entry(L.drawable.lucide_ic_shield, "Privacy policy", "What stays here and what is sent", "data") { page = "Privacy policy" },
-                        Entry(L.drawable.lucide_ic_file_text, "Terms and conditions", "The rules for using Watchly", "agreement licence") { page = "Terms and conditions" },
+                        Entry(L.drawable.lucide_ic_file_text, "Terms and conditions", "The rules for using WatchHub", "agreement licence") { page = "Terms and conditions" },
                     ),
                 ),
                 query,
@@ -643,18 +878,32 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                 style = Type.meta.copy(color = Ink.faint, fontSize = 11.sp),
             )
         } else {
-            Row(Modifier.statusBarsPadding().padding(top = 8.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                RoundIcon(L.drawable.lucide_ic_arrow_left, { page = null })
-                Text(page.orEmpty(), Modifier.padding(start = 12.dp), style = Type.title.copy(fontWeight = FontWeight.Bold))
-            }
+            BackTitle(page.orEmpty(), { page = null }, Modifier.statusBarsPadding().padding(start = 6.dp, end = 6.dp, top = 18.dp, bottom = 14.dp))
         }
 
+        if (page == "Last crash report") Panel {
+            val context = LocalContext.current
+            var report by remember { mutableStateOf(CrashGuard.report(context)) }
+            val text = report
+            if (text == null) EmptyNote("Nothing has gone wrong since this was last cleared.", Modifier.padding(bottom = 18.dp))
+            else {
+                Row(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Chip("Share", false, onClick = {
+                        val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text)
+                        runCatching { context.startActivity(android.content.Intent.createChooser(send, "Share report").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    }, icon = L.drawable.lucide_ic_share_2)
+                    Chip("Clear", false, onClick = { CrashGuard.clear(context); report = null }, icon = L.drawable.lucide_ic_x)
+                }
+                Text(text, Modifier.padding(bottom = 18.dp), style = Type.meta.copy(color = Ink.muted, fontSize = 11.sp))
+            }
+        }
+        if (page == "Lock") Panel { LockSettings { watch.notes.tryEmit(it) } }
         if (page == "Legal notice") Panel { LegalText(com.torrentviewer.core.Legal.NOTICE) }
         if (page == "Privacy policy") Panel { LegalText(com.torrentviewer.core.Legal.PRIVACY) }
         if (page == "Terms and conditions") Panel { LegalText(com.torrentviewer.core.Legal.TERMS) }
 
         if (page == "Integrations") Panel {
-            Text("What you finish here is marked watched on your accounts, and what they have watched shows here. You sign in on each service's own page, so your password never comes to Watchly.", Modifier.padding(bottom = 18.dp), style = Type.meta.copy(color = Ink.faint))
+            Text("What you finish here is marked watched on your accounts, and what they have watched shows here. You sign in on each service's own page, so your password never comes to WatchHub.", Modifier.padding(bottom = 18.dp), style = Type.meta.copy(color = Ink.faint))
             com.torrentviewer.core.WATCH_TRACKERS.forEach { TrackerSection(it) }
         }
 
@@ -666,10 +915,16 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                 profiles.isEmpty() -> "One library on this phone. Add profiles to keep a library, My List and resume points each."
                 else -> "Library, My List and resume points belong to this profile."
             },
+            info = "A profile is a separate library on this phone: its own watch history, My List, resume points and settings. Switch " +
+                "profile swaps all of that over. Guest keeps nothing once the app closes — use it to watch without leaving a trace. " +
+                "Add profiles to give each person, or each taste, their own space.",
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // The avatar and Switch profile on one grey strip, at its two ends (the owner's choice).
+            Row(
+                Modifier.fillMaxWidth().clip(PILL).background(Ink.surface).padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
                 Avatar(me, 44.dp)
-                Spacer(Modifier.width(14.dp))
                 Button(if (profiles.isEmpty()) "Add profiles" else "Switch profile", onSwitchProfile, icon = L.drawable.lucide_ic_users)
             }
         }
@@ -680,6 +935,8 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                 "Profile PIN",
                 if (me.pin != null) "Asked for before this profile opens. Remove it to unlock."
                 else "Four digits, asked for before this profile opens. A lock for a shared phone — not a password.",
+                info = "A four-digit code asked for before this profile opens — a light lock for a shared phone, not real security. " +
+                    "Changing or removing it asks for the current PIN first, so someone holding the phone can't simply lift it.",
             ) {
                 // A lock that anyone holding the phone could lift is no lock: changing or removing it
                 // asks for the PIN there is now.
@@ -687,12 +944,12 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                 val unlocked = !locked || current == me.pin
                 if (locked) {
                     Text("Current PIN", Modifier.padding(bottom = 6.dp), style = Type.overline)
-                    Field(current, { current = it.filter(Char::isDigit).take(4) }, "• • • •", Modifier.widthIn(max = 200.dp).fillMaxWidth(), secret = true, digits = true)
+                    Field(current, { current = it.filter(Char::isDigit).take(4) }, "* * * *", Modifier.fillMaxWidth(), secret = true, digits = true)
                     Text("New PIN", Modifier.padding(top = 14.dp, bottom = 6.dp), style = Type.overline)
                 }
                 // The digits and Set side by side; Remove on its own line, so nothing is cut short on a narrow phone.
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Field(pin, { pin = it.filter(Char::isDigit).take(4) }, "– – – –", Modifier.weight(1f).widthIn(max = 200.dp), secret = true, digits = true)
+                    Field(pin, { pin = it.filter(Char::isDigit).take(4) }, "* * * *", Modifier.weight(1f), secret = true, digits = true)
                     Spacer(Modifier.width(10.dp))
                     Button(if (locked) "Change PIN" else "Set PIN", {
                         when {
@@ -705,7 +962,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                                 watch.notes.tryEmit("PIN set for ${me.name}")
                             }
                         }
-                    }, icon = L.drawable.lucide_ic_lock)
+                    }, Modifier.weight(1f), icon = L.drawable.lucide_ic_lock, tall = true)
                 }
                 if (locked) Button("Remove PIN", {
                     if (unlocked) {
@@ -713,7 +970,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                         current = ""
                         watch.notes.tryEmit("PIN removed")
                     } else watch.notes.tryEmit(if (current.length < 4) "Enter the current PIN to remove it" else "That's not the PIN")
-                }, Modifier.padding(top = 10.dp), icon = L.drawable.lucide_ic_lock_open)
+                }, Modifier.padding(top = 10.dp).fillMaxWidth(), icon = L.drawable.lucide_ic_lock_open, tall = true)
             }
         }
 
@@ -725,59 +982,142 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
         Section(
             "Storage for one film",
             "How much of a film may sit on this phone at once. When it fills, what you've watched is let go to make room. Auto uses the free space, keeping a few GB spare.",
+            info = "While streaming a torrent, WatchHub keeps a rolling window of the film on the phone. This caps that window: once it " +
+                "fills, the parts you've already watched are dropped to make room for what's ahead, so a long film never fills your " +
+                "storage. Auto sizes it to the free space and keeps a few GB spare. It doesn't limit downloads, which are kept in full.",
         ) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                CACHE_CAPS.forEach { mb -> Chip(cacheCapLabel(mb), settings.cacheCapMb == mb, onClick = { set(settings.copy(cacheCapMb = mb)) }) }
+            PipeChoices(CACHE_CAPS.map { it.toString() to cacheCapLabel(it) }, settings.cacheCapMb.toString()) { set(settings.copy(cacheCapMb = it.toInt())) }
+        }
+
+        Section("Cached pages", "Home rows, genres and charts kept on the phone so they open at once. Trimmed on its own; clear it to free space now.",
+            info = "To open instantly, WatchHub keeps the browse lists it has fetched — catalogues, genres, their filtered views and the top " +
+                "charts — on the phone for about a week. It is trimmed automatically at launch (old and least-used lists first), so it never " +
+                "grows without bound. Clearing it now frees that space; the lists simply refetch the next time you open them. It is separate " +
+                "from the film storage above and does not touch your profiles, downloads or addons.",
+        ) {
+            var size by remember { mutableStateOf(com.torrentviewer.core.Kv.metaCacheBytes()) }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (size > 0) com.torrentviewer.core.bytes(size) else "Empty", Modifier.weight(1f), style = Type.meta.copy(color = Ink.muted))
+                Button(
+                    "Clear cached pages",
+                    { com.torrentviewer.core.Kv.clearMetaCache(); com.torrentviewer.core.Meta.clearMemory(); size = 0; watch.notes.tryEmit("Cached pages cleared") },
+                    icon = L.drawable.lucide_ic_trash_2, compact = true,
+                )
             }
         }
 
-        Section("Buffer before playing", "Larger starts slower but is steadier on a weak swarm.") {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(1, 4, 8, 16).forEach { mb -> Chip("$mb MB", settings.prepareMb == mb, onClick = { set(settings.copy(prepareMb = mb)) }) }
-            }
+        Section("Buffer before playing", "Larger starts slower but is steadier on a weak swarm.",
+            info = "How much of a torrent to gather before playback starts. A larger buffer takes a little longer to begin but is steadier " +
+                "on a weak or slow swarm, so it's less likely to pause and rebuffer. A smaller one starts faster on a healthy swarm.",
+        ) {
+            PipeChoices(listOf(1, 4, 8, 16).map { it.toString() to "$it MB" }, settings.prepareMb.toString()) { set(settings.copy(prepareMb = it.toInt())) }
         }
 
-        Section("Extra trackers","Attach public trackers to bare magnet links so they resolve faster.") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("On", settings.addTrackers, onClick = { set(settings.copy(addTrackers = true)) })
-                Chip("Off", !settings.addTrackers, onClick = { set(settings.copy(addTrackers = false)) })
+        // Left out everywhere: tapped ones (red) never show, and a download never picks them.
+        Text("Leave out", style = Type.title.copy(fontWeight = FontWeight.Bold))
+        Text(
+            "Tapped ones never show in sources lists or Search, and downloads never pick them. Careful with \"Not stated\": " +
+                "many plugin links don't say their codec or format.",
+            Modifier.padding(top = 4.dp, bottom = 6.dp), style = Type.meta.copy(color = Ink.faint),
+        )
+        LEAVE_OUT.forEach { (heading, choices) ->
+            Text(heading, Modifier.padding(top = 8.dp, bottom = 6.dp), style = Type.overline.copy(color = Ink.faint))
+            PillRow {
+                choices.forEach { (key, label) ->
+                    val out = key in settings.leaveOut
+                    Chip(label, out, onClick = { set(settings.copy(leaveOut = if (out) settings.leaveOut - key else settings.leaveOut + key)) }, icon = if (out) L.drawable.lucide_ic_x else null, compact = true)
+                }
             }
+        }
+        Spacer(Modifier.height(22.dp))
+        ToggleSection(
+            "Hide torrents under $MIN_SEEDS seeds", "Torrents with $DEAD_SEEDS to ${MIN_SEEDS - 1} seeds are left out of the sources lists and never picked for a download: they rarely finish. A tap under the list still shows them. Under $DEAD_SEEDS seeds they never show.",
+            settings.hideFewSeeds,
+            info = "Seeds are the people sharing a torrent; the more there are, the faster and more reliably it plays. This hides the " +
+                "barely-alive ones (under $MIN_SEEDS seeds) from sources lists and never auto-picks them, since they often stall. You can " +
+                "still reveal them with a tap under the list. The truly dead (under $DEAD_SEEDS) are never shown.",
+        ) { set(settings.copy(hideFewSeeds = it)) }
+        ToggleSection("Extra trackers", "Attach public trackers to bare magnet links so they resolve faster.", settings.addTrackers,
+            info = "Trackers are servers that help a torrent find the people sharing it. Some magnet links carry none or only a few; this " +
+                "attaches a list of well-known public trackers to them so they find peers and start playing sooner. No effect on links " +
+                "that already name their own trackers.",
+        ) {
+            set(settings.copy(addTrackers = it))
         }
         }
 
         if (page == "Playback") Panel {
-        Section("Player","Media3 hands a file it can't play to VLC by itself. VLC from the start plays the most formats and full ASS subtitle styling.") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("Media3", !settings.vlcPlayer, onClick = { set(settings.copy(vlcPlayer = false)) })
-                Chip("VLC", settings.vlcPlayer, onClick = { set(settings.copy(vlcPlayer = true)) })
-            }
+        // What Play picks for a film or an episode, apart from what Download picks (Settings → Preferred download).
+        Section(
+            "Streaming resolution",
+            "What the Play buttons stream: this resolution first, then the nearest found. Auto: 1080p on Wi-Fi, 720p on data.",
+            info = "This is the resolution WatchHub streams at when you press Play or when a title auto-plays. It is separate from " +
+                "the Download resolution, so you can stream high and download light (or the other way round).\n\n" +
+                "It only picks from the resolutions you allow under Preferred download → Resolutions. Within those, Play looks for a " +
+                "source at this resolution; if none is found it takes the nearest one below, then the nearest above, and the sources " +
+                "sheet shows a note when it had to move.\n\n" +
+                "Auto streams 1080p on Wi-Fi and 720p on mobile data, to balance quality against your data allowance.",
+        ) {
+            PipeChoices(com.torrentviewer.core.STREAM_QUALITIES.map { it to it.ifEmpty { "Auto" } }, settings.streamQuality) { set(settings.copy(streamQuality = it)) }
+        }
+        // Tube's own: what a YouTube video opens at (the owner's choice), Auto among them.
+        Section(
+            "YouTube Resolution",
+            "What YouTube videos open at: that resolution, else the nearest below, else above. Auto lets YouTube adapt to the connection.",
+            info = "Sets the resolution YouTube videos start at in WatchHub's mini player. If that exact resolution isn't offered for a " +
+                "video, the nearest one below is used, then the nearest above. Auto hands the choice to YouTube, which adapts the " +
+                "quality up and down as your connection changes — the lightest on data, sharper on Wi-Fi.",
+        ) {
+            PipeChoices(com.torrentviewer.core.TUBE_QUALITIES.map { it to it.ifEmpty { "Auto" } }, settings.tubeQuality) { set(settings.copy(tubeQuality = it)) }
+        }
+        // Two-way choices are switches here, as Grabber's settings are (the owner's choice); three or more stay chips.
+        ToggleSection(
+            "Skip intros automatically",
+            "Where an episode's intro is known, jump past it by itself; off shows a Skip intro button instead. Once per episode — seek back to watch it.",
+            settings.autoSkipIntro,
+            info = "When an episode's intro timing is known, WatchHub jumps past the intro on its own so you go straight into the episode. " +
+                "Turn it off to get a Skip intro button instead, which you tap when you want to. Either way it acts once per episode, so " +
+                "you can always seek back to watch the intro if you'd like.",
+        ) {
+            set(settings.copy(autoSkipIntro = it))
         }
 
-        Section("Skip intro", "Where an episode's intro is known, jump past it by itself instead of showing the Skip intro button. Once per episode — seek back to watch it.") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("Automatically", settings.autoSkipIntro, onClick = { set(settings.copy(autoSkipIntro = true)) })
-                Chip("Show the button", !settings.autoSkipIntro, onClick = { set(settings.copy(autoSkipIntro = false)) })
-            }
+        ToggleSection(
+            "Play in another app",
+            "Opens each video in a player you have on the phone (VLC, MX Player…); WatchHub's own player if none is installed. Resume, Up Next and automatic subtitles work only in WatchHub's player.",
+            settings.playExternal,
+            info = "When on, Play hands the video to another app on your phone — VLC, MX Player, or whatever opens video — through Android's " +
+                "\"Play with\" picker (choose Always to stop it asking each time). If no other player is installed, or the hand-off can't be made, " +
+                "WatchHub plays it in its own player instead.\n\nAn outside player can't report back where you stopped, so Continue Watching's resume " +
+                "point, Up Next and automatic subtitle loading only work when you watch in WatchHub's own player.",
+        ) {
+            set(settings.copy(playExternal = it))
         }
 
-        Section("Languages", "A matching track comes on by itself when a video opens; picking one yourself wins. Online subtitle search looks in the subtitle language.") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Section(
+            "Languages",
+            "A matching track comes on by itself when a video opens; picking one yourself wins. Online subtitle search looks in the subtitle language.",
+            info = "Audio: when a video opens, WatchHub turns on the audio track in this language if the file has one. Subtitles: it turns on " +
+                "a matching subtitle track, and online subtitle searches look in this language first.\n\nThese are only defaults — whatever " +
+                "you choose by hand while watching always wins, and is remembered for that title.",
+        ) {
+            SpreadRow {
                 Chip("Audio: " + if (settings.audioLang.isEmpty()) "file's default" else langName(settings.audioLang), settings.audioLang.isNotEmpty(), onClick = { picking = "audio" })
                 Chip("Subtitles: " + if (settings.subLang.isEmpty()) "off" else langName(settings.subLang), settings.subLang.isNotEmpty(), onClick = { picking = "subs" })
             }
         }
 
-        Section("Subtitle style", "Size, colour and a box behind the words. Media3 shows a change on the next line; VLC from the next video.") {
+        Section(
+            "Subtitle style",
+            "Size, colour and a box behind the words. Media3 shows a change on the next line; VLC (when a file needs it) from the next video.",
+            info = "Sets how subtitles look: their size, and the Yellow and Box switches below. On the default player (Media3) a change " +
+                "shows from the next line of dialogue; on VLC — used only when a file needs it — it shows from the next video you open.",
+        ) {
             val style = settings.subtitles
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SUB_SIZES.keys.forEach { s -> Chip(s.replaceFirstChar(Char::uppercase), style.size == s, onClick = { set(settings.copy(subtitles = style.copy(size = s))) }) }
-            }
-            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("White", !style.yellow, onClick = { set(settings.copy(subtitles = style.copy(yellow = false))) })
-                Chip("Yellow", style.yellow, onClick = { set(settings.copy(subtitles = style.copy(yellow = true))) })
-                Chip("Box behind", style.box, onClick = { set(settings.copy(subtitles = style.copy(box = !style.box))) })
-            }
+            PipeChoices(SUB_SIZES.keys.map { it to it.replaceFirstChar(Char::uppercase) }, style.size) { set(settings.copy(subtitles = style.copy(size = it))) }
         }
+        ToggleSection("Yellow subtitles", "Off for white.", settings.subtitles.yellow, info = "Shows subtitles in yellow instead of white. Yellow can be easier to read over bright or pale scenes; off keeps them white.") { set(settings.copy(subtitles = settings.subtitles.copy(yellow = it))) }
+        ToggleSection("Box behind subtitles", "A dark band behind the words, for bright scenes.", settings.subtitles.box, info = "Puts a dark band behind the subtitle text so it stays readable over bright backgrounds. Off shows the words with no background.") { set(settings.copy(subtitles = settings.subtitles.copy(box = it))) }
         }
 
         if (page == "Services") Panel {
@@ -785,9 +1125,12 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
             "SubDL key",
             if (subdl.isNotEmpty()) "Saved, encrypted on this phone — Find subtitles searches SubDL too. Enter another to replace it."
             else "A free key from subdl.com adds its subtitles to Find subtitles. It stays encrypted on this phone.",
+            info = "SubDL is a subtitle site. Add a free API key from subdl.com and Find subtitles (in the player) searches SubDL as well " +
+                "as your addons, so there's more to choose from in more languages. The key is stored encrypted on this phone and is left " +
+                "out of backups — re-enter it once after a restore.",
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Field(key, { key = it.trim() }, if (subdl.isNotEmpty()) "••••••••••••" else "Your SubDL API key", Modifier.weight(1f), secret = true)
+                Field(key, { key = it.trim() }, if (subdl.isNotEmpty()) "••••••••••••" else "Your SubDL API key", Modifier.weight(1f), secret = true, height = 44.dp)
                 Spacer(Modifier.width(10.dp))
                 Button("Save", {
                     if (key.isEmpty()) watch.notes.tryEmit("Paste your SubDL key first")
@@ -796,18 +1139,24 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                         key = ""
                         watch.notes.tryEmit("SubDL key saved")
                     }
-                }, icon = L.drawable.lucide_ic_key)
+                }, icon = L.drawable.lucide_ic_lock_keyhole)
             }
-            if (subdl.isNotEmpty()) Button("Remove key", {
-                Secrets.setSubdl("")
-                watch.notes.tryEmit("SubDL key removed")
-            }, Modifier.padding(top = 10.dp))
+            if (subdl.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.End) {
+                Button("Remove key", {
+                    Secrets.setSubdl("")
+                    watch.notes.tryEmit("SubDL key removed")
+                })
+            }
         }
 
         Section(
             "TorBox",
             if (torbox.isNotEmpty()) "Releases TorBox has cached say Instant, and play from its servers — no peers to wait for, seek anywhere. Anything else streams from the swarm as before."
             else "With a torbox.app API key, releases TorBox has cached play from its servers instead of from peers. The key is under Settings on torbox.app, and stays encrypted on this phone.",
+            info = "TorBox is a debrid service: it keeps popular releases on its own fast servers. With an API key, any release it has " +
+                "cached plays straight from TorBox instead of from torrent peers — marked Instant, no waiting to connect, and you can " +
+                "seek anywhere at once. Releases it hasn't cached stream from the swarm as usual. The key is stored encrypted on this " +
+                "phone and left out of backups.",
         ) {
             if (torbox.isNotEmpty()) {
                 Text(
@@ -817,7 +1166,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Field(torboxKey, { torboxKey = it.trim() }, if (torbox.isNotEmpty()) "••••••••••••" else "Your TorBox API key", Modifier.weight(1f), secret = true)
+                Field(torboxKey, { torboxKey = it.trim() }, if (torbox.isNotEmpty()) "••••••••••••" else "Your TorBox API key", Modifier.weight(1f), secret = true, height = 44.dp)
                 Spacer(Modifier.width(10.dp))
                 Button("Save", {
                     if (torboxKey.isEmpty()) watch.notes.tryEmit("Paste your TorBox key first")
@@ -826,31 +1175,69 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                         torboxKey = ""
                         watch.notes.tryEmit("TorBox key saved")
                     }
-                }, icon = L.drawable.lucide_ic_key)
+                }, icon = L.drawable.lucide_ic_lock_keyhole)
             }
-            if (torbox.isNotEmpty()) Button("Remove key", {
-                TorBox.setKey("")
-                watch.notes.tryEmit("TorBox key removed")
-            }, Modifier.padding(top = 10.dp))
+            if (torbox.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.End) {
+                Button("Remove key", {
+                    TorBox.setKey("")
+                    watch.notes.tryEmit("TorBox key removed")
+                })
+            }
         }
         }
 
         if (page == "Downloads") Panel {
-        Section("Network", "Wi-Fi only holds a download on mobile data — it waits, and carries on when Wi-Fi is back. Use mobile data on a waiting download to let that one through.") {
-            var wifiOnly by remember { mutableStateOf(Downloads.wifiOnly) }
+        // Each setting here reads title first, then its description, then the control (the owner's ask: the old layout
+        // put the description above the title, so it wasn't clear which was which).
+        Section("Network", "How downloads use the network and the phone.",
+            info = "How downloads use the network and the phone. Wi-Fi only pauses downloads on mobile data and resumes them when Wi-Fi " +
+                "returns (you can still let one through from its row). Download in order fills each file from the start so you can watch while " +
+                "it loads, at some cost in speed. Data saver trims season scans on mobile data. Connections sets how many parts a direct link " +
+                "is pulled over at once — more is faster unless a site refuses. The last chip sets how many files download at once; the rest " +
+                "queue. Allow Background Downloads keeps them going with the screen off, and on phones with an SD card you can save there instead.",
+        ) {
             var sdCard by remember { mutableStateOf(Downloads.sdCard) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("Wi-Fi only", wifiOnly, onClick = { wifiOnly = true; Downloads.wifiOnly = true })
-                Chip("Any network", !wifiOnly, onClick = { wifiOnly = false; Downloads.wifiOnly = false })
+            var wifiOnly by remember { mutableStateOf(Downloads.wifiOnly) }
+            SettingBody("Wi-Fi only", "Wi-Fi only holds a download on mobile data — it waits, and carries on when Wi-Fi is back. Use mobile data on a waiting download to let that one through.") {
+                Toggle(wifiOnly, { wifiOnly = it; Downloads.wifiOnly = it })
             }
             var sequential by remember { mutableStateOf(Downloads.sequential) }
+            SettingBody("Download in order", "Fastest takes pieces from wherever the swarm has them. In order fills each file from the start, so you can watch it while it downloads — but it is slower.") {
+                Toggle(sequential, { sequential = it; Downloads.sequential = it })
+            }
+            // Data saver: on mobile data, season scans check fewer links and stop an episode once its pick is confirmed.
+            var saver by remember { mutableStateOf(Downloads.dataSaver) }
+            SettingBody(
+                "Data saver",
+                "Data saver: on mobile data, a season scan checks only the ${downloadPrefs().quality.ifEmpty { "preferred" }} links, " +
+                    "fewer of them. Every site is still waited for. Wi-Fi isn't affected.",
+            ) { Toggle(saver, { saver = it; Downloads.dataSaver = it }) }
+            // Direct links: how many connections at once, as 1DM's threads.
+            var connections by remember { mutableStateOf(Downloads.connections) }
+            SettingTitle("Connections")
             Text(
-                "Fastest takes pieces from wherever the swarm has them. In order fills each file from the start, so you can watch it while it downloads — but it is slower.",
-                Modifier.padding(top = 14.dp, bottom = 8.dp), style = Type.meta.copy(color = Ink.faint),
+                "Direct links are fetched over several connections at once, each a part of the file — as 1DM does. More is faster; " +
+                    "if a site slows down or refuses, try fewer. Torrents aren't affected.",
+                Modifier.padding(top = 4.dp, bottom = 8.dp), style = Type.meta.copy(color = Ink.faint),
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("Fastest", !sequential, onClick = { sequential = false; Downloads.sequential = false })
-                Chip("In order", sequential, onClick = { sequential = true; Downloads.sequential = true })
+            Box(Modifier.padding(bottom = 20.dp)) {
+                PipeChoices(listOf(1, 8, 16, 32, 64).map { it.toString() to if (it == 1) "1 connection" else "$it" }, connections.toString()) { sel ->
+                    val n = sel.toInt(); connections = n; Downloads.connections = n
+                }
+            }
+            // How many files download at once; the rest queue (the owner's ask: download several without a throttle).
+            var atOnce by remember { mutableStateOf(com.torrentviewer.core.SettingsStore.value.value.simultaneousDownloads) }
+            SettingTitle("Simultaneous downloads")
+            Text(
+                "How many files download at once. The rest wait their turn and start as these finish. More can be faster, " +
+                    "though some sites refuse a phone pulling many files at once.",
+                Modifier.padding(top = 4.dp, bottom = 8.dp), style = Type.meta.copy(color = Ink.faint),
+            )
+            Box(Modifier.padding(bottom = 20.dp)) {
+                PipeChoices(listOf(1, 2, 3, 4, 6).map { it.toString() to "$it" }, atOnce.toString()) { sel ->
+                    val n = sel.toInt(); atOnce = n
+                    com.torrentviewer.core.SettingsStore.value.value.let { com.torrentviewer.core.SettingsStore.save(it.copy(simultaneousDownloads = n)) }
+                }
             }
             // Re-read on return from the system prompt.
             val context = LocalContext.current
@@ -861,10 +1248,37 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
             }
             if (!unrestricted) {
                 Text(
-                    "Battery saving can slow or stop downloads with the screen off. Let Watchly run in the background to keep them going.",
+                    "Battery saving can slow or stop downloads with the screen off. Let WatchHub run in the background to keep them going.",
                     Modifier.padding(top = 14.dp, bottom = 8.dp), style = Type.meta.copy(color = Ink.faint),
                 )
-                Chip("Allow background downloads", false, onClick = { Downloads.askUnrestricted(context) })
+                Solo { m -> Chip("Allow Background Downloads", false, onClick = { Downloads.askUnrestricted(context) }, m, tall = true) }
+            }
+            // Hide finished downloads from the Gallery and file managers (the owner's ask): shown by default, in the shared folder.
+            SettingBody(
+                "Hide downloads",
+                "Keep finished downloads out of the Gallery and hidden from file managers' default view — kept on the phone, " +
+                    "in a dot-folder (.WatchHub) that most file managers show only with “Show hidden” on." +
+                    if (Downloads.busy || watch.phase != Phase.IDLE) " Switchable once nothing is downloading or playing." else "",
+                info = "When on, WatchHub saves finished films and episodes under a hidden folder (.WatchHub) with a .nomedia marker, so " +
+                    "they don't appear in your Gallery or Photos and file managers leave them out of the default listing — they're still on " +
+                    "the phone, reachable by turning on “Show hidden files”.\n\n" +
+                    "Flipping this moves the downloads you already have between the visible folder (Grabber!, shared with the Grabber app) and " +
+                    "the hidden one. The move is instant and reversible, but while hiding is on the Grabber app won't list those files. Off keeps " +
+                    "downloads shown, in the shared Grabber! folder. New downloads follow whichever way this is set.",
+            ) {
+                Toggle(settings.hideDownloads, { on ->
+                    if (Downloads.busy || watch.phase != Phase.IDLE) watch.notes.tryEmit("Finish or stop downloads and playback first.")
+                    else {
+                        set(settings.copy(hideDownloads = on))
+                        com.torrentviewer.core.AppScope.launch {
+                            val moved = Downloads.migrateHidden(on)
+                            watch.notes.tryEmit(
+                                if (on) (if (moved) "Downloads hidden and moved to the hidden folder." else "New downloads will be hidden.")
+                                else (if (moved) "Downloads shown again in the shared folder." else "New downloads will be shown."),
+                            )
+                        }
+                    }
+                })
             }
             if (Downloads.hasCard) {
                 Text(
@@ -872,15 +1286,348 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
                         if (Downloads.busy || watch.phase != Phase.IDLE) " Switchable once nothing is downloading or playing." else "",
                     Modifier.padding(top = 14.dp, bottom = 8.dp), style = Type.meta.copy(color = Ink.faint),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(false to "Phone", true to "SD card").forEach { (card, label) ->
-                        Chip(label, sdCard == card, onClick = {
-                            if (Downloads.busy || watch.phase != Phase.IDLE) watch.notes.tryEmit("Finish or stop downloads and playback first.")
-                            else {
-                                sdCard = card
-                                Downloads.sdCard = card
+                PipeChoices(listOf("phone" to "Phone", "sd" to "SD card"), if (sdCard) "sd" else "phone") { sel ->
+                    val card = sel == "sd"
+                    if (Downloads.busy || watch.phase != Phase.IDLE) watch.notes.tryEmit("Finish or stop downloads and playback first.")
+                    else {
+                        sdCard = card
+                        Downloads.sdCard = card
+                    }
+                }
+            }
+        }
+        }
+
+        if (page == "Preferred download") Panel {
+        Text(
+            "The download buttons on films and episodes pick one release for you: your resolution, or the next one up when it isn't there, a single " +
+                "file before a streaming playlist (HLS), a torrent with 20+ seeds before a thinner one, then your codec, format, subtitles and source, then the lightest. " +
+                "Season downloads pick the same way for each episode. Nothing under 25 MB (trailers, samples) is ever picked.",
+            Modifier.padding(bottom = 18.dp), style = Type.meta.copy(color = Ink.faint),
+        )
+        PipeRow(
+            "Download resolution", listOf("4K" to "4K", "1080p" to "1080p", "720p" to "720p", "480p" to "480p", "360p" to "360p", "240p" to "240p", "144p" to "144p"), settings.dlQuality,
+            info = "The resolution the one-tap Download button grabs on films and episodes, and the one each episode gets in a season download. " +
+                "It is separate from the Streaming resolution (Settings → Playback), so you can stream high and keep lighter files on the phone.\n\n" +
+                "WatchHub looks for a release at this resolution; if none is found it takes the next one up. Only resolutions you allow under " +
+                "Resolutions below are ever picked.",
+        ) { set(settings.copy(dlQuality = it)) }
+        PipeRow(
+            "Codec", listOf("" to "Any", "x265" to "x265 (HEVC)", "x264" to "x264 (AVC)", "AV1" to "AV1"), settings.dlCodec,
+            info = "Which video codec a download prefers. x265 (HEVC) and AV1 make smaller files at the same quality but need a newer phone to " +
+                "play smoothly; x264 (AVC) is the most compatible and plays anywhere. Any lets WatchHub take whichever fits the other rules best.",
+        ) { set(settings.copy(dlCodec = it)) }
+        PipeRow(
+            "Format", listOf("" to "Any", "MKV" to "MKV", "MP4" to "MP4"), settings.dlFormat,
+            info = "The container a download prefers. MP4 plays on almost anything and casts most reliably; MKV holds more (multiple audio and " +
+                "subtitle tracks) but some players and TVs are fussier about it. Any takes whichever fits your other preferences.",
+        ) { set(settings.copy(dlFormat = it)) }
+        PipeRow(
+            "Subtitles", listOf("" to "Any", "subs" to "With subs"), if (settings.dlSubs) "subs" else "",
+            info = "With subs prefers a release that already carries subtitles, so they're saved beside the video. Any ignores subtitles when " +
+                "picking. Either way you can still fetch subtitles separately from a source's ⋮ menu or the player.",
+        ) { set(settings.copy(dlSubs = it == "subs")) }
+        PipeRow(
+            "Source", listOf("" to "Any", "Torrent" to "Torrent", "Link" to "Direct link"), settings.dlSource,
+            info = "Where a download prefers to come from. Direct link starts at once with no seeders to wait on, but links can expire; Torrent " +
+                "keeps working as long as the swarm is healthy. Any lets WatchHub choose, guided by Prefer Direct Links below.",
+        ) { set(settings.copy(dlSource = it)) }
+        // The master set of resolutions WatchHub shows and uses everywhere — each title's Sources list and the season sheet (the owner's ask).
+        OverlineTitle(
+            "Resolutions",
+            info = "The resolutions WatchHub shows you and uses everywhere: in each title's Sources list, in the season-download sheet, and as " +
+                "the pool the Streaming and Download resolutions pick from. Tap the ones you want.\n\n" +
+                "With some chosen, source lists show only those resolutions (sources with no stated resolution are still shown, so the list " +
+                "isn't emptied), and a season download starts set to them. Choose Any to show every resolution and let each download fall to " +
+                "your Download resolution above.\n\n" +
+                "This is only about which resolutions you want to see and keep — it never hides a title, just the releases at resolutions you " +
+                "don't want.",
+            modifier = Modifier.padding(top = 12.dp, bottom = 6.dp),
+        )
+        Text(
+            "Shown in every Sources list and the season sheet. Tap the ones you want; Any shows them all.",
+            Modifier.padding(bottom = 8.dp), style = Type.meta.copy(color = Ink.faint),
+        )
+        SpreadRow {
+            Chip("Any", settings.batchResolutions.isEmpty(), onClick = { set(settings.copy(batchResolutions = emptySet())) })
+            listOf("4K", "1080p", "720p", "480p", "360p", "240p", "144p").forEach { q ->
+                Chip(q, q in settings.batchResolutions, onClick = {
+                    set(settings.copy(batchResolutions = if (q in settings.batchResolutions) settings.batchResolutions - q else settings.batchResolutions + q))
+                })
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        ToggleSection(
+            "Prefer Direct Links",
+            "A direct link downloads at once, with no seeds to wait on: it's taken before a torrent of the same resolution — " +
+                "unless it's over 1.5× the size of the lightest torrent (or its size isn't known while the torrent's is).",
+            settings.dlDirect,
+            info = "When on, a direct link is taken ahead of a torrent at the same resolution, because it starts downloading immediately with no " +
+                "seeders to wait for. The exception: a link bigger than 1.5× the lightest torrent (or whose size is unknown while the torrent's " +
+                "is known) is passed over, so you don't pull a much heavier file just to skip the wait. Off treats links and torrents evenly.",
+        ) { set(settings.copy(dlDirect = it)) }
+        }
+
+        if (page == "AI Search") Panel {
+        Text(
+            "Type a description in Search — “heist film where they enter people's dreams” — and the AI you choose here names " +
+                "what it might be; its guesses show above the usual results. Bring your own key: requests go from this phone " +
+                "straight to that service and are charged to your account there. Descriptions of four words or more are sent; titles aren't.",
+            Modifier.padding(bottom = 18.dp), style = Type.meta.copy(color = Ink.faint),
+        )
+        PrefRow("Service", listOf("" to "Off") + com.torrentviewer.core.AiProvider.entries.map { it.id to it.label }, settings.aiProvider,
+            info = "Picks which AI service powers natural-language search (\"feel-good 90s sci-fi with a twist\"). Off hides AI search. " +
+                "Choosing one reveals a box for that service's API key; search runs on your own key and nothing is sent until you use it.") {
+            set(settings.copy(aiProvider = it, aiModel = ""))
+            com.torrentviewer.core.AiSearch.refresh()
+        }
+        com.torrentviewer.core.AiProvider.of(settings.aiProvider)?.let { p ->
+            var aiKey by remember(p) { mutableStateOf("") }
+            var aiModel by remember(p) { mutableStateOf(settings.aiModel) }
+            var saved by remember(p) { mutableStateOf(com.torrentviewer.core.AiSearch.hasKey(p)) }
+            Section(
+                "${p.label} key",
+                if (saved) "Saved, encrypted on this phone. Enter another to replace it."
+                else "Create one at ${p.keyFrom}. It stays encrypted on this phone.",
+                info = "Your own API key for ${p.label}. AI search runs on this key, so requests go from this phone straight to ${p.label} and " +
+                    "are billed to your account there — WatchHub never sees it. Create a key at ${p.keyFrom}. The key is stored encrypted on " +
+                    "this phone and left out of backups, so you re-enter it once after a restore.",
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Field(aiKey, { aiKey = it.trim() }, if (saved) "••••••••••••" else "Your ${p.label} API key", Modifier.weight(1f), secret = true, height = 44.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Button("Save", {
+                        if (aiKey.isEmpty()) watch.notes.tryEmit("Paste your ${p.label} key first")
+                        else {
+                            com.torrentviewer.core.AiSearch.setKey(p, aiKey)
+                            aiKey = ""
+                            saved = true
+                            watch.notes.tryEmit("${p.label} key saved")
+                        }
+                    }, icon = L.drawable.lucide_ic_lock_keyhole)
+                }
+                if (saved) {
+                    var testing by remember(p) { mutableStateOf(false) }
+                    val testScope = rememberCoroutineScope()
+                    // Side by side, sharing the width.
+                    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(if (testing) "Testing…" else "Test Key", {
+                            if (!testing) {
+                                testing = true
+                                testScope.launch {
+                                    runCatching { com.torrentviewer.core.AiSearch.test(p) }
+                                        .onSuccess { m -> watch.notes.tryEmit("${p.label} key works · $m") }
+                                        .onFailure { e -> watch.notes.tryEmit(e.message ?: "${p.label} didn't answer") }
+                                    testing = false
+                                }
                             }
-                        })
+                        }, Modifier.weight(1f), icon = L.drawable.lucide_ic_check)
+                        Button("Remove Key", {
+                            com.torrentviewer.core.AiSearch.setKey(p, "")
+                            saved = false
+                            watch.notes.tryEmit("${p.label} key removed")
+                        }, Modifier.weight(1f), icon = L.drawable.lucide_ic_trash_2)
+                    }
+                }
+            }
+            Section(
+                "Model",
+                "Leave empty and the app uses ${com.torrentviewer.core.AiSearch.modelInUse(p)} — if the service ever retires it, the app asks " +
+                    "which models your key can use and switches to the newest. Type a model name to use that one instead.",
+                info = "Which model the AI service uses for search. Leave it empty to let WatchHub pick a sensible default and move to a " +
+                    "newer one by itself if that model is ever retired. Type a model name only if you want a specific one your key can use.",
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Field(aiModel, { aiModel = it.trim() }, p.defaultModel, Modifier.weight(1f))
+                    Spacer(Modifier.width(10.dp))
+                    Button("Save", {
+                        set(settings.copy(aiModel = aiModel))
+                        watch.notes.tryEmit(if (aiModel.isEmpty()) "Using ${p.defaultModel}" else "Using $aiModel")
+                    })
+                }
+            }
+        }
+        }
+
+        if (page == "VPN") Panel {
+            Section("VPN", "A WireGuard connection inside the app, from Proton VPN (free or paid), Mullvad or another provider. Android asks once for leave.",
+                info = "Routes WatchHub's traffic through a WireGuard VPN you provide — import a .conf from Proton VPN (free or paid), " +
+                    "Mullvad or another provider. \"Only WatchHub\" keeps the rest of the phone off the VPN. \"Block ads across the phone\" " +
+                    "filters ad and tracker domains for every app; it's off by default and shares the phone's single VPN slot. Android asks " +
+                    "for permission the first time it's switched on.",
+            ) {
+                VpnSettings { watch.notes.tryEmit(it) }
+            }
+        }
+        if (page == "YouTube") Panel {
+            Section("Account", "Signed in, Tube's Home starts with your own subscriptions and downloads can save videos shown only to signed-in accounts. The session stays on this phone.",
+                info = "Sign in to YouTube on Google's own page. Then Tube's Home leads with your real subscriptions, and WatchHub can save " +
+                    "videos YouTube only shows signed-in accounts. The sign-in stays on this phone — nothing leaves it but YouTube's own " +
+                    "requests — and you can sign out here at any time.",
+            ) {
+                YouTubeAccountCard()
+            }
+            ToggleSection("Mini Player", "A video you drop down keeps playing in a strip above the tab bar; drag it anywhere, tap it to open the video again.", TubeSession.miniEnabled,
+                info = "When on, swiping a YouTube video down shrinks it to a small strip that keeps playing above the tab bar while you use " +
+                    "the rest of the app. Drag it anywhere, tap it to reopen the full video, or flick it away to close. Off closes the " +
+                    "video instead of shrinking it.",
+            ) {
+                TubeSession.useMiniPlayer(it)
+            }
+        }
+        if (page == "Browser") Panel {
+            // The Grabber app's browser settings, for the Browser tab.
+            Section("Search Engine", "Where words typed in the Browser's address bar are searched.",
+                info = "Which search engine handles plain words typed into the Browser's address bar; a full web address still opens " +
+                    "directly. Pick whichever you prefer for privacy or results.",
+            ) {
+                var engine by remember { mutableStateOf(Browser.engine) }
+                PipeChoices(Browser.ENGINES.map { it.first to it.first }, engine) { engine = it; Browser.engine = it }
+            }
+            Section("Pages", "How pages behave in the Browser tab.",
+                info = "Per-page behaviour for the Browser tab. Block Ads drops requests to ad and tracker networks. Dark Pages recolours " +
+                    "light sites to match the app's dark theme. Block Pop-ups discards windows a page opens on its own while still letting a " +
+                    "tapped link open a new tab. Block Redirects stops pages jumping to ad or betting sites and offers an Open Anyway bar. " +
+                    "Spot Videos and Files watches what a page loads and offers it to download.",
+            ) {
+                @Composable
+                fun row(title: String, hint: String, get: () -> Boolean, set: (Boolean) -> Unit) {
+                    var on by remember { mutableStateOf(get()) }
+                    Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(title, style = Type.label.copy(fontWeight = FontWeight.SemiBold))
+                            Text(hint, style = Type.meta.copy(color = Ink.faint))
+                        }
+                        Toggle(on, { on = it; set(it) })
+                    }
+                }
+                row("Block Ads", "Drops requests to ad and tracker networks", { Browser.blockAds }, { Browser.blockAds = it })
+                row("Dark Pages", "Shows light websites dark, with the app's dark theme", { Browser.darkPages }, { Browser.darkPages = it })
+                row("Block Pop-ups", "Windows a page opens by itself are dropped; a tapped link to a real page opens in a new tab", { Browser.blockPopups }, { Browser.blockPopups = it })
+                row("Block Redirects", "Stops pages jumping to ad and betting sites; a bar offers Open Anyway", { Browser.blockRedirects }, { Browser.blockRedirects = it })
+                row("Spot Videos and Files", "Watches what pages load and offers it to download", { Browser.sniffMedia }, { Browser.sniffMedia = it })
+            }
+            Section("Ad Blocking", "StevenBlack's and AdGuard's lists of ad, tracker, pop-up and video-ad sites (updated weekly), leftover ad boxes hidden, pop-up ads caught without leaving the page, video ads skipped, and YouTube's ads removed before they play.",
+                info = "WatchHub blocks ads using StevenBlack's and AdGuard's public lists of ad, tracker, pop-up and video-ad sites, " +
+                    "refreshed about once a week. On top of the lists it hides leftover ad boxes, catches pop-up ads without leaving the " +
+                    "page, skips video ads and strips YouTube's ads before they play. Update Now fetches the latest lists straight away.",
+            ) {
+                val count by AdBlock.count.collectAsState()
+                val scope = rememberCoroutineScope()
+                var busy by remember { mutableStateOf(false) }
+                Text(if (count > 0) "${"%,d".format(count)} sites blocked" + (AdBlock.updatedAt().takeIf { it > 0 }?.let { " · updated ${com.torrentviewer.core.ago(it)}" } ?: "") else "Not downloaded yet",
+                    Modifier.padding(bottom = 10.dp), style = Type.label.copy(fontWeight = FontWeight.SemiBold))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    Button(if (busy) "Updating…" else "Update Now", {
+                        if (!busy) { busy = true; scope.launch { runCatching { AdBlock.update() }.onFailure { watch.notes.tryEmit(it.message ?: "Couldn't update the blocklist") }; busy = false } }
+                    }, icon = L.drawable.lucide_ic_refresh_cw, compact = true)
+                }
+            }
+            Section("Browsing Data", "Forget cookies, sign-ins, the cache and history.",
+                info = "Clears the Browser tab's cookies, saved sign-ins, cached files and page history in one step. Use it to sign out of " +
+                    "everything or start fresh; it doesn't touch your WatchHub profiles, addons or downloads.",
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    Button("Clear Browsing Data", { Browser.clearData(); watch.notes.tryEmit("Browsing data cleared") }, icon = L.drawable.lucide_ic_trash_2, compact = true)
+                }
+            }
+        }
+        if (page == "Secure DNS") Panel {
+        Text(
+            "Many internet providers block streaming sites by their names, so plugins find few links or none. Auto (the " +
+                "default) uses your phone's lookup and, for any site it can't find, asks Cloudflare or Google over HTTPS instead — " +
+                "as CloudStream's own setting does. Cloudflare or Google uses that one for every site; Off never does. Only the plugins' traffic is affected.",
+            Modifier.padding(bottom = 18.dp), style = Type.meta.copy(color = Ink.faint),
+        )
+        PrefRow("Provider", com.torrentviewer.mobile.cs.SECURE_DNS, settings.secureDns,
+            info = "How plugins look up site names. Auto uses the phone's own lookup first and only asks Cloudflare or Google over HTTPS " +
+                "for a site the phone can't resolve — this gets past providers that block streaming sites by name, as CloudStream does. " +
+                "Pick Cloudflare or Google to send every lookup there; Off never does. Only the plugins' traffic is affected.",
+        ) {
+            set(settings.copy(secureDns = it))
+            com.torrentviewer.mobile.cs.SecureDns.clear()
+        }
+        }
+
+        if (page == "Home screen") Panel {
+        ToggleSection(
+            "Built-in rows",
+            "The app's own rows — genres from Cinemeta, IMDb charts, TMDB's picks for you, watch orders. Off, Home is " +
+                "only your setup: Continue Watching, My List and your addons' catalogues (Xperience, AIO…) in your addon order.",
+            settings.builtInHome,
+            info = "When on, Home carries WatchHub's own rows — Cinemeta genres, IMDb charts, TMDB's picks for you and watch orders — " +
+                "alongside yours. Turn it off to see only what you set up: Continue Watching, My List and your addons' own catalogues, in " +
+                "your addon order. It changes what Home shows, never what you can search or open.",
+        ) { set(settings.copy(builtInHome = it)) }
+        ToggleSection(
+            "Continue Watching row",
+            "The row of part-watched films and episodes near the top of Home. Off, it's hidden — your progress is still kept, " +
+                "and you can pick titles back up from their own pages or your library.",
+            !settings.hideResume,
+            info = "Shows the Continue Watching row on Home — the titles you've started but not finished, newest first, each resuming where " +
+                "you stopped. Turn it off to keep Home clear of it; nothing is forgotten, and any title still resumes from its own page or " +
+                "from your library.",
+        ) { set(settings.copy(hideResume = !it)) }
+        val addons by Addons.list.collectAsState()
+        val withRows = addons.filter { a -> a.on && a.catalogs.any { !it.required && it.showInHome } }
+        Section(
+            "Addon catalogues on Home",
+            if (withRows.isEmpty()) "None of your addons has a catalogue." else
+                "Hide an addon's rows (HdHub's, PenguPlay's…) and keep its streams. The arrows set the order on Home.",
+            info = "Each switch here hides one addon's catalogue rows from Home without disabling the addon — its streams still show on a " +
+                "title's page. Use it to tidy Home when an addon adds rows you don't browse. The arrows set the order the rows appear in: " +
+                "on a catalogue they move it among its own addon's, on an addon's name they move the whole addon — the same order the " +
+                "Addons tab drags. Your order overrides whatever order the addon itself lists its catalogues in, and a hidden row keeps " +
+                "its place, so switching it back on puts it where it was. Tap an addon's name to fold its list away.",
+        ) {
+            withRows.forEachIndexed { i, a ->
+                val folded = a.rowKey in settings.foldedAddons
+                // The addon's own heading: its name at a readable size, then ↑ ↓ to move the whole addon among the
+                // others — the same order the Addons tab drags, so the two can't disagree — and a chevron at the far
+                // right that folds its catalogues away. A tap anywhere on the row folds it, as the Downloads page's
+                // "On this phone" heading does. Which groups are folded is kept between runs (the owner's ask).
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp)
+                        .clickable(remember { MutableInteractionSource() }, indication = null) {
+                            set(settings.copy(foldedAddons = if (folded) settings.foldedAddons - a.rowKey else settings.foldedAddons + a.rowKey))
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(a.name, Modifier.weight(1f), style = Type.title.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // Over the neighbour shown here, not one place in the whole addon list: an addon without any
+                    // catalogue isn't on this page, and stepping onto it would look like the tap did nothing.
+                    MoveArrows(
+                        canUp = i > 0, canDown = i < withRows.lastIndex,
+                        onUp = { Addons.move(a.url, addons.indexOf(withRows[i - 1]) - addons.indexOf(a)) },
+                        onDown = { Addons.move(a.url, addons.indexOf(withRows[i + 1]) - addons.indexOf(a)) },
+                    )
+                    Lc(
+                        if (folded) L.drawable.lucide_ic_chevron_down else L.drawable.lucide_ic_chevron_up,
+                        Modifier.padding(start = 6.dp), tint = Ink.muted, size = 26.dp,
+                    )
+                }
+                if (!folded) {
+                    // In the viewer's own order, not the addon's — the same order Home draws them in.
+                    val rows = a.catalogs.filter { !it.required && it.showInHome }
+                    val keys = rows.map { a.shelfKey(it) }
+                    val byKey = rows.associateBy { a.shelfKey(it) }
+                    val inOrder = com.torrentviewer.core.orderedKeys(keys, settings.shelfOrder)
+                    inOrder.forEachIndexed { at, key ->
+                        val c = byKey[key] ?: return@forEachIndexed
+                        val shown = key !in settings.hiddenShelves
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("${c.name} · ${com.torrentviewer.core.typeLabel(c.type)}", Modifier.weight(1f), style = Type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            // Within this addon only. A hidden row keeps its place, so switching it back on puts it
+                            // where it was rather than at the end.
+                            MoveArrows(
+                                canUp = at > 0, canDown = at < inOrder.lastIndex,
+                                onUp = { set(settings.copy(shelfOrder = com.torrentviewer.core.movedKey(keys, settings.shelfOrder, key, up = true))) },
+                                onDown = { set(settings.copy(shelfOrder = com.torrentviewer.core.movedKey(keys, settings.shelfOrder, key, up = false))) },
+                            )
+                            Toggle(shown, { on ->
+                                set(settings.copy(hiddenShelves = if (on) settings.hiddenShelves - key else settings.hiddenShelves + key))
+                            })
+                        }
                     }
                 }
             }
@@ -888,49 +1635,215 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit) {
         }
 
         if (page == "Appearance") Panel {
-        Section("Theme", "Light or dark pages, or whichever the phone is set to. The player stays dark either way.") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("system" to "System", "light" to "Light", "dark" to "Dark").forEach { (mode, label) ->
-                    Chip(label, settings.themeMode == mode, onClick = { set(settings.copy(themeMode = mode)) })
+        ToggleSection("Follow the phone's theme", "Light or dark as the phone is set. The player stays dark either way.", settings.themeMode == "system",
+            info = "When on, WatchHub switches between its light and dark looks to match the phone's own setting, including on a schedule the " +
+                "phone runs. Turn it off to pin the app to light or dark yourself with the switch below. The video player stays dark either way.",
+        ) {
+            set(settings.copy(themeMode = if (it) "system" else if (Ink.isDark) "dark" else "light"))
+        }
+        if (settings.themeMode != "system") ToggleSection("Dark theme", "Near-black pages; off for warm paper.", settings.themeMode == "dark",
+            info = "Pins the app to its dark look (near-black pages) when on, or its light look (warm paper) when off. This only shows while " +
+                "\"Follow the phone's theme\" is off; with that on, the phone decides instead.",
+        ) {
+            set(settings.copy(themeMode = if (it) "dark" else "light"))
+        }
+
+        ToggleSection("Plain surfaces", "The same colours throughout, without the frosted grain over cards, sheets, buttons and the tab bar.", settings.plainSurfaces,
+            info = "Turns off the subtle frosted grain WatchHub paints over cards, sheets, buttons and the tab bar, so those surfaces use one " +
+                "flat colour. A cleaner, simpler look that can also feel a touch faster on older phones.",
+        ) {
+            set(settings.copy(plainSurfaces = it))
+        }
+
+        Section("Button Colour", "Play, Watch and the app's other main buttons and highlights: ${settings.accent}.",
+            info = "The accent colour used for Play, Watch and the app's other main buttons and highlights. Pick any of the shades shown; the " +
+                "choice applies everywhere across the app and is saved for this phone.",
+        ) {
+            // Two rows of six: twelve in one would crowd an upright phone.
+            com.torrentviewer.core.ACCENT_SHADES.chunked(6).forEachIndexed { row, shades ->
+            SpreadRow(if (row > 0) Modifier.padding(top = 10.dp) else Modifier) {
+                shades.forEach { (name, argb) ->
+                    val on = settings.accent == name
+                    Tap({ set(settings.copy(accent = name)) }, shape = CircleShape) {
+                        Box(
+                            Modifier.size(38.dp).border(2.dp, if (on) Ink.text else Color.Transparent, CircleShape).padding(4.dp)
+                                .background(Color(argb), CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) { if (on) Lc(L.drawable.lucide_ic_check, tint = if (com.torrentviewer.core.readsDark(argb)) Color(0xFF141414) else Color.White, size = 16.dp) }
+                    }
                 }
+            }
             }
         }
 
-        Section("Genres on the home screen", "Leave all off to build the home screen from what you have watched.") {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                GENRES.forEach { g ->
-                    val on = g in settings.genres
-                    Chip(g, on, icon = if (on) L.drawable.lucide_ic_check else null, onClick = {
-                        set(settings.copy(genres = if (on) settings.genres - g else settings.genres + g))
-                    })
-                }
+        ToggleSection("Black and white pills", "Season tabs, filter pills and resolution rows in plain black and white, turning with the theme.", settings.monoPills,
+            info = "On, the small chosen things — season tabs, filter pills, the resolution rows in a sources sheet — drop the button colour " +
+                "for plain black and white, and turn with the theme: near-white on the dark pages, near-black on the light ones. Play, Watch " +
+                "and the app's other main buttons keep their colour either way.",
+        ) {
+            set(settings.copy(monoPills = it))
+        }
+
+        ToggleSection("Floating tab bar", "A pill that hides as you scroll; off for a bar along the bottom.", settings.navStyle == "pill",
+            info = "On, the tabs sit in a floating pill that tucks away as you scroll down a page and slides back when you scroll up, leaving " +
+                "more room for content. Off, the tabs stay in a fixed bar along the bottom edge the whole time.",
+        ) {
+            set(settings.copy(navStyle = if (it) "pill" else "bar"))
+        }
+
+        ToggleSection("Show every tab", "On: all eight tabs in two rows, as before. Off: six in one row — Files moves into the Library heading, Addons into Settings.", settings.navAllTabs,
+            info = "Off (the default), the bar shows six tabs in a single row — Home, Search, YouTube, Browser, Library and Settings — " +
+                "with Files reachable from the folder icon in the Library heading and Addons from a row here in Settings. On, every tab " +
+                "returns to the bar in two rows, the way it was.",
+        ) {
+            set(settings.copy(navAllTabs = it))
+        }
+        if (settings.navStyle == "bar" && !settings.navAllTabs) ToggleSection("Tab labels", "The word under each icon in the bottom bar. Off for icons only.", settings.navLabels,
+            info = "Shows the name under each icon in the fixed bottom bar. Off leaves just the icons, for a cleaner look. The floating " +
+                "pill is always icons only, so this applies when the bar sits along the bottom (Floating tab bar off).",
+        ) {
+            set(settings.copy(navLabels = it))
+        }
+
+        // Hidden while "Show every tab" is on: the two rows have a slot for all eight, so combining would only leave an
+        // empty square beside the gear (the owner caught it). The choice is kept, not cleared — it applies again as soon
+        // as the bar drops to its one row of six.
+        if (!settings.navAllTabs) ToggleSection("Combine YouTube & Browser", "One tab-bar slot for both; long-press it to switch between them.", settings.navCombineWeb,
+            info = "On, YouTube and Browser share a single slot in the tab bar, freeing room. The slot shows whichever of the two you " +
+                "last opened; press and hold it to switch to the other. Off (the default), each keeps its own slot. It applies only to the " +
+                "six-tab row: with Show every tab on, both keep their own slot, since there's room for all eight.",
+        ) {
+            set(settings.copy(navCombineWeb = it))
+        }
+
+        Section("Tab Bar Look", "Frosted: the bar's own colour with grain. Glass: what scrolls behind shows through, blurred. Gradient: no bar — plain icons over a dark fade.",
+            info = "How the tab bar's background is drawn. Frosted paints the bar in its own colour with the app's subtle grain. Glass lets " +
+                "whatever scrolls behind the bar show through, blurred — this needs Android 12 or later and falls back to Frosted on older phones. " +
+                "Gradient drops the bar's background altogether: the page runs to the bottom edge and the icons sit plainly over it, with a soft " +
+                "black fade rising from the foot of the screen so they stay legible against whatever scrolls past.",
+        ) {
+            BarChoices(NavGlass.CHOICES, NavGlass.CHOICES.indexOf(NavGlass.style)) { NavGlass.choose(NavGlass.CHOICES[it]) }
+        }
+        Section("Active Tab", "The chosen tab in the bottom bar: ${NavActive.style}.",
+            info = "How the tab you're on is marked in the bottom bar — for example a filled pill behind it, an underline, or just a brighter " +
+                "icon. Pick the style you find easiest to read at a glance.",
+        ) {
+            BarChoices(NavActive.CHOICES, NavActive.CHOICES.indexOf(NavActive.style)) { NavActive.choose(NavActive.CHOICES[it]) }
+        }
+        Section("Active Tab Icon", "The chosen tab's icon: in the button colour, or plain white.",
+            info = "Whether the icon of the tab you're on is tinted in your button colour or left plain white. A small touch that pairs with " +
+                "the Active Tab style above.",
+        ) {
+            BarChoices(NavActive.ICONS, NavActive.ICONS.indexOf(NavActive.icon)) { NavActive.chooseIcon(NavActive.ICONS[it]) }
+        }
+        Section("Home hero", "The big picture at the top of Home: ${when (settings.heroStyle) { "stack" -> "Stacked"; "cover" -> "Coverflow"; else -> "Slide" }}.",
+            info = "How the top of Home behaves. Slide is a carousel that moves through several titles by itself and on a swipe. Stacked shows the " +
+                "same titles as a fanned deck you swipe to step through, the next card peeking below. Coverflow centres one poster with its " +
+                "neighbours peeking left and right, gliding as you swipe. All three fold in your \"watch order\" franchises as journeys you can open.",
+        ) {
+            val styles = listOf("slide" to "Slide", "stack" to "Stacked", "cover" to "Coverflow")
+            BarChoices(styles.map { it.second }, styles.indexOfFirst { it.first == settings.heroStyle }.coerceAtLeast(0)) {
+                set(settings.copy(heroStyle = styles[it].first))
             }
+        }
+        ToggleSection("Fade header pictures", "The big pictures at the top of Home and of a title's page fade into the page; off for a clean straight line.", HeaderEdge.fade,
+            info = "On, the large picture at the top of Home and of a title's page melts softly into the page below it. Off, the picture ends " +
+                "on a clean straight edge. Purely a visual preference.",
+        ) {
+            HeaderEdge.choose(it)
+        }
+        ToggleSection("Community quality badges", "Source rows show the fuller coloured chip set — resolution, HDR/DV, codec, audio, source.", settings.qualityChips,
+            info = "Off (the default), each source row shows just the extra quality it names — Dolby Vision, HDR, HEVC — as plain orange text. " +
+                "On, the row shows the fuller set of coloured chips, as Nuvio does: the resolution, dynamic range (DV/HDR/HDR10+), codec " +
+                "(HEVC/AV1/x264), the main audio (Atmos/TrueHD/DTS/DDP) and the source (REMUX/BluRay/WEB/HDTV), each read from the release name.",
+        ) {
+            set(settings.copy(qualityChips = it))
+        }
+        // Only meaningful with the chip set on: strip the plates and show the same labels as plain pipe-separated text.
+        if (settings.qualityChips) ToggleSection(
+            "Plain badges", "Drop the chip backgrounds — the same labels as plain text, their colours kept, separated by pipes.", settings.badgesPlain,
+            info = "With Community quality badges on, this removes the little coloured plates behind each badge. The same labels " +
+                "(resolution, HDR/DV, codec, audio, source) still show, keeping their colours, laid out as plain pipe-separated text.",
+        ) {
+            set(settings.copy(badgesPlain = it))
+        }
+        // Community "Fusion" badge packs (Nuvio's format): while one is on, its pre-styled pictures replace the chips
+        // above on source rows. Only meaningful with the chip set on, so it sits under it. The sheet is hoisted to the
+        // screen's top level (as the other sheets are) so it overlays the whole screen rather than the scrolled panel.
+        if (settings.qualityChips) Section(
+            "Fusion badge URLs",
+            "Import Nuvio-style badge packs; while one is on, their pictures replace the chips above on source rows.",
+            info = "Community badge packs in Nuvio's \"Fusion\" format: each is a JSON file of pre-styled picture badges " +
+                "and the release-name rules that pick them. Import up to three by URL; while a pack is on, a source row " +
+                "shows its matched pictures (resolution, HDR, codec, audio, source) in place of the chips above, and with " +
+                "no pack imported the chips show. The pictures are code and images from whoever made the pack, so only import URLs you trust.",
+        ) {
+            FusionManageButton { showFusionBadges = true }
+        }
+
+        // "Genres on the home screen" is gone from here (the owner's choice); the choice already made still stands.
+        // Read by the lists opened from Home (a genre's, a row's "See all"); kept app-wide, as the phone's taste.
+        var noAnimation by remember { mutableStateOf(com.torrentviewer.core.Kv.global(NO_ANIMATION) == "1") }
+        ToggleSection("No Animation Results", "Cartoons and anime are left out of the genre lists and every row's See all. Animation's own list still shows them.", noAnimation,
+            info = "On, cartoons and anime are left out of the genre lists and every row's \"See all\", so those lists stay live-action. The " +
+                "Animation genre's own list still shows them. This is kept for the whole phone, across profiles.",
+        ) {
+            noAnimation = it
+            com.torrentviewer.core.Kv.setGlobal(NO_ANIMATION, if (it) "1" else null)
         }
         }
 
         if (page == "Backup") Panel {
-        Section("Your library", "History, resume points, lists, settings, searches and intro marks as one file. Downloads are not in it — they are files on this phone.") {
+        Section(
+            "Everything",
+            "Every profile, your settings, addons, CloudStream repos and plugins, YouTube sign-in, My List, history and " +
+                "resume points, searches, home genres and intro marks — all in one file. Left out: your downloads (files on " +
+                "this phone) and your API/debrid keys (kept in the phone's secure keystore, so re-enter those once).",
+            info = "Back up writes one JSON file holding every profile, your settings, addons, CloudStream repos and plugins, YouTube " +
+                "sign-in, My List, history and resume points, searches, home genres and intro marks — everything but your downloaded files " +
+                "and your API/debrid keys (those live in the phone's secure keystore, so you re-enter them once after a restore). Restore " +
+                "reads such a file back; reopen the app afterwards to finish applying it. Keep the file safe — it carries your sign-ins.",
+        ) {
             val context = LocalContext.current
             val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
                 uri ?: return@rememberLauncherForActivityResult
-                runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(Backup.export().toByteArray()) } }
+                runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(Backup.exportAll().toByteArray()) } }
                     .onSuccess { watch.notes.tryEmit("Backup saved") }
                     .onFailure { watch.notes.tryEmit("Couldn't write the backup: ${it.message}") }
             }
             val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 uri ?: return@rememberLauncherForActivityResult
                 runCatching {
-                    // A backup is kilobytes; anything far larger is not one.
+                    // A full backup is still well under a megabyte; cap the read so a wrong pick can't fill memory.
                     val text = context.contentResolver.openInputStream(uri)?.use { String(it.readNBytesCompat(8 shl 20)) } ?: error("Couldn't read that file")
-                    Backup.restore(text)
-                }.onSuccess { watch.notes.tryEmit("Restored $it parts of the library") }
+                    val n = Backup.restore(text)
+                    // These stores live in the phone app, not in core, so reload them here too; the rest reloaded in restore().
+                    runCatching { com.torrentviewer.mobile.cs.CsStore.load() }
+                    runCatching { Tube.load() }
+                    n
+                }.onSuccess { watch.notes.tryEmit("Restored $it parts — reopen the app to finish applying") }
                     .onFailure { watch.notes.tryEmit(it.message ?: "Couldn't restore that backup") }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button("Back up", { save.launch("watchly-backup-${java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())}.json") }, icon = L.drawable.lucide_ic_download)
-                Button("Restore", { open.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }, icon = L.drawable.lucide_ic_history)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Button("Back up", { save.launch("watchhub-backup-${java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())}.json") }, Modifier.weight(1f), icon = R.drawable.ic_download)
+                Button("Restore", { open.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }, Modifier.weight(1f), icon = L.drawable.lucide_ic_history)
             }
         }
+        }
+    }
+    }
+
+    // The Fusion badge URLs import sheet (Appearance → Fusion badge URLs), over the whole screen as every other sheet.
+    if (showFusionBadges) FusionBadgesSheet(watch) { showFusionBadges = false }
+
+    // The ⓘ next to any setting: its full explanation, up from the bottom as every other sheet.
+    info?.let { (t, b) ->
+        BottomSheet(t, onDismiss = { info = null }) {
+            Text(
+                b,
+                Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 10.dp).navigationBarsPadding(),
+                style = Type.body.copy(color = Ink.muted, lineHeight = 22.sp),
+            )
         }
     }
 
@@ -1053,7 +1966,7 @@ fun StremioSection(me: Profile, onLater: (() -> Unit)? = null) {
     val hint = when {
         connected -> "Signed in${email?.takeIf { me.id == Stremio.profileId }?.let { " as $it" }.orEmpty()} — your Stremio library and where you stopped are here, My List is your library there, and what you finish is marked watched."
         me.isGuest -> "Your Stremio library, Continue Watching and addons here. As Guest it's forgotten when the app closes."
-        else -> "Your Stremio library, Continue Watching and addons here, kept in step both ways. Sign in on Stremio's own page — your password never comes to Watchly."
+        else -> "Your Stremio library, Continue Watching and addons here, kept in step both ways. Sign in on Stremio's own page — your password never comes to WatchHub."
     }
     val body: @Composable () -> Unit = {
         val c = code
@@ -1095,20 +2008,21 @@ fun StremioSection(me: Profile, onLater: (() -> Unit)? = null) {
                     changed++
                 }, Modifier.padding(top = 10.dp).fillMaxWidth(), icon = L.drawable.lucide_ic_link)
             }
-            c != null -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button("Open Stremio", { runCatching { browser.openUri(c.uriComplete) } }, icon = L.drawable.lucide_ic_link, primary = true)
-                Button("Cancel", { job?.cancel() })
+            // The buttons share the card's width.
+            c != null -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button("Open Stremio", { runCatching { browser.openUri(c.uriComplete) } }, Modifier.weight(1f), icon = L.drawable.lucide_ic_link, primary = true)
+                Button("Cancel", { job?.cancel() }, Modifier.weight(1f))
             }
-            else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            else -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // The card's heading already says Stremio, and a dialog is narrow: "Not now" was cut to "Not …".
-                Button(if (onLater != null) "Sign in" else "Sign in to Stremio", ::connect, icon = L.drawable.lucide_ic_link, primary = true)
-                onLater?.let { Button("Not now", it) }
+                Button(if (onLater != null) "Sign in" else "Sign in to Stremio", ::connect, Modifier.weight(1f), icon = L.drawable.lucide_ic_link, primary = true, tall = true)
+                onLater?.let { Button("Not now", it, Modifier.weight(1f)) }
             }
         }
         note?.let { Text(it, Modifier.padding(top = 8.dp), style = Type.meta.copy(color = Ink.faint)) }
     }
-    if (onLater == null) Section("Stremio account", hint, body)
-    else Column(Modifier.fillMaxWidth().padding(bottom = 14.dp).background(Ink.surface, RoundedCornerShape(12.dp)).padding(16.dp)) {
+    if (onLater == null) Section("Stremio account", hint, content = body)
+    else Column(Modifier.fillMaxWidth().padding(bottom = 14.dp).background(Ink.surface, RoundedCornerShape(8.dp)).padding(CARD)) {
         Text("Bring your Stremio library", style = Type.title.copy(fontWeight = FontWeight.Bold))
         Text(hint, Modifier.padding(top = 4.dp, bottom = 12.dp), style = Type.meta.copy(color = Ink.faint))
         body()
@@ -1122,7 +2036,7 @@ fun StremioSection(me: Profile, onLater: (() -> Unit)? = null) {
  * Install button, which opens here), then switch, order or remove each. Order is the order asked.
  */
 @Composable
-fun AddonsScreen(watch: Watch) {
+fun AddonsScreen(watch: Watch, onBack: (() -> Unit)? = null) {
     val addons by Addons.list.collectAsState()
     var link by rememberSaveable { mutableStateOf("") }
     var adding by remember { mutableStateOf(false) }
@@ -1141,32 +2055,50 @@ fun AddonsScreen(watch: Watch) {
             adding = false
         }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = EDGE).padding(bottom = 32.dp)) {
-        Heading("Addons")
+    // Stremio addons, or CloudStream plugins: two kinds of source, one tab.
+    var plugins by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = EDGE).padding(bottom = NAV_CLEARANCE)) {
+        // Reached from Settings now: a back arrow to return there (as a tab, on wide screens, it keeps the plain title).
+        if (onBack != null) BackTitle("Addons", onBack, Modifier.statusBarsPadding().padding(top = 18.dp, bottom = 10.dp)) else Heading("Addons")
+        // End to end: each the page's margin from its edge, the space between them.
+        // On an upright phone the two share the width, half each (as Search's Titles / Streams); elsewhere side by side.
+        val half = isPortraitPhone()
+        Row(if (half) Modifier.fillMaxWidth().padding(bottom = 16.dp) else Modifier.padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Chip("Stremio Addons", !plugins, onClick = { plugins = false }, if (half) Modifier.weight(1f) else Modifier, tall = true)
+            Chip("CloudStream", plugins, onClick = { plugins = true }, if (half) Modifier.weight(1f) else Modifier, tall = true)
+        }
+        if (plugins) {
+            PluginsSection(watch)
+            return@Column
+        }
         Text(
-            "Streams, subtitles and extra catalogues come from addons — public ones, your debrid service's, or your own media server's. Watchly comes with none.",
+            "Streams, subtitles and extra catalogues come from addons — public ones, your debrid service's, or your own media server's. WatchHub comes with none.",
             Modifier.padding(bottom = 18.dp), style = Type.meta.copy(color = Ink.faint),
         )
         Group("Add an addon") {
             Column(Modifier.padding(bottom = 18.dp)) {
                 Field(link, { link = it.trim() }, "https://…/manifest.json", Modifier.fillMaxWidth(), onSubmit = ::add, leading = L.drawable.lucide_ic_link)
-                Button(if (adding) "Adding…" else "Add addon", ::add, Modifier.padding(top = 10.dp).fillMaxWidth(), icon = L.drawable.lucide_ic_plus, primary = true)
+                Button(if (adding) "Adding…" else "Add addon", ::add, Modifier.padding(top = 10.dp).fillMaxWidth(), icon = L.drawable.lucide_ic_plus, primary = true, tall = true)
                 Text(
-                    "Or tap Install on an addon's site and pick Watchly.",
+                    "Or tap Install on an addon's site and pick WatchHub.",
                     Modifier.padding(top = 10.dp), style = Type.meta.copy(color = Ink.faint, fontSize = 12.sp),
                 )
             }
         }
         if (addons.isEmpty()) {
             Text("No addons yet", Modifier.padding(start = 4.dp, top = 6.dp, bottom = 10.dp), style = Type.overline.copy(color = Ink.faint))
-            Note("Add one to find streams for every film and episode. Without any, only links you paste in Search will play.")
+            EmptyNote("Add one to find streams for every film and episode. Without any, only links you paste in Search will play.")
             return@Column
         }
         // Stremio's list: a search over what is installed, and a pill per type they serve.
         var query by rememberSaveable { mutableStateOf("") }
         var type by rememberSaveable { mutableStateOf<String?>(null) }
         val types = addons.flatMap { a -> a.resources.flatMap { it.types } + a.catalogs.map { it.type } }.distinct()
-        Field(query, { query = it }, "Search installed addons", Modifier.fillMaxWidth(), leading = L.drawable.lucide_ic_search)
+        Field(
+            query, { query = it }, "Search installed addons", Modifier.fillMaxWidth(), leading = L.drawable.lucide_ic_search,
+            // The same shape as the main Search field (both a fixed 50.dp pill): a clear-✕ so it reads as one input, not a shorter one.
+            trailing = { if (query.isNotEmpty()) Tap({ query = "" }, shape = CircleShape) { Lc(L.drawable.lucide_ic_x, Modifier.padding(4.dp), tint = Ink.muted, size = 24.dp) } },
+        )
         Row(Modifier.padding(top = 12.dp, bottom = 14.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("All · ${addons.size}", type == null, onClick = { type = null })
             types.forEach { t -> Chip(com.torrentviewer.core.typeLabel(t), type == t, onClick = { type = t }) }
@@ -1175,7 +2107,7 @@ fun AddonsScreen(watch: Watch) {
             (query.isBlank() || a.name.contains(query.trim(), ignoreCase = true)) &&
                 (type == null || a.resources.any { type in it.types } || a.catalogs.any { it.type == type })
         }
-        if (shown.isEmpty()) Note("No installed addon matches.")
+        if (shown.isEmpty()) EmptyNote("No installed addon matches.")
         shown.forEach { a ->
             val at = addons.indexOf(a)
             AddonCard(a, first = at == 0, last = at == addons.lastIndex, onRemoved = { watch.notes.tryEmit("Uninstalled ${a.name}") })
@@ -1191,9 +2123,9 @@ fun AddonsScreen(watch: Watch) {
 private fun AddonCard(a: com.torrentviewer.core.Addon, first: Boolean, last: Boolean, onRemoved: () -> Unit) {
     val m = remember(a.manifest) { runCatching { org.json.JSONObject(a.manifest) }.getOrNull() }
     val types = remember(a) { (a.resources.flatMap { it.types } + a.catalogs.map { it.type }).distinct().joinToString(", ") { com.torrentviewer.core.typeLabel(it) } }
-    Column(Modifier.padding(bottom = 12.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Ink.surface).padding(16.dp)) {
+    Column(Modifier.padding(bottom = 12.dp).fillMaxWidth().clip(RoundedCornerShape(9.dp)).frosted(RoundedCornerShape(9.dp)).padding(CARD)) {
         Row(verticalAlignment = Alignment.Top) {
-            Box(Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).background(Ink.text.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(52.dp).clip(RoundedCornerShape(6.dp)).background(Ink.text.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {
                 Lc(L.drawable.lucide_ic_puzzle, tint = Ink.muted, size = 24.dp)
                 m?.optString("logo")?.takeIf { it.startsWith("http") }?.let { Artwork(it, a.name, Modifier.fillMaxSize(), fill = false) }
             }
@@ -1214,17 +2146,12 @@ private fun AddonCard(a: com.torrentviewer.core.Addon, first: Boolean, last: Boo
         // The host only: the rest of the link can be the viewer's own key.
         Text(a.host, Modifier.padding(top = 8.dp), style = Type.meta.copy(color = Ink.faint, fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Tap({ Addons.remove(a.url); onRemoved() }, Modifier.weight(1f), RoundedCornerShape(24.dp)) { pressed ->
-                Box(
-                    Modifier.fillMaxWidth().height(46.dp).border(1.dp, Ink.text.copy(alpha = 0.3f), RoundedCornerShape(24.dp))
-                        .background(Ink.text.copy(alpha = if (pressed) 0.12f else 0f)),
-                    contentAlignment = Alignment.Center,
-                ) { Text("Uninstall", style = Type.label.copy(fontWeight = FontWeight.SemiBold, color = Ink.muted)) }
-            }
-            Spacer(Modifier.width(8.dp))
-            Chip(if (a.on) "On" else "Off", a.on, onClick = { Addons.toggle(a.url) })
-            if (!first) Tap({ Addons.move(a.url, -1) }, shape = CircleShape) { Lc(L.drawable.lucide_ic_chevron_up, Modifier.padding(8.dp), tint = Ink.muted, size = 20.dp) }
-            if (!last) Tap({ Addons.move(a.url, 1) }, shape = CircleShape) { Lc(L.drawable.lucide_ic_chevron_down, Modifier.padding(8.dp), tint = Ink.muted, size = 20.dp) }
+            // Switches (the owner's choice): installed — off uninstalls it — and on or paused.
+            LabeledToggle("Installed", true, { on -> if (!on) { Addons.remove(a.url); onRemoved() } })
+            Spacer(Modifier.weight(1f))
+            LabeledToggle("On", a.on, { Addons.toggle(a.url) })
+            if (!first) Tap({ Addons.move(a.url, -1) }, shape = CircleShape) { Lc(L.drawable.lucide_ic_chevron_up, Modifier.padding(8.dp), tint = Ink.muted, size = 22.dp) }
+            if (!last) Tap({ Addons.move(a.url, 1) }, shape = CircleShape) { Lc(L.drawable.lucide_ic_chevron_down, Modifier.padding(8.dp), tint = Ink.muted, size = 22.dp) }
         }
     }
 }
@@ -1239,7 +2166,7 @@ private fun Group(title: String, content: @Composable () -> Unit) {
 /** The card itself. */
 @Composable
 private fun Panel(content: @Composable () -> Unit) {
-    Column(Modifier.padding(bottom = 22.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Ink.surface).padding(start = 16.dp, end = 16.dp, top = 18.dp)) { content() }
+    Column(Modifier.padding(bottom = 22.dp).fillMaxWidth().clip(RoundedCornerShape(9.dp)).frosted(RoundedCornerShape(9.dp)).padding(start = CARD, end = CARD, top = CARD + 2.dp)) { content() }
 }
 
 /** One line of the settings list; [words] are what else it answers to in the search. */
@@ -1252,13 +2179,13 @@ private class Entry(@androidx.annotation.DrawableRes val icon: Int, val title: S
 private fun SettingsList(groups: List<List<Entry>>, query: String) {
     val q = query.trim()
     val shown = if (q.isEmpty()) groups else listOf(groups.flatten().filter { it.matches(q) }).filter { it.isNotEmpty() }
-    if (shown.isEmpty()) Text("No settings match", Modifier.padding(start = 4.dp, bottom = 12.dp), style = Type.meta.copy(color = Ink.faint))
+    if (shown.isEmpty()) EmptyNote("No settings match", Modifier.padding(start = 4.dp, bottom = 12.dp))
     shown.forEach { group ->
-        Column(Modifier.padding(bottom = 12.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Ink.surface).padding(vertical = 4.dp)) {
+        Column(Modifier.padding(bottom = 12.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).frosted(RoundedCornerShape(12.dp)).padding(vertical = 4.dp)) {
             group.forEach { e ->
-                Tap(e.onClick, Modifier.fillMaxWidth(), RoundedCornerShape(12.dp)) {
+                Tap(e.onClick, Modifier.fillMaxWidth(), RoundedCornerShape(8.dp)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(Ink.text.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(38.dp).clip(RoundedCornerShape(6.dp)).background(Ink.text.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {
                             Lc(e.icon, tint = e.tint ?: Ink.text, size = 18.dp)
                         }
                         Column(Modifier.padding(start = 14.dp)) {
@@ -1304,7 +2231,7 @@ private fun TrackerSection(t: com.torrentviewer.core.Tracker) {
             // By its domain, from Google's favicon service, as the review sites are.
             Artwork(
                 "https://www.google.com/s2/favicons?sz=64&domain=${t.site}", t.name,
-                Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)), scale = androidx.compose.ui.layout.ContentScale.Fit, fill = false,
+                Modifier.size(38.dp).clip(RoundedCornerShape(6.dp)), scale = androidx.compose.ui.layout.ContentScale.Fit, fill = false,
             )
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(t.name, style = Type.body.copy(fontWeight = FontWeight.SemiBold))
@@ -1334,10 +2261,116 @@ private fun TrackerSection(t: com.torrentviewer.core.Tracker) {
     }
 }
 
+/** Opens the full-explanation sheet for a setting; set up once by [SettingsScreen], read by every [InfoDot]. */
+private val LocalSettingInfo = androidx.compose.runtime.staticCompositionLocalOf<(String, String) -> Unit> { { _, _ -> } }
+
+/** A small ⓘ beside a setting's name: tapped, it opens a sheet explaining what the setting does in full (the owner's ask). */
 @Composable
-private fun Section(title: String, hint: String, content: @Composable () -> Unit) {
+private fun InfoDot(title: String, info: String) {
+    val open = LocalSettingInfo.current
+    Tap({ open(title, info) }, Modifier.semantics { contentDescription = "About $title" }, CircleShape) {
+        Lc(L.drawable.lucide_ic_info, Modifier.padding(start = 6.dp, end = 2.dp, top = 2.dp, bottom = 2.dp), tint = Ink.faint, size = 17.dp)
+    }
+}
+
+/** A setting's bold title with an ⓘ when [info] is given, so the short excerpt stays and the full story is a tap away. */
+@Composable
+private fun SettingTitle(name: String, info: String? = null, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Text(name, style = Type.title.copy(fontWeight = FontWeight.Bold))
+        if (info != null) InfoDot(name, info)
+    }
+}
+
+/**
+ * A setting that reads title-first (the owner's ask): the bold title and its control share the top row, the description
+ * close below. For settings whose description would otherwise sit above the title and read as the one before it.
+ */
+@Composable
+private fun SettingBody(title: String, hint: String, info: String? = null, control: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 18.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            SettingTitle(title, info, Modifier.weight(1f))
+            control()
+        }
+        Text(hint, Modifier.padding(top = 4.dp), style = Type.meta.copy(color = Ink.faint))
+    }
+}
+
+/** A small over-line header (for sub-sections inside a page) with an optional ⓘ. */
+@Composable
+private fun OverlineTitle(name: String, info: String? = null, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Text(name, style = Type.overline.copy(color = Ink.faint))
+        if (info != null) InfoDot(name, info)
+    }
+}
+
+/** A single row of pills that scrolls sideways when they don't fit, instead of wrapping onto more rows (the owner's ask). */
+@Composable
+private fun PillRow(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    Row(
+        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
+}
+
+/** One preference: its name (and an optional ⓘ), then a chip per value, the chosen one lit. */
+@Composable
+private fun PrefRow(name: String, options: List<Pair<String, String>>, chosen: String, info: String? = null, onPick: (String) -> Unit) {
+    // Pipe-separated words, like every other chooser in Settings (the owner's ask: no pills anywhere).
+    SettingTitle(name, info, Modifier.padding(bottom = 10.dp))
+    Box(Modifier.padding(bottom = 20.dp)) { PipeChoices(options, chosen, onPick) }
+}
+
+/**
+ * The streaming and download filters shown as plain words split by thin pipes instead of pills (the owner's ask):
+ * `720p | 480p | 360p`, the chosen word lit in the accent colour. Packed from the left and scrolling sideways.
+ */
+@Composable
+private fun PipeChoices(options: List<Pair<String, String>>, chosen: String, onPick: (String) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        options.forEachIndexed { i, (value, label) ->
+            if (i > 0) Text("|", Modifier.padding(horizontal = 12.dp), style = Type.label.copy(color = Ink.faint))
+            val on = chosen == value
+            Text(
+                label,
+                Modifier.clip(RoundedCornerShape(6.dp)).clickable { onPick(value) }.padding(vertical = 6.dp, horizontal = 2.dp),
+                style = Type.label.copy(color = if (on) Ink.accent else Ink.muted, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium),
+                maxLines = 1, softWrap = false,
+            )
+        }
+    }
+}
+
+/** A filter row as pipe-split words: its name (and an optional ⓘ), then [PipeChoices]. A drop-in for [PrefRow] where pills aren't wanted. */
+@Composable
+private fun PipeRow(name: String, options: List<Pair<String, String>>, chosen: String, info: String? = null, onPick: (String) -> Unit) {
+    SettingTitle(name, info, Modifier.padding(bottom = 10.dp))
+    Box(Modifier.padding(bottom = 20.dp)) { PipeChoices(options, chosen, onPick) }
+}
+
+/** An on/off setting: its name and what it does on the left (with an optional ⓘ), the switch on the right. */
+@Composable
+private fun ToggleSection(title: String, hint: String, checked: Boolean, info: String? = null, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            SettingTitle(title, info)
+            Text(hint, Modifier.padding(top = 4.dp), style = Type.meta.copy(color = Ink.faint))
+        }
+        Toggle(checked, onChange)
+    }
+}
+
+@Composable
+private fun Section(title: String, hint: String, info: String? = null, content: @Composable () -> Unit) {
     Column(Modifier.padding(bottom = 22.dp)) {
-        Text(title, style = Type.title.copy(fontWeight = FontWeight.Bold))
+        SettingTitle(title, info)
         Text(hint, Modifier.padding(top = 4.dp, bottom = 12.dp), style = Type.meta.copy(color = Ink.faint))
         content()
     }
@@ -1425,12 +2458,12 @@ private fun Picker(
             }
             if (!managing) Tile("Guest", onGuest) { Avatar(GUEST, 96.dp) }
             if (!managing && profiles.size < 6) Tile("Add profile", onAdd) {
-                Box(Modifier.size(96.dp).background(Ink.surface, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) { Lc(L.drawable.lucide_ic_plus, tint = Ink.muted, size = 36.dp) }
+                Box(Modifier.size(96.dp).background(Ink.surface, CircleShape), contentAlignment = Alignment.Center) { Lc(L.drawable.lucide_ic_plus, tint = Ink.muted, size = 36.dp) }
             }
         }
         Spacer(Modifier.height(36.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (profiles.isNotEmpty()) Button(if (managing) "Done" else "Manage", onManage, icon = if (managing) L.drawable.lucide_ic_check else L.drawable.lucide_ic_pencil)
+            if (profiles.isNotEmpty()) Button(if (managing) "Done" else "Manage", onManage, Modifier.width(210.dp), icon = if (managing) L.drawable.lucide_ic_check else L.drawable.lucide_ic_user_round, faint = true, iconSize = 28.dp, textSize = 17.sp, tall = true)
             if (onCancel != null && !managing) Button("Back", onCancel)
         }
     }
@@ -1438,15 +2471,16 @@ private fun Picker(
 
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.Badge(icon: Int) {
-    Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).size(26.dp).clip(RoundedCornerShape(7.dp)).background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
-        Lc(icon, tint = Color.White, size = 14.dp)
+    // In the middle of the round avatar (the owner's choice): at a corner, the circle cut it off.
+    Box(Modifier.align(Alignment.Center).size(38.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+        Lc(icon, tint = Color.White, size = 18.dp)
     }
 }
 
 @Composable
 private fun Tile(name: String, onClick: () -> Unit, face: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(100.dp)) {
-        Tap(onClick, shape = RoundedCornerShape(12.dp)) { Box { face() } }
+        Tap(onClick, shape = CircleShape) { Box { face() } }
         Text(name, Modifier.padding(top = 10.dp), style = Type.label.copy(color = Ink.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -1485,10 +2519,10 @@ private fun Editor(profile: Profile?, canCancel: Boolean, onSave: (String, Strin
             Text("ICON", Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 10.dp), style = Type.overline)
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 EMOJI_ICONS.forEach { a ->
-                    Tap({ icon = a }, Modifier.size(54.dp), RoundedCornerShape(12.dp)) {
+                    Tap({ icon = a }, Modifier.size(54.dp), RoundedCornerShape(8.dp)) {
                         Box {
                             AvatarImage(a, colorOf(colour), 54.dp)
-                            if (a == icon) Box(Modifier.matchParentSize().border(3.dp, Ink.accent, RoundedCornerShape(12.dp)))
+                            if (a == icon) Box(Modifier.matchParentSize().border(3.dp, Ink.accent, RoundedCornerShape(8.dp)))
                         }
                     }
                 }
@@ -1526,18 +2560,28 @@ private fun Editor(profile: Profile?, canCancel: Boolean, onSave: (String, Strin
             // A profile not saved yet has no id to keep a connection under.
             if (profile != null && Stremio.available) Box(Modifier.fillMaxWidth().padding(top = 24.dp)) { StremioSection(profile) }
         }
-        Button("Save", { onSave(name, icon, colour, kids) }, Modifier.fillMaxWidth().padding(top = 20.dp), icon = L.drawable.lucide_ic_check, primary = true)
-        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (canCancel) Button("Cancel", onCancel)
-            if (profile != null) Button("Delete profile", onDelete, icon = L.drawable.lucide_ic_trash_2)
+        // Save, Cancel and Delete on one row (the owner's choice); the delete is just the bin and "Profile" — no "Delete"
+        // word, the bin says it.
+        Row(Modifier.fillMaxWidth().padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button("Save", { onSave(name, icon, colour, kids) }, Modifier.weight(1f), icon = L.drawable.lucide_ic_check, primary = true, compact = true)
+            if (canCancel) Button("Cancel", onCancel, Modifier.weight(1f), compact = true)
+            if (profile != null) Button("Profile", onDelete, Modifier.weight(1f), icon = L.drawable.lucide_ic_trash_2, compact = true)
         }
     }
 }
 
+/**
+ * A locked profile's PIN, and nothing else on the page (the owner's choice): the phone's back returns to Who's
+ * watching, where Guest opens without one.
+ */
 @Composable
 private fun PinPad(profile: Profile, onOk: () -> Unit, onBack: () -> Unit) {
+    BackHandler { onBack() }
     var pin by remember { mutableStateOf("") }
     var wrong by remember { mutableStateOf(false) }
+    // Focused as it opens, so the green cursor blinks between the stars and the keypad comes up at once.
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { repeat(6) { kotlinx.coroutines.delay(70); runCatching { focus.requestFocus() } } }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Avatar(profile, 96.dp)
         Text(profile.name, Modifier.padding(top = 14.dp), style = Type.display)
@@ -1553,8 +2597,21 @@ private fun PinPad(profile: Profile, onOk: () -> Unit, onBack: () -> Unit) {
                     pin = ""
                 }
             }
-        }, "• • • •", Modifier.width(200.dp), secret = true, digits = true)
-        Spacer(Modifier.height(20.dp))
-        Button("Back", onBack)
+        }, "* * * *", Modifier.width(220.dp), secret = true, digits = true, bare = true, focus = focus)
+    }
+}
+
+/**
+ * The ↑ ↓ pair that moves one row of a list a place at a time (Settings → Home: an addon among the addons, a
+ * catalogue among its addon's). An arrow with nowhere to go is drawn faint and does nothing, rather than vanishing —
+ * the rows then keep the same shape down the list.
+ */
+@Composable
+private fun MoveArrows(canUp: Boolean, canDown: Boolean, onUp: () -> Unit, onDown: () -> Unit) {
+    Tap({ if (canUp) onUp() }, shape = CircleShape) {
+        Lc(L.drawable.lucide_ic_chevron_up, Modifier.padding(6.dp), tint = if (canUp) Ink.text else Ink.faint.copy(alpha = 0.35f), size = 22.dp)
+    }
+    Tap({ if (canDown) onDown() }, shape = CircleShape) {
+        Lc(L.drawable.lucide_ic_chevron_down, Modifier.padding(6.dp), tint = if (canDown) Ink.text else Ink.faint.copy(alpha = 0.35f), size = 22.dp)
     }
 }

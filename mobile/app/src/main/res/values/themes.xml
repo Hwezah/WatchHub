@@ -1,7 +1,9 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- AppCompat, not plain Material: the Cast device chooser is a dialog themed from the activity,
          and with no AppCompat colorPrimary it read #0 and crashed ("background can not be translucent"). -->
-    <style name="Theme.Watchly" parent="Theme.AppCompat.NoActionBar">
+    <!-- Material Components (itself AppCompat underneath): CloudStream plugins open their settings as
+         Material bottom sheets, which refuse to inflate under a plain AppCompat theme. -->
+    <style name="Theme.Watchly" parent="Theme.MaterialComponents.NoActionBar">
         <item name="colorPrimary">#141414</item>
         <item name="colorPrimaryDark">@android:color/black</item>
         <item name="colorAccent">#E50914</item>
@@ -11,5 +13,26 @@
         <!-- Android 12+ would put the app icon up first; black and empty, so the animated splash is the only one seen. -->
         <item name="android:windowSplashScreenBackground" tools:targetApi="31">@android:color/black</item>
         <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@android:color/transparent</item>
+    </style>
+
+    <!-- The "Cast to" device chooser is a MediaRouter dialog, stock light by default. It picks up the theme named by
+         the mediaRouteTheme attribute on the Cast button's context, so this dark, red-accented theme makes the chooser
+         (and the connecting/volume panels) match WatchHub. Opaque background on purpose — a translucent one crashes it. -->
+    <style name="ThemeOverlay.Watchly.MediaRouter" parent="Theme.MediaRouter">
+        <item name="colorPrimary">#141414</item>
+        <item name="colorPrimaryDark">@android:color/black</item>
+        <item name="colorAccent">#E50914</item>
+        <item name="android:colorBackground">#1C1C1C</item>
+        <item name="android:windowBackground">#1C1C1C</item>
+        <item name="android:textColorPrimary">#FFFFFFFF</item>
+        <item name="android:textColorSecondary">#B3FFFFFF</item>
+        <item name="mediaRouteButtonTint">#FFFFFFFF</item>
+    </style>
+
+    <!-- The AppCompat context the off-screen Cast button lives in, carrying mediaRouteTheme to the chooser dialog. -->
+    <style name="Theme.Watchly.CastButton" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorPrimary">#141414</item>
+        <item name="colorAccent">#E50914</item>
+        <item name="mediaRouteTheme">@style/ThemeOverlay.Watchly.MediaRouter</item>
     </style>
 </resources>

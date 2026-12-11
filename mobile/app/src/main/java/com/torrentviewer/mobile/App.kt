@@ -1,6 +1,7 @@
 package com.torrentviewer.mobile
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -10,6 +11,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.annotation.DrawableRes
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -21,6 +27,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,11 +38,14 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import com.torrentviewer.mobile.NavBar.measuredBy
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -43,6 +54,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -60,14 +73,20 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -105,25 +124,46 @@ import com.torrentviewer.core.titleOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.withContext
 import com.composables.icons.lucide.R as L
 
+/**
+ * The tabs, in the order the nav lays them out: two rows of four. Browser, YouTube and Files are announced, not built
+ * yet ([ComingSoon]); each gets its own plan with the owner before it does anything.
+ */
 enum class Tab(val label: String, @DrawableRes val icon: Int) {
     HOME("Home", L.drawable.lucide_ic_house),
     SEARCH("Search", L.drawable.lucide_ic_search),
-    ADDONS("Addons", L.drawable.lucide_ic_puzzle),
+    YOUTUBE("YouTube", L.drawable.lucide_ic_youtube),
+    BROWSER("Browser", L.drawable.lucide_ic_globe),
     LIBRARY("Library", L.drawable.lucide_ic_library),
+    FILES("Files", L.drawable.lucide_ic_folder),
+    ADDONS("Addons", L.drawable.lucide_ic_puzzle),
     SETTINGS("Settings", L.drawable.lucide_ic_settings),
 }
 
 /** A kids profile has no say in where streams come from. */
 private fun tabs() = Tab.entries.filter { it != Tab.ADDONS || !Kids.on }
 
+/**
+ * The tabs the bottom bar shows. Compact (the default): Files and Addons move out — Files into the Library heading,
+ * Addons into Settings — leaving six in one row. [allTabs] (Settings → Appearance → Show every tab): all of them, in
+ * two rows, as it was.
+ */
+private fun navTabs(allTabs: Boolean, combineWeb: Boolean = false) = tabs()
+    .filter { allTabs || (it != Tab.FILES && it != Tab.ADDONS) }
+    // Combined: the two web tabs share one slot, so drop whichever the slot isn't currently showing.
+    .filter { !combineWeb || (it != Tab.YOUTUBE && it != Tab.BROWSER) || it == NavWebSlot.slot }
+
 /** What is stacked over the tabs: a title, a whole shelf, or the downloads (reached from Library). */
 sealed interface Page {
     data class Detail(val title: Title) : Page
     data class Catalog(val shelf: Shelf) : Page
     data object Downloads : Page
+    // Files and Addons were their own tabs; now they open as pages, from the Library heading and from Settings.
+    data object Files : Page
+    data object Addons : Page
     data object WatchOrders : Page
     data class WatchOrder(val order: com.torrentviewer.core.WatchOrder) : Page
     data class Person(val id: Int, val name: String) : Page
@@ -134,10 +174,76 @@ private fun keyOf(index: Int, page: Page) = when (page) {
     is Page.Detail -> "detail:$index:${page.title.imdb}"
     is Page.Catalog -> "shelf:$index:${page.shelf.key}"
     Page.Downloads -> "downloads:$index"
+    Page.Files -> "files:$index"
+    Page.Addons -> "addons:$index"
     Page.WatchOrders -> "orders:$index"
     is Page.WatchOrder -> "order:$index:${page.order.id}"
     is Page.Person -> "person:$index:${page.id}"
     is Page.Top -> "top:$index"
+}
+
+/**
+ * Where the viewer is — the tab, and each tab's open pages — kept outside the screen: by the process, so a new
+ * activity (Android rebuilt it, the app was left with Back) opens on the same page; and on disk, so an app Android
+ * closed in the background comes back there too. Home's rows and scroll, while the process lives.
+ */
+internal object Nav {
+    var tab by mutableStateOf(Tab.HOME)
+    val stacks = androidx.compose.runtime.mutableStateMapOf<Tab, androidx.compose.runtime.snapshots.SnapshotStateList<Page>>()
+    val home = HomeState()
+    /** The disk's copy has been read into [stacks] (once a process). */
+    var restored = false
+}
+
+private const val NAV_KEY = "phone:nav"
+
+/**
+ * A page as a line on disk: what reopens it. A title by its id (its page loads the rest); a person, a chart. A shelf
+ * or a watch order isn't kept: it would need its whole list, and the page under it is a fine place to land.
+ */
+private fun pageJson(page: Page): org.json.JSONObject? = when (page) {
+    is Page.Detail -> org.json.JSONObject().put("t", "detail").put("imdb", page.title.imdb).put("kind", page.title.kind).put("type", page.title.type)
+        .put("title", page.title.title).put("year", page.title.year).put("poster", page.title.poster).put("backdrop", page.title.backdrop)
+    is Page.Person -> org.json.JSONObject().put("t", "person").put("id", page.id).put("name", page.name)
+    is Page.Top -> org.json.JSONObject().put("t", "top").put("kind", page.kind)
+    Page.Downloads -> org.json.JSONObject().put("t", "downloads")
+    Page.WatchOrders -> org.json.JSONObject().put("t", "orders")
+    // Reopen fresh from their heading; not worth keeping across a restart.
+    is Page.Catalog, is Page.WatchOrder, Page.Files, Page.Addons -> null
+}
+
+private fun pageOf(o: org.json.JSONObject): Page? = runCatching {
+    fun str(k: String) = o.optString(k).takeIf { it.isNotEmpty() && !o.isNull(k) }
+    when (o.optString("t")) {
+        "detail" -> Page.Detail(
+            Title(
+                o.getString("imdb"), o.getString("kind"), o.optString("title"), year = str("year"), poster = str("poster"), backdrop = str("backdrop"),
+                type = str("type") ?: if (o.getString("kind") == "movie") "movie" else "series",
+            ),
+        )
+        "person" -> Page.Person(o.getInt("id"), o.optString("name"))
+        "top" -> Page.Top(o.getString("kind"))
+        "downloads" -> Page.Downloads
+        "orders" -> Page.WatchOrders
+        else -> null
+    }
+}.getOrNull()
+
+private fun saveNav() = runCatching {
+    val tabs = org.json.JSONObject()
+    Nav.stacks.forEach { (t, pages) -> tabs.put(t.name, org.json.JSONArray(pages.mapNotNull(::pageJson))) }
+    Kv.setGlobal(NAV_KEY, org.json.JSONObject().put("tab", Nav.tab.name).put("pages", tabs).toString())
+}
+
+private fun loadNav() = runCatching {
+    val o = org.json.JSONObject(Kv.global(NAV_KEY) ?: return@runCatching)
+    Nav.tab = runCatching { Tab.valueOf(o.getString("tab")) }.getOrDefault(Tab.HOME)
+    val tabs = o.optJSONObject("pages") ?: return@runCatching
+    tabs.keys().forEach { name ->
+        val t = runCatching { Tab.valueOf(name) }.getOrNull() ?: return@forEach
+        val a = tabs.getJSONArray(name)
+        Nav.stacks[t] = mutableStateListOf<Page>().apply { (0 until a.length()).mapNotNull { pageOf(a.getJSONObject(it)) }.forEach(::add) }
+    }
 }
 
 /** The profile opened last on this phone, so a phone with one owner never asks. */
@@ -156,6 +262,10 @@ private fun open(profile: Profile) {
     Kv.useProfile(profile.id, profile.isGuest)
     com.torrentviewer.core.SettingsStore.load()
     History.load()
+    // The Tube tab's subscriptions, history and Watch Later are this profile's own.
+    Tube.load()
+    // Older builds' downloads into the Grabber! folders, once — after History, so Continue Watching follows them.
+    Downloads.moveOldDownloads()
     SavedStore.load()
     Stremio.load(profile.id, profile.isGuest)
     com.torrentviewer.core.WATCH_TRACKERS.forEach { it.load(profile.id, profile.isGuest) }
@@ -188,8 +298,17 @@ const val DOWNLOADS_LINK = "watchly://downloads"
 
 @Composable
 fun App(watch: Watch, incoming: MutableState<Uri?>) {
+    // Tighter margins on an upright phone, followed as it turns.
+    val tight = isPortraitPhone()
+    androidx.compose.runtime.SideEffect { Room.tight = tight }
     val settings by SettingsStore.value.collectAsState()
     val dark = darkFor(settings.themeMode, isSystemInDarkTheme())
+    // The shade picked in Settings → Appearance, live: everything reading Ink.accent redraws with it.
+    androidx.compose.runtime.SideEffect { Ink.accent = androidx.compose.ui.graphics.Color(com.torrentviewer.core.accentShade(settings.accent)) }
+    // Settings → Appearance → Plain surfaces: the grain off everywhere, live.
+    androidx.compose.runtime.SideEffect { Ink.plain = settings.plainSurfaces }
+    // Settings → Appearance → Black and white pills: the small choices drop the accent and turn with the theme, live.
+    androidx.compose.runtime.SideEffect { Ink.mono = settings.monoPills }
     val activity = LocalActivity.current as? ComponentActivity
     // Live, for the setting and the system's own switch; the player keeps its dark while it is up.
     LaunchedEffect(dark) { if (watch.phase != Phase.PLAYING) activity?.applyTheme(dark) }
@@ -213,15 +332,28 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
         who?.let(Kids::use)
     }
     var switching by remember { mutableStateOf(false) }
-    var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
-    val pages = remember { mutableStateListOf<Page>() }
+    // One read of the settings, so the nav style and its tab/label choices all come from the same snapshot below.
+    val settings by SettingsStore.value.collectAsState()
+    // Each tab its own stack of pages: going to another tab and back finds the title you had open still there; leaving
+    // the app and coming back does too ([Nav]).
+    if (!Nav.restored) {
+        Nav.restored = true
+        if (Nav.stacks.isEmpty()) loadNav()
+    }
+    var tab by Nav::tab
+    val stacks = Nav.stacks
+    val pages = stacks.getOrPut(tab) { mutableStateListOf() }
     val holder = rememberSaveableStateHolder()
-    val home = remember { HomeState() }
+    val home = Nav.home
+    // Written down whenever the tab or a page changes.
+    LaunchedEffect(Unit) {
+        androidx.compose.runtime.snapshotFlow { Nav.tab to Nav.stacks.mapValues { it.value.toList() } }.collect { saveNav() }
+    }
 
     fun pop() {
         val i = pages.lastIndex
         if (i < 0) return
-        holder.removeState(keyOf(i, pages[i]))
+        holder.removeState(tab.name + "/" + keyOf(i, pages[i]))
         pages.removeAt(i)
     }
 
@@ -254,7 +386,14 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
     // An addon's YouTube or outside link: whichever app takes it.
     LaunchedEffect(Unit) {
         watch.opens.collect { link ->
-            runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(link))) }
+            // A web page (a source that insists on one): the app's own Browser, in a tab of its own (the owner's choice) —
+            // YouTube and other apps' links still go to their apps.
+            val web = link.startsWith("http", true) && !Regex("(?i)(youtube\\.com|youtu\\.be)/").containsMatchIn(link)
+            if (web) {
+                Browser.newTab()
+                Browser.go(link)
+                tab = Tab.BROWSER
+            } else runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(link))) }
                 .onFailure { watch.notes.tryEmit("No app here can open that link") }
         }
     }
@@ -265,6 +404,8 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
     var sendAll by remember { mutableStateOf(false) }
     /** A stremio:// link that wants to add an addon, until the viewer says yes or no. */
     var pendingAddon by remember { mutableStateOf<String?>(null) }
+    /** A magnet or .torrent another app handed over: streamed or downloaded, as the viewer picks. */
+    var captured by remember { mutableStateOf<String?>(null) }
 
     // Another app handed us a torrent, or an addon page's Install button a stremio:// link,
     // or the TV's QR page its watchly:// link asking for the addons.
@@ -291,11 +432,24 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
             sendAll = uri.getQueryParameter("all") == "1"
             return@LaunchedEffect
         }
-        if (!isTorrentSource(raw)) return@LaunchedEffect
-        val path = runCatching { withContext(Dispatchers.IO) { watch.engine.importSource(raw) } }
-            .getOrElse { return@LaunchedEffect watch.fail(it.message ?: "Couldn't read that file.") }
-        val item = History.put(Item(path, titleOf(raw), System.currentTimeMillis()))
-        watch.resume(item)
+        if (!isTorrentSource(raw)) {
+            // A web page shared to WatchHub (Instagram, TikTok, a browser): a site yt-dlp knows gets its grab sheet
+            // straight away; any other page opens in the Browser, where its video is grabbed and a login can be made.
+            if (raw.startsWith("http", ignoreCase = true)) {
+                if (Media.looksLikeSite(raw)) PageGrab.grab(raw)
+                else {
+                    // Shared in to download: the page opens even behind the lock, so grabbing is never blocked (the owner's ask).
+                    FilesLock.allowShareOnce()
+                    Browser.newTab()
+                    Browser.go(raw)
+                    clearPages()
+                    tab = Tab.BROWSER
+                }
+            }
+            return@LaunchedEffect
+        }
+        // Asked first: stream it now, or keep it with the app's own torrent downloader.
+        captured = raw
     }
 
     // Before anything else, for everyone, whatever they already have here, and again whenever the
@@ -311,7 +465,19 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
 
     // After the terms: nothing is asked of GitHub until they are accepted.
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
-    LaunchedEffect(Unit) { com.torrentviewer.core.Updates.check(appContext, BuildConfig.VERSION_NAME, "Watchly-phone-", BuildConfig.DEBUG) }
+    // Every push builds a new phone APK: offered here as soon as it's out (see Updates.checkPhoneBuild).
+    LaunchedEffect(Unit) { com.torrentviewer.core.Updates.checkPhoneBuild(BuildConfig.VERSION_CODE, "WatchHub-phone-") }
+    // And every 5 minutes while the app is in front (the owner's choice, as the Folio app does), so a build that finishes
+    // while it's open is fetched and offered without leaving it.
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        while (true) {
+            kotlinx.coroutines.delay(5 * 60_000L)
+            if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+                com.torrentviewer.core.Updates.checkPhoneBuild(BuildConfig.VERSION_CODE, "WatchHub-phone-")
+            }
+        }
+    }
 
     // The tour, once, on a fresh install: anyone with a library or a profile already knows the app.
     var toured by remember { mutableStateOf(Kv.global(TOURED) != null || Profiles.list.value.isNotEmpty() || History.items.value.isNotEmpty()) }
@@ -347,62 +513,307 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
 
     val openTitle: (Title) -> Unit = { pages.add(Page.Detail(it)) }
     val openOrder: (com.torrentviewer.core.WatchOrder) -> Unit = { pages.add(Page.WatchOrder(it)) }
+    // Every tab visited stays composed underneath — hidden, not thrown away — and pages open over them, so going
+    // back (or to another tab and back) finds it as it was left: its rows loaded, its scroll, what was typed.
+    val visited = remember { mutableStateListOf(tab) }
+    if (tab !in visited) visited.add(tab)
     val body: @Composable () -> Unit = {
-        val top = pages.lastOrNull()
-        if (top != null) {
-            holder.SaveableStateProvider(keyOf(pages.lastIndex, top)) {
-                when (top) {
-                    is Page.Detail -> DetailScreen(top.title, watch, onOrder = openOrder, onOpen = openTitle, onPerson = { pages.add(Page.Person(it.id, it.name)) }, onBack = ::pop)
-                    is Page.Person -> PersonScreen(top.id, top.name, onOpen = openTitle, onBack = ::pop)
-                    is Page.Top -> TopScreen(top.kind, onOpen = openTitle, onBack = ::pop)
-                    is Page.Catalog -> CatalogScreen(top.shelf, onOpen = openTitle, onBack = ::pop)
-                    Page.Downloads -> DownloadsScreen(watch, onBack = ::pop)
-                    Page.WatchOrders -> WatchOrdersScreen(onOpen = openOrder, onBack = ::pop)
-                    is Page.WatchOrder -> WatchOrderScreen(top.order, onOpen = openTitle, onBack = ::pop)
-                }
-            }
-        } else {
-            // Tabs slide in from the side they sit on: Settings from the right of Home, Home from the left of it.
-            AnimatedContent(
-                tab,
-                transitionSpec = {
-                    val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
-                    (slideInHorizontally(tween(280)) { it * dir } + fadeIn(tween(280))) togetherWith
-                        (slideOutHorizontally(tween(280)) { -it * dir / 3 } + fadeOut(tween(200)))
-                },
-                label = "tabs",
-            ) { t ->
-                holder.SaveableStateProvider(t.name) {
-                    when (t) {
-                        Tab.HOME -> HomeScreen(home, watch, me, onOpen = openTitle, onShelf = { pages.add(Page.Catalog(it)) }, onTop = { pages.add(Page.Top(it)) }, onOrders = { pages.add(Page.WatchOrders) }, onOrder = openOrder, onProfile = { switching = true })
-                        Tab.SEARCH -> SearchScreen(watch, onOpen = openTitle)
-                        Tab.ADDONS -> AddonsScreen(watch)
-                        Tab.LIBRARY -> LibraryScreen(watch, me, onOpen = openTitle, onDownloads = { pages.add(Page.Downloads) })
-                        Tab.SETTINGS -> SettingsScreen(watch, me, onSwitchProfile = { switching = true })
+        // Every tab visited, and every page opened on it, stays composed — hidden, not thrown away — so going back
+        // (a page, or a tab) finds things as they were left: rows loaded, scroll, season chosen, what was typed.
+        Box(Modifier.fillMaxSize()) {
+            visited.forEach { t ->
+                key(t) {
+                    val stack = stacks.getOrPut(t) { mutableStateListOf() }
+                    val active = t == tab
+                    // The Browser's tab without the fade: a web page drawn half-faded (in a layer of its own) flickers.
+                    Layer(shown = active && stack.isEmpty(), z = if (active) 1f else 0f, fade = t != Tab.BROWSER) {
+                        CompositionLocalProvider(LocalShown provides (active && stack.isEmpty())) {
+                            holder.SaveableStateProvider(t.name) {
+                                when (t) {
+                                    Tab.HOME -> HomeScreen(home, watch, me, onOpen = openTitle, onShelf = { pages.add(Page.Catalog(it)) }, onTop = { pages.add(Page.Top(it)) }, onOrders = { pages.add(Page.WatchOrders) }, onOrder = openOrder, onProfile = { switching = true })
+                                    Tab.SEARCH -> SearchScreen(watch, onOpen = openTitle)
+                                    Tab.ADDONS -> AddonsScreen(watch)
+                                    Tab.LIBRARY -> LibraryScreen(watch, me, onOpen = openTitle, onDownloads = { pages.add(Page.Downloads) }, onFiles = { pages.add(Page.Files) })
+                                    Tab.SETTINGS -> SettingsScreen(watch, me, onSwitchProfile = { switching = true }, onAddons = { pages.add(Page.Addons) })
+                                    Tab.FILES -> FilesScreen(watch)
+                                    Tab.YOUTUBE -> TubeScreen(watch)
+                                    // Behind the code too (the owner's choice): however the tab is reached, a link sent to it included.
+                                    Tab.BROWSER -> Box(Modifier.fillMaxSize()) {
+                                        // The page stays where it is under the lock, only covered: taken off the screen and
+                                        // put back on unlock, a WebView came back blank (the owner caught it).
+                                        BrowserScreen()
+                                        // A link Shared in to grab shows through the lock ([FilesLock.shareBypass]); anything else waits for the code.
+                                        if (FilesLock.needed() && !FilesLock.shareBypass) LockedPage(Tab.BROWSER, "The Browser")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    stack.forEachIndexed { i, page ->
+                        val k = t.name + "/" + keyOf(i, page)
+                        key(k) {
+                            val top = active && i == stack.lastIndex
+                            Layer(shown = top, z = if (active) 2f + i else 0f, opaque = true) {
+                                CompositionLocalProvider(LocalShown provides top) {
+                                    holder.SaveableStateProvider(k) {
+                                        when (page) {
+                                            is Page.Detail -> DetailScreen(page.title, watch, onOrder = openOrder, onOpen = openTitle, onPerson = { pages.add(Page.Person(it.id, it.name)) }, onBack = ::pop)
+                                            is Page.Person -> PersonScreen(page.id, page.name, onOpen = openTitle, onBack = ::pop)
+                                            is Page.Top -> TopScreen(page.kind, onOpen = openTitle, onBack = ::pop)
+                                            is Page.Catalog -> CatalogScreen(page.shelf, onOpen = openTitle, onBack = ::pop)
+                                            Page.Downloads -> DownloadsScreen(watch, onBack = ::pop)
+                                            Page.Files -> FilesScreen(watch, onBack = ::pop)
+                                            Page.Addons -> AddonsScreen(watch, onBack = ::pop)
+                                            Page.WatchOrders -> WatchOrdersScreen(onOpen = openOrder, onBack = ::pop)
+                                            is Page.WatchOrder -> WatchOrderScreen(page.order, watch, onOpen = openTitle, onBack = ::pop)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
     }
+    // The tabs' content moved, not rebuilt, when the phone turns (upright: under the floating bar; sideways: beside the
+    // rail): a video playing in Tube, a page's scroll and everything typed carry over instead of starting again.
+    val host = remember { androidx.compose.runtime.movableContentOf { content: @Composable () -> Unit -> content() } }
+
+    // Another tab: its own stack, as it was left. The tab you're on, tapped again: back to its start.
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val choose: (Tab) -> Unit = { t ->
-        clearPages()
-        tab = t
+        // Whatever was being typed in (Search, the Browser's address) lets go of the keyboard and its cursor: left
+        // focused in a hidden tab, its cursor and "Select all" showed up over Home's picture (the owner caught it).
+        focus.clearFocus(force = true)
+        keyboard?.hide()
+        // Library and Files behind the code (Settings → Lock): its row opens on top of the tab bar first.
+        if (FilesLock.locks(t)) FilesLock.ask(t)
+        else {
+            // A pin pad left open for Files goes with the move elsewhere: it isn't carried onto the next tab.
+            FilesLock.dismiss()
+            if (t == tab) clearPages() else tab = t
+        }
+    }
+    /** The tab bar's ＋: a link copied elsewhere, to download. */
+    // Locked again whenever the app goes to the background.
+    val shellLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(shellLifecycle) {
+        val watcher = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) FilesLock.backgrounded() }
+        shellLifecycle.addObserver(watcher)
+        onDispose { shellLifecycle.removeObserver(watcher) }
+    }
+    // Any other way the tab changes (a link, a notification): the same.
+    LaunchedEffect(tab) { focus.clearFocus(force = true) }
+    // Combining the two web tabs is there to free a slot, and "Show every tab" has slots to spare — two rows of four for
+    // seven tabs left an empty square beside the gear (the owner caught it). So all-tabs wins and the Browser takes that
+    // square back. The setting itself is untouched, and comes back the moment the bar drops to its one row of six.
+    val combineWeb = settings.navCombineWeb && !settings.navAllTabs
+    // When the YouTube/Browser slot is combined, keep it pointed at whichever web tab you're on, by whatever route you
+    // reached it (a tap, a deep link, the mini-player) — so the one slot's icon always matches where you are.
+    LaunchedEffect(tab) { if (combineWeb) NavWebSlot.show(tab) }
+    // Settings → Lock → Immediately: going to another tab or page locks it again (the owner's choice).
+    LaunchedEffect(tab, pages.size) {
+        // A code asked for a tab we've since moved away from (by a route other than the tab bar — a deep link, Back, the
+        // mini-player) is stale: put the pad away so it doesn't linger in the nav over Home (the owner caught it).
+        if (FilesLock.asking != null && FilesLock.asking != tab) FilesLock.dismiss()
+        FilesLock.left(tab)
+    }
+    // Incognito stays unseen outside the app too (the owner's choice): while an incognito tab is on screen, the window
+    // is marked secure — no screenshots, and the recents preview shows blank. Cleared the moment you leave it.
+    val secret = tab == Tab.BROWSER && pages.isEmpty() && Browser.tab.incognito
+    val secureCtx = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(secret) {
+        var c: Context? = secureCtx
+        while (c != null && c !is android.app.Activity) c = (c as? android.content.ContextWrapper)?.baseContext
+        val window = (c as? android.app.Activity)?.window ?: return@LaunchedEffect
+        if (secret) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
     }
 
+    // The fixed "bar" nav styles (gradient and plain) make the Browser's bottom nav ride the page's scroll the way the
+    // floating pill already does (the owner's ask): it's up while a page is blank or still painting, so there's always a
+    // way off the tab, then slides away as the page is read down and comes back on the way up. Kept above the nav-style
+    // branches so both bar looks share it; the pill style has its own pillShown and leaves this untouched.
+    var browserNavShown by remember { mutableStateOf(true) }
+    LaunchedEffect(tab, Browser.url, Browser.painted, Browser.loading) {
+        if (tab == Tab.BROWSER) browserNavShown = Browser.url.isBlank() || Browser.loading || !Browser.painted
+    }
+    val browserTabNow by androidx.compose.runtime.rememberUpdatedState(tab)
+    LaunchedEffect(Unit) {
+        launch { androidx.compose.runtime.snapshotFlow { Browser.goingUp }.drop(1).collect { if (browserTabNow == Tab.BROWSER) browserNavShown = true } }
+        androidx.compose.runtime.snapshotFlow { Browser.goingDown }.drop(1).collect { if (browserTabNow == Tab.BROWSER && Browser.url.isNotBlank() && Browser.painted) browserNavShown = false }
+    }
+
+    /** The nav's filter pill sheet: which source the app's stream searches ask. */
+    var sourceFilter by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         if (isWide()) {
+            // A side rail, nothing along the foot: anything resting on a bottom bar has none to clear here.
+            androidx.compose.runtime.SideEffect { NavBar.noBottomBar() }
             Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal))) {
-                NavRail(tab, me, choose, onProfile = { switching = true })
-                Box(Modifier.weight(1f).fillMaxHeight()) { body() }
+                NavRail(tab, me, choose, onProfile = { switching = true }, combineWeb = settings.navCombineWeb)
+                Box(Modifier.weight(1f).fillMaxHeight()) { host(body) }
+            }
+        } else if (settings.navStyle == "pill") {
+            // The pages run to the bottom edge; the pill floats over them. It slides away while the page is scrolled
+            // down — so the last items are never under it — and back the moment it's scrolled up (or a tab changes).
+            var pillShown by remember { mutableStateOf(true) }
+            // Web pages and YouTube (the owner's choice): the bar stays away — at rest too — and comes only while the
+            // page is moved back up, so it never covers what's being read on the way down. A blank Browser tab has
+            // nothing to cover: there it shows. Everywhere else, as before: away while moving, back once at rest.
+            val reveal = tab == Tab.BROWSER || tab == Tab.YOUTUBE
+            val revealNow by androidx.compose.runtime.rememberUpdatedState(reveal)
+            // Both reveal tabs enter with the nav showing, so there's always a way off them — the owner caught a black or
+            // not-yet-painted Browser page, and YouTube with or without content, stranding them with no bar and nothing to
+            // scroll to bring it back. The nav then hides as they read down into content and comes back on the way up.
+            LaunchedEffect(tab) {
+                pillShown = when (tab) {
+                    Tab.BROWSER -> Browser.url.isBlank() || !Browser.painted
+                    Tab.YOUTUBE -> true
+                    else -> true
+                }
+            }
+            // While a Browser page is blank, still loading, or a dead black page that never painted, keep the nav up; once
+            // it paints, let it slide away so the page is read full-height.
+            LaunchedEffect(Browser.url, Browser.painted, Browser.loading) {
+                if (tab == Tab.BROWSER) pillShown = Browser.url.isBlank() || Browser.loading || !Browser.painted
+            }
+            // The page's way, read outside composition: read here, each step of a page's scroll recomposed the whole shell.
+            val tabNow by androidx.compose.runtime.rememberUpdatedState(tab)
+            LaunchedEffect(Unit) {
+                launch { androidx.compose.runtime.snapshotFlow { Browser.goingUp }.drop(1).collect { if (tabNow == Tab.BROWSER) pillShown = true } }
+                // YouTube follows its feed the same way the Browser follows its page (its nested scroll didn't drive the bar).
+                launch { androidx.compose.runtime.snapshotFlow { FeedScroll.up }.drop(1).collect { if (tabNow == Tab.YOUTUBE) pillShown = true } }
+                launch { androidx.compose.runtime.snapshotFlow { FeedScroll.down }.drop(1).collect { if (tabNow == Tab.YOUTUBE) pillShown = false } }
+                androidx.compose.runtime.snapshotFlow { Browser.goingDown }.drop(1).collect { if (tabNow == Tab.BROWSER && Browser.url.isNotBlank() && Browser.painted) pillShown = false }
+            }
+            // Hidden only while a page is actually moving (either way, a fling included); back as soon as it rests.
+            // A page with nothing to scroll never moves, so the bar never leaves.
+            var moved by remember { mutableIntStateOf(0) }
+            LaunchedEffect(moved) {
+                if (moved == 0 || reveal) return@LaunchedEffect
+                kotlinx.coroutines.delay(350)
+                pillShown = true
+            }
+            val watchScroll = remember {
+                object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+                    override fun onPostScroll(
+                        consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
+                    ): androidx.compose.ui.geometry.Offset {
+                        if (revealNow) {
+                            // Down the page (the finger going up, reading on): the bar slides away, over nothing. A swipe
+                            // down the screen (the page scrolled back up), or a pull-down at the top: it comes back. The
+                            // same for the Browser and YouTube now (the owner's ask: show on a swipe down, hide on a swipe up).
+                            if (consumed.y < -2f) pillShown = false
+                            else if (consumed.y > 2f || available.y > 8f) pillShown = true
+                        } else if (kotlin.math.abs(consumed.y) > 2f) {
+                            pillShown = false
+                            moved++
+                        }
+                        return androidx.compose.ui.geometry.Offset.Zero
+                    }
+                }
+            }
+            // What the bar's "Glass" look blurs: everything drawn under it — except on the Browser's tab. The blur draws the
+            // screen a second time, off-screen, every frame, and a web page drawn that way comes out as blank frames on many
+            // phones: the Browser's flicker. There the bar is its solid frosted self.
+            val haze = dev.chrisbanes.haze.rememberHazeState()
+            val glass = NavGlass.glass && tab != Tab.BROWSER
+            Box(Modifier.fillMaxSize().nestedScroll(watchScroll)) {
+                Box(Modifier.fillMaxSize().then(if (glass) Modifier.hazeSource(haze) else Modifier)) {
+                    // The page is a haze source while glass is on, so an overlay over it (the trailer mini player) can blur it too.
+                    androidx.compose.runtime.CompositionLocalProvider(LocalNavHaze provides haze.takeIf { glass }) { host(body) }
+                }
+                // The pin row has no X (the owner's choice): a tap outside the bar puts it away — but only when the code
+                // isn't actually required (the saved-list peek); a real lock stays until the code is right, so a tap can't
+                // dismiss the pad and strand the locked page (the owner caught the Browser's pad not coming back).
+                if (FilesLock.asking != null && !FilesLock.needed()) Box(
+                    Modifier.fillMaxSize().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {
+                        FilesLock.dismiss()
+                        keyboard?.hide()
+                    },
+                )
+                // The nav rides the scroll in the Browser too (the owner's ask: it shows on a swipe down and hides on the
+                // way down the page), the same as YouTube — pillShown already follows the Browser's scroll. The code pad is
+                // its own sheet now (not a row in this bar), so the nav just steps aside for it like any other sheet.
+                // The filter pill rests on this bar, so it comes and goes with it.
+                androidx.compose.runtime.SideEffect { NavBar.shown = pillShown }
+                AnimatedVisibility(
+                    pillShown && OpenSheets.count == 0,
+                    Modifier.align(Alignment.BottomCenter),
+                    enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
+                ) {
+                // Gradient: no bar of its own — the page runs under plain icons, and a black scrim rising from the bottom
+                // of the content makes them pop (the owner's choice). The other looks are the framed floating pill.
+                if (NavGlass.gradient) GradientBar(tab, choose, allTabs = settings.navAllTabs, combineWeb = combineWeb)
+                else PillBar(tab, choose, haze = haze.takeIf { glass }, allTabs = settings.navAllTabs, combineWeb = combineWeb)
+            }
+                // A Tube video dropped down keeps playing here, above the bar; a tap opens it again in Tube.
+                if (TubeSession.playing.isEmpty()) TubeMiniPlayer(onOpen = { tab = Tab.YOUTUBE; TubeSession.expand() })
+            }
+        } else if (NavGlass.gradient) {
+            // Gradient with the fixed bar: the page runs to the bottom edge and the plain icons sit over it on a black
+            // scrim, same as the floating look (the owner's choice: no bar background anywhere in Gradient).
+            Box(Modifier.fillMaxSize()) {
+                androidx.compose.runtime.SideEffect { NavBar.shown = true }
+                host(body)
+                // The Browser's nav floats over the page and rides its scroll (the owner's ask), like the floating pill;
+                // every other tab keeps the fixed bar.
+                if (tab == Tab.BROWSER) AnimatedVisibility(
+                    browserNavShown && OpenSheets.count == 0,
+                    Modifier.align(Alignment.BottomCenter),
+                    enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
+                ) { GradientBar(tab, choose, allTabs = settings.navAllTabs, combineWeb = combineWeb) }
+                // Gradient's bar has no surface, so the page runs under it — which meant it also sat on top of an open
+                // sheet and swallowed the buttons along its foot (the owner caught this on "Download season"). It steps
+                // aside for a sheet now, the same as the floating pill does.
+                else AnimatedVisibility(
+                    OpenSheets.count == 0,
+                    Modifier.align(Alignment.BottomCenter),
+                    enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
+                ) { GradientBar(tab, choose, allTabs = settings.navAllTabs, combineWeb = combineWeb) }
+            }
+        } else if (tab == Tab.BROWSER) {
+            // The Browser browses full-screen with its nav floating over the page and riding its scroll (the owner's ask),
+            // rather than the fixed bar standing down and leaving no way off the tab.
+            Box(Modifier.fillMaxSize()) {
+                host(body)
+                AnimatedVisibility(
+                    browserNavShown && OpenSheets.count == 0,
+                    Modifier.align(Alignment.BottomCenter),
+                    enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
+                ) { TabBar(tab, choose, allTabs = settings.navAllTabs, labels = settings.navLabels, combineWeb = combineWeb) }
             }
         } else {
             Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxWidth()) { body() }
-                TabBar(tab, choose)
+                androidx.compose.runtime.SideEffect { NavBar.shown = true }
+                Box(Modifier.weight(1f).fillMaxWidth()) { host(body) }
+                TabBar(tab, choose, allTabs = settings.navAllTabs, labels = settings.navLabels, combineWeb = combineWeb)
             }
         }
 
-        UpdateCard(watch, Modifier.align(Alignment.TopCenter).statusBarsPadding())
+        // The Undo strip for a held delete, over everything, just above the nav (the owner's ask, as Grabber's).
+        UndoStrip(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (tab == Tab.BROWSER) 16.dp else 92.dp))
+
+        // Which addon or plugin the app's stream searches ask, as CloudStream's home has it. It lives out here with
+        // the nav rather than on one page, so it follows the bar across every tab — but not YouTube or the Browser
+        // (the owner's ask: neither reads the app's sources), and not over a sheet, which the bar steps aside for.
+        FloatingSourceFilter(tab != Tab.YOUTUBE && tab != Tab.BROWSER && OpenSheets.count == 0) { sourceFilter = true }
+        if (sourceFilter) StreamSourceSheet({ sourceFilter = false }) {}
+
+        if (AddLink.open) AddLinkSheet { AddLink.open = false }
+        // A link Shared to WatchHub, or copied and opened here: its grab sheet, over everything, straight to the formats.
+        PageGrab.page?.let { url -> if (!Kids.on) SaveSheet(url, PageGrab.name.take(70), null, onDone = { PageGrab.clear() }) else PageGrab.clear() }
+        // The code pad is always its own sheet now (the owner's choice: no pin row in the bottom nav). The locked page's
+        // green "Tap to unlock" brings it up; dismissing it just returns to that page, so a real lock is never stranded.
+        if (FilesLock.asking != null) {
+            BottomSheet("Code", onDismiss = { FilesLock.asking = null }) { CodeRow(onOpen = choose) }
+        }
+
+        // A slim strip along the very top, its face reaching up behind the status bar (it pads itself below it).
+        UpdateCard(watch, Modifier.align(Alignment.TopCenter))
 
         if (watch.phase == Phase.INSPECTING) Opening(watch)
 
@@ -418,12 +829,39 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
         }
 
         // An addon decides what the app is offered to play, so one from a link is added only on a yes.
+        captured?.let { raw ->
+            Sheet(
+                title = titleOf(raw).ifBlank { "This torrent" },
+                options = listOf(
+                    Option("stream", "Stream now", "Starts playing while it downloads", icon = L.drawable.lucide_ic_play),
+                    Option("download", "Download", "Kept on this phone — see the Downloads tab", icon = R.drawable.ic_download, iconTint = Ink.download),
+                    Option("", "Cancel", icon = L.drawable.lucide_ic_x),
+                ),
+                selected = null,
+                onPick = { pick ->
+                    captured = null
+                    AppScope.launch {
+                        val path = runCatching { withContext(Dispatchers.IO) { watch.engine.importSource(raw) } }
+                            .getOrElse { return@launch watch.fail(it.message ?: "Couldn't read that torrent.") }
+                        when (pick) {
+                            "stream" -> watch.resume(History.put(Item(path, titleOf(raw), System.currentTimeMillis())))
+                            "download" -> {
+                                Downloads.add(DownloadJob(uri = path, title = titleOf(raw), titleName = null, poster = null, imdb = null, kind = null, tags = emptyList()))
+                                watch.notes.tryEmit("Downloading ${titleOf(raw)} — see Downloads")
+                            }
+                        }
+                    }
+                },
+                onDismiss = { captured = null },
+            )
+        }
+
         pendingAddon?.let { link ->
             Sheet(
                 title = "Add this addon?",
                 options = listOf(
-                    Option(true, "Add ${addonHost(link) ?: "this addon"}", "Only add addons you trust: it chooses what you are offered to play."),
-                    Option(false, "Cancel"),
+                    Option(true, "Add ${addonHost(link) ?: "this addon"}", "Only add addons you trust: it chooses what you are offered to play.", icon = L.drawable.lucide_ic_plus),
+                    Option(false, "Cancel", icon = L.drawable.lucide_ic_x),
                 ),
                 selected = null,
                 onPick = { yes ->
@@ -445,12 +883,12 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
             Sheet(
                 title = if (all) "What should the TV copy?" else "Copy your addons to the TV?",
                 options = if (all) {
-                    Backup.GROUPS.keys.map { Option(it, it, "Replaces the TV's, for this profile") } +
-                        Option("*", "Everything", "All of the above") + Option("", "Cancel")
+                    Backup.GROUPS.keys.map { Option(it, it, "Replaces the TV's, for this profile", icon = L.drawable.lucide_ic_upload) } +
+                        Option("*", "Everything", "All of the above", icon = L.drawable.lucide_ic_layers) + Option("", "Cancel", icon = L.drawable.lucide_ic_x)
                 } else {
                     listOf(
-                        Option("addons", if (n == 0) "No addons on this phone yet" else "Send $n addon${if (n == 1) "" else "s"}", tv),
-                        Option("", "Cancel"),
+                        Option("addons", if (n == 0) "No addons on this phone yet" else "Send $n addon${if (n == 1) "" else "s"}", tv, icon = L.drawable.lucide_ic_upload),
+                        Option("", "Cancel", icon = L.drawable.lucide_ic_x),
                     )
                 },
                 selected = null,
@@ -482,16 +920,235 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
 
 /** Portrait: the tabs along the bottom, the one you are on white with the TV rail's red tick. */
 @Composable
-private fun TabBar(tab: Tab, onTab: (Tab) -> Unit) {
-    Row(Modifier.fillMaxWidth().background(Ink.bg).grain().navigationBarsPadding().height(58.dp)) {
-        tabs().forEach { t ->
+private fun TabBar(tab: Tab, onTab: (Tab) -> Unit, allTabs: Boolean, labels: Boolean, combineWeb: Boolean) {
+    // All tabs: two rows of four, with their labels (eight don't fit one row on a phone). The compact default: one row of
+    // six, labels on or off (Settings → Appearance → Tab labels).
+    val rows = if (allTabs) navTabs(true, combineWeb).chunked(4) else listOf(navTabs(false, combineWeb))
+    // Two-row mode keeps cells a quarter wide (a kids profile's short row then pads with spacers); the one-row compact
+    // bar spreads however many tabs it has across the full width, so a combined web slot leaves no trailing gap.
+    val perRow = if (allTabs) 4 else (rows.firstOrNull()?.size ?: 6)
+    val withLabels = allTabs || labels
+    Column(
+        // A little room above and below the icons so the flat bar isn't cramped against its edges (the owner's ask).
+        Modifier.measuredBy().fillMaxWidth().background(Ink.bg)
+            .grain().padding(top = 10.dp, bottom = 6.dp).navigationBarsPadding(),
+    ) {
+    rows.forEach { row ->
+    Row(Modifier.fillMaxWidth().height(if (withLabels) 54.dp else 48.dp)) {
+        row.forEach { t ->
             val on = t == tab
-            Tap({ onTab(t) }, Modifier.weight(1f).fillMaxHeight(), RoundedCornerShape(0.dp)) {
+            val shared = combineWeb && (t == Tab.YOUTUBE || t == Tab.BROWSER)
+            Tap(
+                { onTab(t) }, Modifier.weight(1f).fillMaxHeight(), RoundedCornerShape(0.dp),
+                onLongClick = if (shared) ({ val next = NavWebSlot.other; NavWebSlot.swap(); onTab(next) }) else null,
+                longClickLabel = if (shared) "Switch to ${NavWebSlot.other.label}" else null,
+            ) {
                 Box {
                     if (on) Box(Modifier.align(Alignment.TopCenter).width(22.dp).height(3.dp).clip(RoundedCornerShape(bottomStart = 2.dp, bottomEnd = 2.dp)).background(Ink.accent))
                     Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Lc(t.icon, tint = if (on) Ink.text else Ink.faint, size = 22.dp)
-                        Text(t.label, Modifier.padding(top = 3.dp), style = Type.meta.copy(fontSize = 11.sp, color = if (on) Ink.text else Ink.faint, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium))
+                        Lc(t.icon, tint = if (on) Ink.text else Ink.faint, size = if (t == Tab.YOUTUBE) 25.dp else 22.dp)
+                        if (withLabels) Text(t.label, Modifier.padding(top = 3.dp), style = Type.meta.copy(fontSize = 11.sp, color = if (on) Ink.text else Ink.faint, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium))
+                    }
+                }
+            }
+        }
+        // A short row (a kids profile has no Addons) keeps its cells the width of a full row's.
+        repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
+    }
+    }
+    }
+}
+
+/**
+ * The "Gradient" look: the nav has no surface of its own. The page runs full height behind it; plain icons sit at the
+ * bottom over a black scrim that rises out of the page's foot, so they read over whatever is scrolling past (the owner's
+ * choice — no capsule, no panel, no accent wash; white for the tab you're on, dimmed white for the rest). Honours "Show
+ * every tab" (two rows of four) and the combined web slot (long-press swaps YouTube ⇄ Browser), same as the other looks.
+ * The chosen tab carries the same accent tick above it as the flat bar does; the light/dark dot isn't here, since with no
+ * bar around it the dot had nothing to sit in (the owner's ask).
+ */
+@Composable
+private fun GradientBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifier, allTabs: Boolean, combineWeb: Boolean) {
+    val rows = if (allTabs) navTabs(true, combineWeb).chunked(4) else listOf(navTabs(false, combineWeb))
+    val perRow = if (allTabs) 4 else (rows.firstOrNull()?.size ?: 6)
+    Column(
+        // The scrim fills the whole node — behind the system nav bar too (background before the inset) — fading from clear
+        // at the top to near-black at the foot; the icons then get the nav-bar inset so they sit clear of it.
+        // Less the 72dp of fade below: that run-up is transparent, so what a floating pill must clear is only the
+        // icons and the inset under them, not the whole node.
+        modifier.measuredBy(less = 72.dp).fillMaxWidth()
+            // Eased, not a straight ramp: a plain two-stop fade climbs fast enough at the top that its onset reads as a
+            // line across the page — invisible on a near-black page, plain on warm paper (the owner caught it there). It
+            // stays near-clear through the first third and does its darkening low down, so there's no edge to see.
+            .background(scrimDown(0.92f))
+            .navigationBarsPadding()
+            // This look has no bar under the icons, so they'd otherwise sit right on the screen's foot: 10dp lifts them
+            // a notch clear of it (the owner's ask).
+            // 72dp of run-up rather than 44: the longer the fade, the gentler its climb and the less there is to notice.
+            .padding(top = 72.dp, bottom = 10.dp),
+    ) {
+        rows.forEach { row ->
+            Row(Modifier.fillMaxWidth().height(if (allTabs) 50.dp else 56.dp)) {
+                row.forEach { t ->
+                    val on = t == tab
+                    val shared = combineWeb && (t == Tab.YOUTUBE || t == Tab.BROWSER)
+                    Tap(
+                        { onTab(t) }, Modifier.weight(1f).fillMaxHeight(), RoundedCornerShape(0.dp),
+                        onLongClick = if (shared) ({ val next = NavWebSlot.other; NavWebSlot.swap(); onTab(next) }) else null,
+                        longClickLabel = if (shared) "Switch to ${NavWebSlot.other.label}" else null,
+                    ) {
+                        Box {
+                            // The accent tick over the tab you're on, the same mark the flat bar carries (the owner's ask:
+                            // Gradient was the one dock without it).
+                            if (on) Box(Modifier.align(Alignment.TopCenter).width(22.dp).height(3.dp).clip(RoundedCornerShape(bottomStart = 2.dp, bottomEnd = 2.dp)).background(Ink.accent))
+                            val size = if (t == Tab.YOUTUBE) 27.dp else 24.dp
+                            // A shadow under each glyph, so white icons still read over a pale frame of whatever is playing
+                            // behind them (the owner's ask: this look has no bar to sit them on). The same icon drawn in
+                            // black first, a hair down and to the right — Compose's own shadow follows a shape, not a
+                            // glyph's outline, so it would do nothing for a line icon.
+                            Lc(t.icon, Modifier.align(Alignment.Center).offset(x = 1.dp, y = 1.5.dp), tint = Color.Black.copy(alpha = 0.6f), size = size)
+                            Lc(
+                                t.icon, Modifier.align(Alignment.Center),
+                                tint = if (on) Color.White else Color.White.copy(alpha = 0.55f), size = size,
+                            )
+                        }
+                    }
+                }
+                // A short row (a kids profile has no Addons) keeps its cells a quarter wide.
+                repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/**
+ * The tabs floating over the page, as a music app's nav: a wide rounded panel, two rows of four icons, the chosen one
+ * on a capsule of the accent. One flat colour a little lighter than the page's cards, with the grain over it, no rim.
+ */
+@Composable
+private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifier, haze: dev.chrisbanes.haze.HazeState? = null, allTabs: Boolean, combineWeb: Boolean) {
+    // Dark: near pitch black, a breath above the page's own black, its parts toned down to match (the owner's choice:
+    // dark, muted, nothing that clashes with the pages behind). Light: as it was.
+    val face = if (Ink.isDark) NAV_DARK else Ink.surface2
+    // A very faint edge in the colour of the line between its rows (the owner's choice).
+    val edge = Ink.text.copy(alpha = if (Ink.isDark) 0.05f else 0.08f)
+    // The compact six in one squircle row is the default; "Show every tab" brings back the two-row panel below.
+    if (!allTabs) return PillBarCompact(tab, onTab, modifier, haze, face, edge, combineWeb)
+    Column(
+        // Just wider than the pages' content (16 dp in), clear of the screen's edges (the owner's choice).
+        modifier.measuredBy().navigationBarsPadding().padding(start = 10.dp, end = 10.dp, bottom = 10.dp).fillMaxWidth()
+            // A soft shadow, not a border, lifts it off the page in the light theme.
+            .then(if (Ink.isDark) Modifier else Modifier.shadow(10.dp, RoundedCornerShape(20.dp), ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f)))
+            .clip(RoundedCornerShape(20.dp))
+            // Dark: a shade lighter than the page. Light: a tint — near-white on the paper page, edged faintly —
+            // so the bar stands apart in both (the owner's choice: light plays with tints as dark with shades).
+            // Flat, no edge (the owner's choice). Light theme: a deeper paper than the page, so it reads apart from it.
+            // Glass: what scrolls behind blurred and tinted with the bar's colour, part see-through (Settings → Appearance).
+            .then(
+                when {
+                    NavGlass.glass && haze != null -> Modifier.hazeEffect(
+                        haze,
+                        dev.chrisbanes.haze.HazeStyle(
+                            backgroundColor = Ink.bg, tint = dev.chrisbanes.haze.HazeTint(face.copy(alpha = if (Ink.isDark) 0.82f else 0.55f)),
+                            blurRadius = 26.dp, noiseFactor = 0.06f, fallbackTint = dev.chrisbanes.haze.HazeTint(face.copy(alpha = if (Ink.isDark) 0.97f else 0.92f)),
+                        ),
+                    )
+                    else -> Modifier.background(face).grain()
+                },
+            )
+            .border(1.dp, edge, RoundedCornerShape(20.dp))
+            // A little more room above, below and between the rows (the owner's choice).
+            .padding(horizontal = 8.dp, vertical = 13.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // No code row in the nav any more (the owner's choice): the pad is its own sheet, opened from the locked page's
+        // green "Tap to unlock".
+        navTabs(true, combineWeb).chunked(4).forEachIndexed { i, row ->
+            // Between the two rows: a thin, quiet line, short of the panel's edges (the owner's choice: 90% wide). The ＋ for
+            // a copied link moved to the Library's heading (the owner's choice), and the theme dot that used to sit at its
+            // centre is now the sun/moon in the Stream sources sheet, which is reachable from nearly every page.
+            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth(0.9f).fillMaxHeight().background(edge))
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                row.forEach { t ->
+                    val on = t == tab
+                    val shared = combineWeb && (t == Tab.YOUTUBE || t == Tab.BROWSER)
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        Tap(
+                            { onTab(t) }, shape = RoundedCornerShape(14.dp),
+                            onLongClick = if (shared) ({ val next = NavWebSlot.other; NavWebSlot.swap(); onTab(next) }) else null,
+                            longClickLabel = if (shared) "Switch to ${NavWebSlot.other.label}" else null,
+                        ) {
+                            Box(
+                                // The chosen tab's capsule in the accent the viewer picked.
+                                // Slim enough to stay clear of the line between the rows and the panel's top and bottom.
+                                // Its colour as chosen in Settings → Appearance (frosted grey by default), with the app's grain.
+                                Modifier.clip(RoundedCornerShape(11.dp)).background(if (on) NavActive.fill else Color.Transparent)
+                                    .then(if (on && NavActive.style != "Accent") Modifier.grain() else Modifier)
+                                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) { Lc(t.icon, tint = if (on) NavActive.tint else Ink.muted, size = if (t == Tab.YOUTUBE) 27.dp else 24.dp) }
+                        }
+                    }
+                }
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/**
+ * The compact floating bar: the six tabs in one row on a squircle panel (rounded, but short of a full pill — the owner's
+ * shape), with roomier padding. The light/dark dot rides the top-right corner of the Settings (gear) tab, like a badge.
+ */
+@Composable
+private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, haze: dev.chrisbanes.haze.HazeState?, face: Color, edge: Color, combineWeb: Boolean) {
+    // Not a full pill (that would be ~half the height); a soft squircle, as the owner's reference.
+    val shape = RoundedCornerShape(26.dp)
+    Box(
+        // Clear of the screen's edges, a touch wider than the pages' content.
+        modifier.measuredBy().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 12.dp).fillMaxWidth()
+            .then(if (Ink.isDark) Modifier else Modifier.shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f)))
+            .clip(shape)
+            .then(
+                when {
+                    NavGlass.glass && haze != null -> Modifier.hazeEffect(
+                        haze,
+                        dev.chrisbanes.haze.HazeStyle(
+                            backgroundColor = Ink.bg, tint = dev.chrisbanes.haze.HazeTint(face.copy(alpha = if (Ink.isDark) 0.82f else 0.55f)),
+                            blurRadius = 26.dp, noiseFactor = 0.06f, fallbackTint = dev.chrisbanes.haze.HazeTint(face.copy(alpha = if (Ink.isDark) 0.97f else 0.92f)),
+                        ),
+                    )
+                    else -> Modifier.background(face).grain()
+                },
+            )
+            .border(1.dp, edge, shape)
+            // All four paddings identical (the owner's ask), so no side reads wider than another.
+            .padding(12.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            navTabs(false, combineWeb).forEach { t ->
+                val on = t == tab
+                val shared = combineWeb && (t == Tab.YOUTUBE || t == Tab.BROWSER)
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    // A wrapper sized to the icon's squircle rather than the full-width tab slot, so a badge on a tab
+                    // hangs off that icon's own corner instead of floating out by the bar's edge (the owner's ask).
+                    Box(contentAlignment = Alignment.Center) {
+                        Tap(
+                            { onTab(t) }, shape = RoundedCornerShape(15.dp),
+                            onLongClick = if (shared) ({ val next = NavWebSlot.other; NavWebSlot.swap(); onTab(next) }) else null,
+                            longClickLabel = if (shared) "Switch to ${NavWebSlot.other.label}" else null,
+                        ) {
+                            Box(
+                                // The chosen tab's filled squircle, in the colour chosen in Settings → Appearance.
+                                Modifier.clip(RoundedCornerShape(13.dp)).background(if (on) NavActive.fill else Color.Transparent)
+                                    .then(if (on && NavActive.style != "Accent") Modifier.grain() else Modifier)
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                contentAlignment = Alignment.Center,
+                            ) { Lc(t.icon, tint = if (on) NavActive.tint else Ink.muted, size = if (t == Tab.YOUTUBE) 26.dp else 23.dp) }
+                        }
                     }
                 }
             }
@@ -499,28 +1156,50 @@ private fun TabBar(tab: Tab, onTab: (Tab) -> Unit) {
     }
 }
 
+/** The floating tab bar in the dark theme: near pitch black, just above the page's #0A0A0A so it still reads apart. */
+internal val NAV_DARK = Color(0xFF0E0E0E)
+
+/** A tab announced but not built yet: its icon, its name, and a line saying it's coming. */
+@Composable
+private fun ComingSoon(t: Tab) {
+    Box(Modifier.fillMaxSize().background(Ink.bg), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 32.dp)) {
+            Box(Modifier.size(72.dp).clip(CircleShape).background(Ink.accent.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+                Lc(t.icon, tint = Ink.accent, size = 32.dp)
+            }
+            Text(t.label, Modifier.padding(top = 18.dp), style = Type.display)
+            Text("Coming soon.", Modifier.padding(top = 6.dp), style = Type.body.copy(color = Ink.muted), textAlign = TextAlign.Center)
+        }
+    }
+}
+
 /** Landscape: the TV's collapsed rail down the left — avatar on top, the tabs in the middle. */
 @Composable
-private fun NavRail(tab: Tab, who: Profile, onTab: (Tab) -> Unit, onProfile: () -> Unit) {
+private fun NavRail(tab: Tab, who: Profile, onTab: (Tab) -> Unit, onProfile: () -> Unit, combineWeb: Boolean) {
     Column(
-        Modifier.width(76.dp).fillMaxHeight().background(Ink.bg).grain().statusBarsPadding().padding(vertical = 12.dp),
+        // Eight tabs are taller than a phone held sideways: the rail scrolls, centred when they fit.
+        Modifier.width(76.dp).fillMaxHeight().background(Ink.bg).grain().statusBarsPadding()
+            .verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Tap(onProfile, shape = RoundedCornerShape(8.dp)) { Avatar(who, 34.dp) }
-        Spacer(Modifier.weight(1f))
-        tabs().forEach { t ->
+        // No avatar here either (the owner's choice): profiles are switched from Settings.
+        navTabs(true, combineWeb).forEach { t ->
             val on = t == tab
-            Tap({ onTab(t) }, Modifier.fillMaxWidth().height(60.dp), RoundedCornerShape(0.dp)) {
+            val shared = combineWeb && (t == Tab.YOUTUBE || t == Tab.BROWSER)
+            Tap(
+                { onTab(t) }, Modifier.fillMaxWidth().height(54.dp), RoundedCornerShape(0.dp),
+                onLongClick = if (shared) ({ val next = NavWebSlot.other; NavWebSlot.swap(); onTab(next) }) else null,
+                longClickLabel = if (shared) "Switch to ${NavWebSlot.other.label}" else null,
+            ) {
                 Box {
                     if (on) Box(Modifier.align(Alignment.CenterStart).width(3.dp).height(22.dp).clip(RoundedCornerShape(2.dp)).background(Ink.accent))
                     Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Lc(t.icon, tint = if (on) Ink.text else Ink.faint, size = 22.dp)
+                        Lc(t.icon, tint = if (on) Ink.text else Ink.faint, size = if (t == Tab.YOUTUBE) 25.dp else 22.dp)
                         Text(t.label, Modifier.padding(top = 3.dp), style = Type.meta.copy(fontSize = 11.sp, color = if (on) Ink.text else Ink.faint, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium))
                     }
                 }
             }
         }
-        Spacer(Modifier.weight(1.4f))
     }
 }
 
@@ -560,14 +1239,61 @@ private fun Toast(watch: Watch) {
     Box(Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = 72.dp, start = EDGE, end = EDGE), contentAlignment = Alignment.BottomCenter) {
         AnimatedVisibility(note != null, enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }) {
             Row(
-                Modifier.widthIn(max = 520.dp).clip(RoundedCornerShape(10.dp)).background(Ink.surface2).padding(horizontal = 16.dp, vertical = 12.dp),
+                Modifier.widthIn(max = 520.dp).clip(RoundedCornerShape(6.dp)).background(Ink.surface2).padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Start,
             ) {
                 Lc(L.drawable.lucide_ic_circle_alert, tint = Ink.accent, size = 20.dp)
                 Spacer(Modifier.width(12.dp))
-                Text(note.orEmpty(), style = Type.label)
+                PathText(note.orEmpty(), style = Type.label)
             }
         }
     }
 }
+
+/** Whether the screen reading it is the one in view: a hidden tab's Back handling stays out of the way. */
+val LocalShown = androidx.compose.runtime.compositionLocalOf { true }
+
+/**
+ * The nav bar's frosted-glass backdrop (Settings → Appearance → Glass), when it is on, so an overlay over the page —
+ * the trailer mini player — can blur the same way; null when glass is off or the page isn't a haze source.
+ */
+val LocalNavHaze = androidx.compose.runtime.compositionLocalOf<dev.chrisbanes.haze.HazeState?> { null }
+
+/**
+ * The YouTube feed's scroll, bumped each way as it moves, so the floating nav follows it exactly as the Browser's own
+ * [Browser.goingUp]/[Browser.goingDown] signal does — the shell collects these to show the bar on a swipe down the
+ * screen and hide it on the way down the page (the owner's ask: YouTube must behave like the Browser).
+ */
+object FeedScroll {
+    var up by androidx.compose.runtime.mutableIntStateOf(0)
+    var down by androidx.compose.runtime.mutableIntStateOf(0)
+}
+
+/** A hidden tab under the one in view: no tap or swipe reaches it. */
+private fun Modifier.blockTouches() = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach { it.consume() }
+    }
+}
+
+/** One screen in the stack: drawn and touchable only when [shown], kept composed (and its state with it) when not. */
+@Composable
+private fun Layer(shown: Boolean, z: Float, opaque: Boolean = false, fade: Boolean = true, content: @Composable () -> Unit) {
+    val faded by androidx.compose.animation.core.animateFloatAsState(if (shown) 1f else 0f, tween(if (shown) 220 else 120), label = "layer")
+    // [fade] off: shown or not at once. A WebView inside a layer being faded is drawn off-screen first, and on many
+    // phones that comes out as blank frames — the flicker the owner saw opening the Browser on a page.
+    val alpha = if (fade) faded else if (shown) 1f else 0f
+    // The graphicsLayer is applied ONLY while this layer is partly transparent (fading, or hidden at 0). A WebView
+    // inside a Compose graphicsLayer renders as a blank white page on many phones even at full opacity, because the
+    // layer's RenderNode doesn't composite the WebView's own hardware draw — this was the Browser's every-site blank
+    // page (the URL loaded, nothing painted). At full opacity we drop the layer entirely so the WebView draws straight
+    // to the window; zIndex keeps the stacking order on its own, without needing a layer.
+    Box(
+        Modifier.fillMaxSize().zIndex(z)
+            .then(if (alpha >= 0.999f) Modifier else Modifier.graphicsLayer { this.alpha = alpha })
+            .then(if (opaque) Modifier.background(Ink.bg).grain() else Modifier)
+            .then(if (shown) Modifier else Modifier.blockTouches()),
+    ) { content() }
+}
+
