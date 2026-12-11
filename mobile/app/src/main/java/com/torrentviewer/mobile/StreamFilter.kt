@@ -73,7 +73,8 @@ fun SourceFilterPill(modifier: Modifier = Modifier, onClick: () -> Unit) {
             // Opaque, not the quiet translucent pill fill: it floats over the releases, and rows showing through it
             // would make it unreadable. A shade apart from the sheet's own face, so it reads as sitting on top.
             Modifier.background(if (on) Ink.pick else if (pressed) Ink.stroke else Ink.surface2).grain()
-                .height(32.dp).padding(horizontal = 12.dp),
+                // A notch taller than a season pill (the owner's ask): 36 dp, so the words have air above and below.
+                .height(36.dp).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val fg = if (on) Ink.onPick else Ink.muted
@@ -144,9 +145,13 @@ private fun SourceLine(name: String, on: Boolean, hint: String? = null, onClick:
     }
 }
 
-/** The pill floating at the bottom right of a sources list, over whatever is scrolling under it. */
+/**
+ * The pill floating at the bottom right of Home, over the rows scrolling under it. It sits 92 dp up from the system
+ * bars — the same clearance the undo strip uses — so it stays above the tab bar whether that is the flat one or the
+ * floating pill, rather than being half-covered by a tab.
+ */
 @Composable
 fun androidx.compose.foundation.layout.BoxScope.FloatingSourceFilter(onClick: () -> Unit) = SourceFilterPill(
-    Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = EDGE + 6.dp, bottom = 14.dp),
+    Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = EDGE + 6.dp, bottom = 92.dp),
     onClick,
 )
