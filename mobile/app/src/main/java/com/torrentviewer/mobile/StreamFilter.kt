@@ -146,12 +146,12 @@ private fun SourceLine(name: String, on: Boolean, hint: String? = null, onClick:
 }
 
 /**
- * The pill floating at the bottom right of Home, over the rows scrolling under it. It sits 92 dp up from the system
- * bars — the same clearance the undo strip uses — so it stays above the tab bar whether that is the flat one or the
- * floating pill, rather than being half-covered by a tab.
+ * The pill floating at the bottom right of Home, over the rows scrolling under it. It sits 76 dp up from the system
+ * bars: the flat tab bar is 64 dp tall above them, 70 dp with its word labels, and the floating pill bar is about the
+ * same, so this rests just over whichever bar is in use rather than hanging well clear of it (the owner's ask).
  */
 @Composable
 fun androidx.compose.foundation.layout.BoxScope.FloatingSourceFilter(onClick: () -> Unit) = SourceFilterPill(
-    Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = EDGE + 6.dp, bottom = 92.dp),
+    Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = EDGE + 6.dp, bottom = 76.dp),
     onClick,
 )
