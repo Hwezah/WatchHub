@@ -146,16 +146,16 @@ private fun SourceLine(name: String, on: Boolean, hint: String? = null, onClick:
 }
 
 /**
- * The pill floating at the bottom right of Home, over the rows scrolling under it. It rests 6 dp over the tab bar —
+ * The pill floating at the bottom right of Home, over the rows scrolling under it. It rests 10 dp over the tab bar —
  * slightly above it, the owner's ask — in every nav mode: the flat bar, the flat bar with word labels, the two-row
  * panel, the floating pill and Gradient.
  *
  * [NAV_FLOAT] is what carries that: the measured height of a bar drawn over the page, and nothing where the bar
- * takes its own room under the page and the 6 dp is the whole gap. No system-bar inset here either — a floating
+ * takes its own room under the page and the 10 dp is the whole gap. No system-bar inset here either — a floating
  * bar's measured height already holds one, and a bar in a column of its own has already stepped past it.
  */
 @Composable
 fun androidx.compose.foundation.layout.BoxScope.FloatingSourceFilter(onClick: () -> Unit) = SourceFilterPill(
-    Modifier.align(Alignment.BottomEnd).padding(end = EDGE + 6.dp, bottom = NAV_FLOAT + 6.dp),
+    Modifier.align(Alignment.BottomEnd).padding(end = EDGE + 6.dp, bottom = NAV_FLOAT + 10.dp),
     onClick,
 )
