@@ -43,6 +43,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -1380,8 +1381,10 @@ fun ScanLine(
 /**
  * A show's seasons as a row of choices: each one a rounded pill, the shape the sheet's reload wears — a faint wash of
  * the text colour, and the one you're on filled with [tint] under white words (the owner's ask). The pills part the
- * row themselves, so there are no dots between them. They sit from the left with an even gap and keep their own size
- * — they don't have to fit the width (the owner's ask); more than the screen holds and the row scrolls sideways.
+ * row themselves, so there are no dots between them. Three or more that fit are spread from edge to edge, so nothing
+ * is left over on the right (the owner's rule); one or two sit from the left, where spreading a pair to the two edges
+ * reads as a mistake rather than a row. More than the width holds and the row scrolls sideways at an even gap, since
+ * squeezing them would only cut the last ones off. Whether they fit is worked out by measuring one pill's words.
  */
 @Composable
 fun SeasonTabs(
@@ -1390,11 +1393,15 @@ fun SeasonTabs(
     tint: Color = Ink.accent,
     onPick: (Int) -> Unit,
 ) {
-    Row(
-        modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    val words = Type.label.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = LocalDensity.current
+    // The widest pill: its words, plus the 12 dp it is padded by on each side.
+    val pill = remember(seasons, words, density) {
+        val widest = seasons.maxOfOrNull { measurer.measure(androidx.compose.ui.text.AnnotatedString("S%02d".format(it)), words).size.width } ?: 0
+        with(density) { widest.toDp() } + 24.dp
+    }
+    val content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
         seasons.forEach { s ->
             val on = s == at
             Tap({ onPick(s) }, shape = CircleShape) { pressed ->
@@ -1405,14 +1412,21 @@ fun SeasonTabs(
                 ) {
                     // Two digits, as an episode tag has them (S01E01): one shape for a season wherever it is named.
                     // One weight whether it is on or off (the owner's rule: an active button changes colour, not size).
-                    Text(
-                        "S%02d".format(s),
-                        style = Type.label.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (on) Color.White else Ink.muted),
-                        maxLines = 1,
-                    )
+                    Text("S%02d".format(s), style = words.copy(color = if (on) Color.White else Ink.muted), maxLines = 1)
                 }
             }
         }
+    }
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val spread = seasons.size >= 3 && seasons.size * pill + (seasons.size - 1) * 10.dp <= maxWidth
+        if (spread) Row(
+            Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically, content = content,
+        ) else Row(
+            Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically, content = content,
+        )
     }
 }
 
