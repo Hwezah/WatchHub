@@ -1494,6 +1494,18 @@ val NAV_CLEARANCE: androidx.compose.ui.unit.Dp
     @Composable get() = if (com.torrentviewer.core.SettingsStore.value.collectAsState().value.navStyle == "pill" || NavGlass.gradient) 130.dp else 36.dp
 
 /**
+ * How much room something floating over a page needs beneath it to come to rest on the tab bar.
+ *
+ * Only the floating pill and Gradient are drawn *over* the page, so only there is the bar's height in the way. The
+ * flat bar — one row, two rows, labels or not — sits in a column under the page instead, so the page already ends
+ * at the bar's top edge and clearing its height a second time throws whatever floats there a whole bar up the
+ * screen (the owner caught that). Nothing to clear in that case, so nothing is added.
+ */
+val NAV_FLOAT: androidx.compose.ui.unit.Dp
+    @Composable get() =
+        if (com.torrentviewer.core.SettingsStore.value.collectAsState().value.navStyle == "pill" || NavGlass.gradient) NavBar.height else 0.dp
+
+/**
  * How tall the tab bar actually is, system bars included, reported by whichever bar is drawing ([measuredBy]).
  * Anything floating over a page — the sources filter pill — sits on this rather than on a guess per nav mode: the
  * flat bar, the flat bar with labels, the two-row panel, the floating pill and Gradient are all different heights,
