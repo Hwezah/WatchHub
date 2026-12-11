@@ -36,6 +36,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Velocity
 import kotlinx.coroutines.launch
@@ -1491,6 +1492,31 @@ fun BackTitle(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, 
  */
 val NAV_CLEARANCE: androidx.compose.ui.unit.Dp
     @Composable get() = if (com.torrentviewer.core.SettingsStore.value.collectAsState().value.navStyle == "pill" || NavGlass.gradient) 130.dp else 36.dp
+
+/**
+ * How tall the tab bar actually is, system bars included, reported by whichever bar is drawing ([measuredBy]).
+ * Anything floating over a page — the sources filter pill — sits on this rather than on a guess per nav mode: the
+ * flat bar, the flat bar with labels, the two-row panel, the floating pill and Gradient are all different heights,
+ * and a number worked out for one of them lands inside another (the owner caught the pill sitting in the nav pill).
+ *
+ * It keeps the last height while the bar is hidden by a scroll, so nothing floating over the page jumps as the bar
+ * slides away. The 64 dp it starts at is the plain flat bar's, for the frame before the first bar has measured.
+ */
+object NavBar {
+    var height by mutableStateOf(64.dp)
+        private set
+
+    /**
+     * Put on a tab bar's outermost modifier, so its real height is what everything else lines up against.
+     * [less] takes off a part of the node that isn't bar to look at: Gradient's run-up of fade above its icons is
+     * transparent, and counting it would push anything floating over the page far higher than the icons it clears.
+     */
+    @Composable
+    fun Modifier.measuredBy(less: Dp = 0.dp): Modifier {
+        val density = LocalDensity.current
+        return onSizeChanged { with(density) { height = (it.height.toDp() - less).coerceAtLeast(0.dp) } }
+    }
+}
 
 /**
  * Text whose "→" — a way through the app, "Settings → Leave out" — is drawn as Lucide's chevron at the words' size and

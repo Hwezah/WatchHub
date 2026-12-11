@@ -146,12 +146,15 @@ private fun SourceLine(name: String, on: Boolean, hint: String? = null, onClick:
 }
 
 /**
- * The pill floating at the bottom right of Home, over the rows scrolling under it. It sits 76 dp up from the system
- * bars: the flat tab bar is 64 dp tall above them, 70 dp with its word labels, and the floating pill bar is about the
- * same, so this rests just over whichever bar is in use rather than hanging well clear of it (the owner's ask).
+ * The pill floating at the bottom right of Home, over the rows scrolling under it. It rests 6 dp over the tab bar —
+ * slightly above it, the owner's ask — whichever bar that is: the flat one, the flat one with word labels, the
+ * two-row panel, the floating pill or Gradient. [NavBar] reports that bar's measured height, so there is no number
+ * here to guess wrong; a fixed one worked out for the flat bar put this pill inside the floating nav pill.
+ *
+ * No system-bar inset of its own: the measured height already carries the bar's.
  */
 @Composable
 fun androidx.compose.foundation.layout.BoxScope.FloatingSourceFilter(onClick: () -> Unit) = SourceFilterPill(
-    Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = EDGE + 6.dp, bottom = 76.dp),
+    Modifier.align(Alignment.BottomEnd).padding(end = EDGE + 6.dp, bottom = NavBar.height + 6.dp),
     onClick,
 )

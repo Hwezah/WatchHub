@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import com.torrentviewer.mobile.NavBar.measuredBy
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -915,7 +916,7 @@ private fun TabBar(tab: Tab, onTab: (Tab) -> Unit, allTabs: Boolean, labels: Boo
     val withLabels = allTabs || labels
     Column(
         // A little room above and below the icons so the flat bar isn't cramped against its edges (the owner's ask).
-        Modifier.fillMaxWidth().background(Ink.bg)
+        Modifier.measuredBy().fillMaxWidth().background(Ink.bg)
             .grain().padding(top = 10.dp, bottom = 6.dp).navigationBarsPadding(),
     ) {
     rows.forEach { row ->
@@ -959,7 +960,9 @@ private fun GradientBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Mod
     Column(
         // The scrim fills the whole node — behind the system nav bar too (background before the inset) — fading from clear
         // at the top to near-black at the foot; the icons then get the nav-bar inset so they sit clear of it.
-        modifier.fillMaxWidth()
+        // Less the 72dp of fade below: that run-up is transparent, so what a floating pill must clear is only the
+        // icons and the inset under them, not the whole node.
+        modifier.measuredBy(less = 72.dp).fillMaxWidth()
             // Eased, not a straight ramp: a plain two-stop fade climbs fast enough at the top that its onset reads as a
             // line across the page — invisible on a near-black page, plain on warm paper (the owner caught it there). It
             // stays near-clear through the first third and does its darkening low down, so there's no edge to see.
@@ -1019,7 +1022,7 @@ private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifie
     if (!allTabs) return PillBarCompact(tab, onTab, modifier, haze, face, edge, combineWeb)
     Column(
         // Just wider than the pages' content (16 dp in), clear of the screen's edges (the owner's choice).
-        modifier.navigationBarsPadding().padding(start = 10.dp, end = 10.dp, bottom = 10.dp).fillMaxWidth()
+        modifier.measuredBy().navigationBarsPadding().padding(start = 10.dp, end = 10.dp, bottom = 10.dp).fillMaxWidth()
             // A soft shadow, not a border, lifts it off the page in the light theme.
             .then(if (Ink.isDark) Modifier else Modifier.shadow(10.dp, RoundedCornerShape(20.dp), ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f)))
             .clip(RoundedCornerShape(20.dp))
@@ -1101,7 +1104,7 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
     val shape = RoundedCornerShape(26.dp)
     Box(
         // Clear of the screen's edges, a touch wider than the pages' content.
-        modifier.navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 12.dp).fillMaxWidth()
+        modifier.measuredBy().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 12.dp).fillMaxWidth()
             .then(if (Ink.isDark) Modifier else Modifier.shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f)))
             .clip(shape)
             .then(
