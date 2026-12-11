@@ -43,7 +43,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -1100,15 +1099,14 @@ fun Modifier.frosted(shape: androidx.compose.ui.graphics.Shape, color: Color = S
 
 /**
  * Choices as words in a row, Grabber's way: no pills, a short coloured bar between each, the chosen one in the accent
- * colour with a dot before it. In plain flow from the start, a little apart — not spread across the width (the owner's choice) — scrolling
- * sideways when there are more than fit. [leading] goes first, as it is (a reload button). [spread] lays one row end to end
- * instead, as a [SpreadRow] does (the owner's choice for the season sheet's resolutions only).
+ * colour with a dot before it. [leading] goes first, as it is (a reload button).
  */
 @Composable
-fun BarChoices(labels: List<String>, chosen: Int?, modifier: Modifier = Modifier, leading: (@Composable () -> Unit)? = null, spread: Boolean = false, onPick: (Int) -> Unit) {
+fun BarChoices(labels: List<String>, chosen: Int?, modifier: Modifier = Modifier, leading: (@Composable () -> Unit)? = null, onPick: (Int) -> Unit) {
     val bars = listOf(Ink.accent, Ink.download, Ink.muted, Ink.good)
-    // In plain flow from the start, a little apart, never spread across the width (the owner's choice, everywhere these
-    // rows are); a row longer than the screen scrolls sideways rather than being cut off.
+    // Three or more that fit are spread end to end, so nothing is left over on the right; one or two sit from the
+    // start, and a row longer than the screen scrolls sideways rather than being cut off (the owner's rule for every
+    // row of choices parted by bars) — all of which is what [SpreadRow] does.
     val content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
         leading?.invoke()
         labels.forEachIndexed { i, label ->
@@ -1123,10 +1121,7 @@ fun BarChoices(labels: List<String>, chosen: Int?, modifier: Modifier = Modifier
             }
         }
     }
-    if (spread) SpreadRow(modifier, content = content) else Row(
-        modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = content,
-    )
+    SpreadRow(modifier, content = content)
 }
 
 /** A list card's colour (downloads, sources): nearly the page's own, a breath lighter, grain over it (the owner's choice). */
@@ -1381,10 +1376,10 @@ fun ScanLine(
 /**
  * A show's seasons as a row of choices: each one a rounded pill, the shape the sheet's reload wears — a faint wash of
  * the text colour, and the one you're on filled with [tint] under white words (the owner's ask). The pills part the
- * row themselves, so there are no dots between them. Three or more that fit are spread from edge to edge, so nothing
- * is left over on the right (the owner's rule); one or two sit from the left, where spreading a pair to the two edges
- * reads as a mistake rather than a row. More than the width holds and the row scrolls sideways at an even gap, since
- * squeezing them would only cut the last ones off. Whether they fit is worked out by measuring one pill's words.
+ * row themselves, so there are no dots between them. The row is a [SpreadRow], as every row of choices is: three or
+ * more that fit are spread from edge to edge, so nothing is left over on the right (the owner's rule); one or two sit
+ * from the left, where spreading a pair to the two edges reads as a mistake rather than a row; more than the width
+ * holds and the row scrolls sideways at an even gap, since squeezing them would only cut the last ones off.
  */
 @Composable
 fun SeasonTabs(
@@ -1394,13 +1389,6 @@ fun SeasonTabs(
     onPick: (Int) -> Unit,
 ) {
     val words = Type.label.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium)
-    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-    val density = LocalDensity.current
-    // The widest pill: its words, plus the 12 dp it is padded by on each side.
-    val pill = remember(seasons, words, density) {
-        val widest = seasons.maxOfOrNull { measurer.measure(androidx.compose.ui.text.AnnotatedString("S%02d".format(it)), words).size.width } ?: 0
-        with(density) { widest.toDp() } + 24.dp
-    }
     val content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
         seasons.forEach { s ->
             val on = s == at
@@ -1417,17 +1405,7 @@ fun SeasonTabs(
             }
         }
     }
-    BoxWithConstraints(modifier.fillMaxWidth()) {
-        val spread = seasons.size >= 3 && seasons.size * pill + (seasons.size - 1) * 10.dp <= maxWidth
-        if (spread) Row(
-            Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically, content = content,
-        ) else Row(
-            Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically, content = content,
-        )
-    }
+    SpreadRow(modifier, min = 10.dp, content = content)
 }
 
 /**

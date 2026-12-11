@@ -1409,7 +1409,7 @@ private fun SourcesPanel(watch: Watch, title: Title?, episode: Episode?, onPick:
                 }
                 BarChoices(
                     listOf("All") + resolutions, quality?.let { resolutions.indexOf(it) + 1 }?.takeIf { it > 0 } ?: 0,
-                    Modifier.padding(top = 2.dp, bottom = 4.dp), spread = true,
+                    Modifier.padding(top = 2.dp, bottom = 4.dp),
                 ) { i -> quality = if (i == 0) null else resolutions[i - 1] }
                 if (shown.isEmpty()) Text(
                     when {

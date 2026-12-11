@@ -1161,10 +1161,9 @@ private fun LazyListScope.sources(
                 // Words split by coloured bars, the chosen one with a dot (the owner's choice). The reload no longer rides
                 // this row (it sat at the far left, squeezing the resolutions): it is the sheet's own, up in the title row.
                 val names = listOf<String?>(null) + qualities
-                // Spread end to end here (the owner's choice), still split by pipes.
                 BarChoices(
-                    listOf("All") + qualities, names.indexOf(quality).takeIf { it >= 0 }, Modifier.padding(bottom = if (resNote != null) 4.dp else 12.dp),
-                    spread = true,
+                    listOf("All") + qualities, names.indexOf(quality).takeIf { it >= 0 },
+                    Modifier.padding(bottom = if (resNote != null) 4.dp else 12.dp),
                 ) { onQuality(names[it]) }
             }
             // The progress line: centred on an upright phone, from the start elsewhere.
