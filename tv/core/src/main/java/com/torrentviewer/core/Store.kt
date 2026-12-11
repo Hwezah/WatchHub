@@ -218,6 +218,18 @@ data class Settings(
     /** The phone's main buttons' colour, a name from [ACCENT_SHADES]. The TV keeps its red. */
     val accent: String = "Red",
     /**
+     * Black-and-white pills: the small chosen things — season tabs, filter pills, resolution rows — drop [accent]
+     * for the opposite of the page ([monoPick]), so they turn with the theme. Play and the other main buttons keep
+     * their colour (the owner's choice). Off by default; the TV ignores it.
+     */
+    val monoPills: Boolean = false,
+    /**
+     * The one stream source a sources list asks, by name — a Stremio addon's or a CloudStream provider's — as picked
+     * from the filter pill on the list. Empty (the default, and always on the TV) asks every one of them. It touches
+     * streams only: catalogues, Home's rows and search go on using every addon whatever this says.
+     */
+    val streamSource: String = "",
+    /**
      * The phone's Home: the app's own rows (Cinemeta genres, IMDb charts, TMDB suggestions, watch orders) or,
      * off, only the viewer's own — Continue Watching, My List and their addons' catalogues.
      */
@@ -387,6 +399,8 @@ object SettingsStore {
         navAllTabs = o.optBoolean("navAllTabs", false),
         navCombineWeb = o.optBoolean("navCombineWeb", false),
         accent = o.optString("accent").takeIf { n -> ACCENT_SHADES.any { it.first == n } } ?: "Red",
+        monoPills = o.optBoolean("monoPills", false),
+        streamSource = o.optString("streamSource"),
         builtInHome = o.optBoolean("builtInHome", true),
         hideResume = o.optBoolean("hideResume", false),
         heroStyle = o.optString("heroStyle").takeIf { it in HERO_STYLES } ?: "slide",
@@ -423,7 +437,7 @@ object SettingsStore {
             .put("cacheMb", next.cacheCapMb).put("vlcPlayer", next.vlcPlayer).put("playExternal", next.playExternal)
             .put("subLang", next.subLang).put("audioLang", next.audioLang)
             .put("subSize", next.subtitles.size).put("subColor", if (next.subtitles.yellow) "yellow" else "white").put("subBackground", next.subtitles.box)
-            .put("playbackRate", next.playbackRate.toDouble()).put("playerScale", next.playerScale).put("streamWholeFile", next.wholeFile).put("themeMode", next.themeMode).put("autoSkipIntro", next.autoSkipIntro).put("navStyle", next.navStyle).put("navLabels", next.navLabels).put("navAllTabs", next.navAllTabs).put("navCombineWeb", next.navCombineWeb).put("accent", next.accent)
+            .put("playbackRate", next.playbackRate.toDouble()).put("playerScale", next.playerScale).put("streamWholeFile", next.wholeFile).put("themeMode", next.themeMode).put("autoSkipIntro", next.autoSkipIntro).put("navStyle", next.navStyle).put("navLabels", next.navLabels).put("navAllTabs", next.navAllTabs).put("navCombineWeb", next.navCombineWeb).put("accent", next.accent).put("monoPills", next.monoPills).put("streamSource", next.streamSource)
             .put("builtInHome", next.builtInHome).put("hideResume", next.hideResume).put("heroStyle", next.heroStyle).put("hiddenShelves", JSONArray(next.hiddenShelves)).put("shelfOrder", JSONArray(next.shelfOrder)).put("foldedAddons", JSONArray(next.foldedAddons))
             .put("dlQuality", next.dlQuality).put("dlCodec", next.dlCodec).put("dlFormat", next.dlFormat).put("dlSubs", next.dlSubs).put("dlSource", next.dlSource).put("dlDirect", next.dlDirect).put("streamQuality", next.streamQuality).put("tubeQuality", next.tubeQuality).put("plainSurfaces", next.plainSurfaces).put("aiProvider", next.aiProvider).put("aiModel", next.aiModel)
             .put("secureDns", next.secureDns).put("hideFewSeeds", next.hideFewSeeds).put("leaveOut", JSONArray(next.leaveOut)).put("simultaneousDownloads", next.simultaneousDownloads).put("batchResolutions", JSONArray(next.batchResolutions.toList())).put("qualityChips", next.qualityChips).put("badgesPlain", next.badgesPlain).put("hideDownloads", next.hideDownloads)

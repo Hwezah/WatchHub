@@ -108,6 +108,8 @@ class MainActivity : AppCompatActivity() {
         supportFragmentManager.registerFragmentLifecycleCallbacks(com.torrentviewer.mobile.cs.PluginSheetSpacing, true)
         // The TV's red glares at arm's length on a phone screen: a deeper one — or the shade picked in Settings → Appearance.
         Ink.accent = Color(com.torrentviewer.core.accentShade(SettingsStore.value.value.accent))
+        // Settings → Appearance → Black and white pills, before the first frame, so none opens in the accent and flips.
+        Ink.mono = SettingsStore.value.value.monoPills
         // Every spinner in the app: the green ring the sources' Reload Links! has.
         Ink.greenSpinner = true
         // The page before the first frame, so a light theme never opens on a flash of dark.

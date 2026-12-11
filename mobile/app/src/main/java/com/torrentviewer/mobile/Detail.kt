@@ -293,6 +293,8 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
     var batchTo by remember(title.imdb) { mutableStateOf<Downloader>(Downloader.Default) }
     /** A source's ⋯ open: the source, and the episode it is for. */
     var actions by remember(title.imdb) { mutableStateOf<Pair<Hit, Episode?>?>(null) }
+    /** The filter pill's sheet: which source the list's streams come from. */
+    var sourceFilter by remember { mutableStateOf(false) }
     val list = rememberLazyListState()
     // The collapsing top bar brings in the title only once the hero picture has scrolled up under it (the owner's
     // ask: at the hero's end, not midway). The hero's own measured height, less the bar's height, is that scroll point;
@@ -302,6 +304,9 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
     var heroPx by remember(initial.imdb) { mutableIntStateOf(0) }
 
     fun findSources(ep: Episode?): Deferred<List<Hit>> {
+        // The filter pill's pick, checked against the sources installed right now. Here rather than once at launch:
+        // the plugins finish loading after the first frame, so a pick checked then would look gone and be dropped.
+        applyStreamSource()
         val mine = ++ticket
         busy = true
         hits = null
@@ -841,7 +846,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                     )
                 }
             } else {
-                sources(title, episode, kept, shown, busy, quality, { quality = it }, Modifier.widthIn(max = 720.dp), hiddenFew = hiddenFew, onShowFew = { showFew = true }, hiddenLeft = hiddenLeft, onShowLeft = { showLeft = true }, language = searchLang()?.name, onDownload = { downloadFor = it to null }, onMore = { actions = it to null }, onReload = { reloadSources(episode) }, activeUri = watch.item?.uri, settling = !episodesChecked) { hit -> if (com.torrentviewer.core.downloadOnly(hit)) downloadFor = hit to null else watch.stream(hit, title, among = kept.orEmpty()) }
+                sources(title, episode, kept, shown, busy, quality, { quality = it }, Modifier.widthIn(max = 720.dp), hiddenFew = hiddenFew, onShowFew = { showFew = true }, hiddenLeft = hiddenLeft, onShowLeft = { showLeft = true }, language = searchLang()?.name, onDownload = { downloadFor = it to null }, onMore = { actions = it to null }, onReload = { reloadSources(episode) }, onFilter = { sourceFilter = true }, activeUri = watch.item?.uri, settling = !episodesChecked) { hit -> if (com.torrentviewer.core.downloadOnly(hit)) downloadFor = hit to null else watch.stream(hit, title, among = kept.orEmpty()) }
             }
         }
         }
@@ -886,12 +891,16 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
         ) {
             val epList = rememberLazyListState()
             androidx.compose.runtime.CompositionLocalProvider(LocalRowsScrolling provides epList.isScrollInProgress) {
+            // The filter pill floats at the bottom right over the releases, as CloudStream has it.
+            Box {
             LazyColumn(state = epList) {
                 sources(title, ep, keptShown, shown, busy, quality, { quality = it }, Modifier, heading = false, hiddenFew = hiddenFew, onShowFew = { showFew = true }, hiddenLeft = hiddenLeft, onShowLeft = { showLeft = true }, resNote = resNote, language = searchLang()?.name, onDownload = { hit -> downloadFor = hit to ep }, onMore = { actions = it to ep }, onReload = { reloadSources(ep) }, activeUri = watch.item?.uri) { hit ->
                     sheet = false
                     if (com.torrentviewer.core.downloadOnly(hit)) downloadFor = hit to ep
                     else watch.stream(hit, title, ep?.let { episodeTag(it.season, it.episode) }, ep, among = kept.orEmpty())
                 }
+            }
+            FloatingSourceFilter { sourceFilter = true }
             }
             }
         }
@@ -907,6 +916,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
         ) {
             val dlList = rememberLazyListState()
             androidx.compose.runtime.CompositionLocalProvider(LocalRowsScrolling provides dlList.isScrollInProgress) {
+            Box {
             LazyColumn(state = dlList) {
                 sources(title, ep, keptShown, shown, busy, quality, { quality = it }, Modifier, heading = false, hiddenFew = hiddenFew, onShowFew = { showFew = true }, hiddenLeft = hiddenLeft, onShowLeft = { showLeft = true }, resNote = resNote, language = searchLang()?.name, activeUri = watch.item?.uri, onDownload = { hit ->
                     downloadSheet = false
@@ -919,9 +929,13 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                     }
                 }
             }
+            FloatingSourceFilter { sourceFilter = true }
+            }
             }
         }
     }
+    // Picking a source re-asks: the others were never asked, so their rows aren't there to filter out.
+    if (sourceFilter) StreamSourceSheet({ sourceFilter = false }) { reloadSources(episode) }
 
     // The trailer plays here, in a card over the page, rather than in YouTube.
     trailerId?.let { id -> TrailerSheet(id, title.title) { trailerId = null } }
@@ -1119,6 +1133,11 @@ private fun LazyListScope.sources(
     onMore: ((Hit) -> Unit)? = null,
     /** Asks every addon and plugin again: the pill left of All. */
     onReload: (() -> Unit)? = null,
+    /**
+     * Opens the filter pill's sheet: which source these streams come from. On the title page the pill sits in the
+     * heading row beside Reload, where the sheets float it over the list — a page's own list has nothing to float in.
+     */
+    onFilter: (() -> Unit)? = null,
     /** Torrents left out for too few seeds, and how to show them. */
     hiddenFew: Int = 0,
     onShowFew: (() -> Unit)? = null,
@@ -1149,6 +1168,7 @@ private fun LazyListScope.sources(
                 // An accent asterisk before the word, as the mirrors list marks its links (the owner's choice).
                 Lc(L.drawable.lucide_ic_asterisk, Modifier.padding(end = 2.dp), tint = Ink.accent, size = 22.dp)
                 Text("Sources", Modifier.weight(1f), style = Type.title.copy(fontWeight = FontWeight.Bold))
+                if (onFilter != null) SourceFilterPill(Modifier.padding(end = 8.dp), onFilter)
                 if (onReload != null && hits != null) Tap(onReload, shape = RoundedCornerShape(4.dp)) {
                     Row(Modifier.padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         ReloadArrow(busy, Ink.download, 18.dp)

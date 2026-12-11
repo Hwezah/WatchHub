@@ -306,6 +306,8 @@ fun App(watch: Watch, incoming: MutableState<Uri?>) {
     androidx.compose.runtime.SideEffect { Ink.accent = androidx.compose.ui.graphics.Color(com.torrentviewer.core.accentShade(settings.accent)) }
     // Settings → Appearance → Plain surfaces: the grain off everywhere, live.
     androidx.compose.runtime.SideEffect { Ink.plain = settings.plainSurfaces }
+    // Settings → Appearance → Black and white pills: the small choices drop the accent and turn with the theme, live.
+    androidx.compose.runtime.SideEffect { Ink.mono = settings.monoPills }
     val activity = LocalActivity.current as? ComponentActivity
     // Live, for the setting and the system's own switch; the player keeps its dark while it is up.
     LaunchedEffect(dark) { if (watch.phase != Phase.PLAYING) activity?.applyTheme(dark) }

@@ -124,6 +124,19 @@ object Ink {
     var greenSpinner by mutableStateOf(false)
     /** Plain surfaces (Settings → Appearance, the owner's choice): the same colours, without the frosted grain over them. */
     var plain by mutableStateOf(false)
+    /**
+     * Mono pills (Settings → Appearance, the owner's choice): the small chosen things — pills, tabs, resolution rows —
+     * drop the accent for plain black and white. The phone sets it; the TV leaves it off and is unchanged.
+     */
+    var mono by mutableStateOf(false)
+    /**
+     * What fills the chosen one of a row of small choices: the accent, or, with [mono] on, the opposite of the page —
+     * near-white on the dark page, near-black on the light one ([monoPick]), so it reads either way. Big buttons
+     * (Play, Watch) keep [accent] whatever this says: the owner wants Play red even in mono.
+     */
+    val pick get() = if (mono) Color(monoPick(isDark)) else accent
+    /** Words and icons on [pick], the way [onAccent] does it for the accent. */
+    val onPick get() = if (readsDark(pick.toArgb().toLong() and 0xFFFFFFFFL)) Color(0xFF141414) else Color.White
     /** Every download button's colour: a dark green, deep enough to read on either page. */
     val download get() = if (isDark) Color(0xFF1E9E52) else Color(0xFF13703A)
     val focus = Color.White
@@ -159,6 +172,13 @@ fun readsDark(argb: Long): Boolean {
     val l = 0.2126 * lin(argb shr 16 and 0xFF) + 0.7152 * lin(argb shr 8 and 0xFF) + 0.0722 * lin(argb and 0xFF)
     return l > 0.4
 }
+
+/**
+ * [Ink.pick]'s colour with mono pills on: the opposite of the page the viewer is reading — the near-white of the
+ * "White" shade on a dark page, the near-black of the light page's words on a light one. Not pure #FFFFFF or
+ * #000000: those glare against a near-black page and a warm paper one, where these sit with the rest of the app.
+ */
+fun monoPick(dark: Boolean): Long = if (dark) 0xFFECECEC else 0xFF141414
 
 /** [ACCENT_SHADES]' colour for [name], the red for anything unknown (a setting from a later build). */
 fun accentShade(name: String): Long = ACCENT_SHADES.firstOrNull { it.first == name }?.second ?: ACCENT_SHADES.first().second

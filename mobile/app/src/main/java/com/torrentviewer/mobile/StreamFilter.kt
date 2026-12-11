@@ -1,0 +1,152 @@
+package com.torrentviewer.mobile
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.composables.icons.lucide.R as L
+import com.torrentviewer.core.Addons
+import com.torrentviewer.core.Ink
+import com.torrentviewer.core.Lc
+import com.torrentviewer.core.SettingsStore
+import com.torrentviewer.core.StreamOnly
+import com.torrentviewer.core.Type
+import com.torrentviewer.core.grain
+import com.torrentviewer.core.usedSource
+
+/** The squircle the filter pill and its chosen rows wear: softer than a full round, the radius the app's cards use. */
+private val SQUIRCLE = RoundedCornerShape(14.dp)
+
+/** What the pill says when no one source is picked: every addon and plugin is asked, as it always was. */
+const val ALL_SOURCES = "All sources"
+
+/**
+ * Every source that could be asked for streams, in the order the sheet lists them: the viewer's Stremio addons that
+ * offer streams first, then the CloudStream providers their plugins bring. By name — never a URL, which for an addon
+ * can carry a debrid key.
+ */
+fun streamSourceNames(): List<String> =
+    Addons.list.value.filter { a -> a.on && a.resources.any { it.name == "stream" } }.map { it.name } +
+        com.torrentviewer.mobile.cs.CsPlugins.providers().map { it.name }
+
+/**
+ * Put the viewer's pick where a search will see it ([StreamOnly]), after checking it against the sources installed
+ * right now. Called before each search as well as from the sheet, because the plugins finish loading after the app's
+ * first frame: a pick checked too early would look gone and be dropped.
+ */
+fun applyStreamSource() {
+    StreamOnly.name = usedSource(streamSourceNames(), SettingsStore.value.value.streamSource)
+}
+
+/**
+ * The filter pill, bottom right of a sources list, as CloudStream has it: the sliders icon and the source being
+ * asked. Small — the height of a season pill — and a squircle rather than a round stadium (the owner's choice).
+ * It says the one source picked, or "All sources" when every one is asked.
+ */
+@Composable
+fun SourceFilterPill(modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val settings by SettingsStore.value.collectAsState()
+    // The pick only counts while the source it names is still installed, so the pill never claims a source that is gone.
+    val picked = usedSource(streamSourceNames(), settings.streamSource)
+    val on = picked != null
+    Tap(onClick, modifier, SQUIRCLE) { pressed ->
+        Row(
+            // Opaque, not the quiet translucent pill fill: it floats over the releases, and rows showing through it
+            // would make it unreadable. A shade apart from the sheet's own face, so it reads as sitting on top.
+            Modifier.background(if (on) Ink.pick else if (pressed) Ink.stroke else Ink.surface2).grain()
+                .height(32.dp).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val fg = if (on) Ink.onPick else Ink.muted
+            Lc(L.drawable.lucide_ic_sliders_horizontal, tint = fg, size = 15.dp)
+            Text(
+                picked ?: ALL_SOURCES,
+                Modifier.padding(start = 7.dp).widthIn(max = 130.dp),
+                style = Type.meta.copy(color = fg, fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * Which source to fetch streams from: All, then every addon and provider, one at a time as CloudStream does it.
+ * Picking one narrows the list *and* the search — the others aren't asked at all, so the wait is shorter too.
+ *
+ * Streams only. Home's rows, the catalogues and search keep every addon whatever is picked here (the owner's rule);
+ * to take an addon out of those, turn it off in the Addons tab.
+ */
+@Composable
+fun StreamSourceSheet(onDismiss: () -> Unit, onPicked: () -> Unit) {
+    val settings by SettingsStore.value.collectAsState()
+    val names = streamSourceNames()
+    val picked = usedSource(names, settings.streamSource)
+    fun pick(name: String) {
+        SettingsStore.save(settings.copy(streamSource = name))
+        applyStreamSource()
+        onDismiss()
+        onPicked()
+    }
+    BottomSheet("Stream sources", onDismiss, rail = Ink.accent) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 10.dp)) {
+            Text(
+                "Where this list's sources come from. Your catalogues, Home and search are not affected.",
+                Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                style = Type.meta.copy(color = Ink.faint, fontSize = 12.sp),
+            )
+            SourceLine(ALL_SOURCES, picked == null, "Every addon and plugin, asked together") { pick("") }
+            names.forEach { name -> SourceLine(name, name == picked) { pick(name) } }
+            // Nothing to choose between: say why rather than show one lonely row above an empty space.
+            if (names.isEmpty()) EmptyNote(Addons.NONE_YET, Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+        }
+    }
+}
+
+/** One source in the sheet: its name, a tick when it is the one being asked. */
+@Composable
+private fun SourceLine(name: String, on: Boolean, hint: String? = null, onClick: () -> Unit) {
+    Tap(onClick, Modifier.fillMaxWidth(), RoundedCornerShape(5.dp)) {
+        Row(Modifier.padding(horizontal = 20.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+            // The tick's room is held whether or not it shows, so the names line up down the sheet.
+            Box(Modifier.width(26.dp), contentAlignment = Alignment.CenterStart) {
+                if (on) Lc(L.drawable.lucide_ic_check, tint = Ink.pick, size = 18.dp)
+            }
+            Column(Modifier.fillMaxWidth()) {
+                Text(
+                    name,
+                    style = Type.body.copy(color = if (on) Ink.text else Ink.muted, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                hint?.let { Text(it, style = Type.meta.copy(color = Ink.faint, fontSize = 12.sp)) }
+            }
+        }
+    }
+}
+
+/** The pill floating at the bottom right of a sources list, over whatever is scrolling under it. */
+@Composable
+fun androidx.compose.foundation.layout.BoxScope.FloatingSourceFilter(onClick: () -> Unit) = SourceFilterPill(
+    Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = EDGE + 6.dp, bottom = 14.dp),
+    onClick,
+)

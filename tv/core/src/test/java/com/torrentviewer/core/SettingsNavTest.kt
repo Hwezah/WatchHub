@@ -36,6 +36,18 @@ class SettingsNavTest {
         assertTrue("stored hide is read back", SettingsStore.fromJson(JSONObject().put("hideResume", true)).hideResume)
     }
 
+    /** Black and white pills: off until it is turned on, and a stored choice survives a restart (and a restore). */
+    @Test fun monoPillsDefaultOffAndReadBack() {
+        assertFalse("pills keep the button colour by default", SettingsStore.fromJson(JSONObject()).monoPills)
+        assertTrue(SettingsStore.fromJson(JSONObject().put("monoPills", true)).monoPills)
+    }
+
+    /** The sources list's filter pill: every source until one is picked, and the pick comes back as it was stored. */
+    @Test fun streamSourceDefaultsToAllAndReadsBack() {
+        assertEquals("", SettingsStore.fromJson(JSONObject()).streamSource)
+        assertEquals("StreamPlay", SettingsStore.fromJson(JSONObject().put("streamSource", "StreamPlay")).streamSource)
+    }
+
     @Test fun heroStyleDefaultsToSlideAndMapsLegacyEmpty() {
         assertEquals("default is slide now", "slide", SettingsStore.fromJson(JSONObject()).heroStyle)
         assertEquals("legacy empty reads as slide", "slide", SettingsStore.fromJson(JSONObject().put("heroStyle", "")).heroStyle)

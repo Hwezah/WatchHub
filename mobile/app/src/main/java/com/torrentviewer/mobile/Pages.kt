@@ -1676,6 +1676,14 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
             }
         }
 
+        ToggleSection("Black and white pills", "Season tabs, filter pills and resolution rows in plain black and white, turning with the theme.", settings.monoPills,
+            info = "On, the small chosen things — season tabs, filter pills, the resolution rows in a sources sheet — drop the button colour " +
+                "for plain black and white, and turn with the theme: near-white on the dark pages, near-black on the light ones. Play, Watch " +
+                "and the app's other main buttons keep their colour either way.",
+        ) {
+            set(settings.copy(monoPills = it))
+        }
+
         ToggleSection("Floating tab bar", "A pill that hides as you scroll; off for a bar along the bottom.", settings.navStyle == "pill",
             info = "On, the tabs sit in a floating pill that tucks away as you scroll down a page and slides back when you scroll up, leaving " +
                 "more room for content. Off, the tabs stay in a fixed bar along the bottom edge the whole time.",

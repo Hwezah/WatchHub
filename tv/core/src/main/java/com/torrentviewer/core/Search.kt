@@ -561,6 +561,30 @@ private suspend fun source(name: String, ms: Long, job: suspend () -> List<Hit>)
  * Every enabled addon that streams [type] for [id], at once; [onHits] hears the merged, ranked list
  * each time one answers, so the page fills as they land. One addon being unreachable is the normal case.
  */
+/**
+ * The one source a stream search may ask, by name — an addon's or a CloudStream provider's — as picked from the
+ * filter pill on a sources list. Null, the default and the only thing the TV ever sets, asks every source.
+ *
+ * It is here rather than read from [Settings] because the phone must check the pick against the sources actually
+ * installed ([askedSources]) before it takes effect, and the plugins' names live in the phone app, not in core.
+ */
+object StreamOnly {
+    var name: String? = null
+}
+
+/**
+ * The pick that actually counts, out of the sources [available] right now: null — meaning ask them all — when the
+ * viewer has picked none, or when the one they picked is no longer there (its plugin removed, its addon turned off
+ * since). Without that second check a stale pick would filter every source away and the list would stay empty for
+ * good, with nothing on screen to say why.
+ */
+fun usedSource(available: List<String>, picked: String?): String? =
+    if (picked.isNullOrBlank() || picked !in available) null else picked
+
+/** The stream sources a search will ask: the one picked, or every one of them ([usedSource]). */
+fun askedSources(available: List<String>, picked: String?): List<String> =
+    usedSource(available, picked)?.let { listOf(it) } ?: available
+
 private suspend fun fromAddons(type: String, id: String, lang: Lang?, onHits: OnHits?, order: (List<Hit>) -> List<Hit>): List<Hit> {
     val kind = kindOfType(type)
     val bags = mutableListOf<List<Hit>>()
@@ -568,7 +592,10 @@ private suspend fun fromAddons(type: String, id: String, lang: Lang?, onHits: On
     fun now() = synchronized(bags) { order(merge(bags.toList())) }.let { all -> if (lang == null) all else all.filter { lang.match.containsMatchIn(it.name) } }
     // Off the main thread: ranking reruns on every addon that lands, and on a TV that froze the remote.
     withContext(Dispatchers.Default) {
-        for (a in Addons.serving("stream", type, id)) launch {
+        // With one source picked on the sources list, the others aren't even asked: the point of the pill is a
+        // shorter wait as well as a shorter list. Nothing picked ([StreamOnly]) asks them all, as it always did.
+        val only = StreamOnly.name
+        for (a in Addons.serving("stream", type, id).filter { only == null || it.name == only }) launch {
             val hits = source(a.name, SOURCE_MS) { toStreamHits(a.get("stream", type, id).optJSONArray("streams") ?: JSONArray(), kind, a.name, a.url) }
             if (hits.isEmpty()) return@launch
             synchronized(bags) { bags.add(hits) }

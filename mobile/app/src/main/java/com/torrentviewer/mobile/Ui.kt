@@ -326,11 +326,11 @@ fun Chip(label: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = M
 ) {
     Tap(onClick, modifier, PILL) { pressed ->
         val bg = when {
-            on -> Ink.accent
+            on -> Ink.pick
             pressed -> Ink.text.copy(alpha = 0.18f)
             else -> QUIET_FILL
         }
-        val fg = if (on) Ink.onAccent else Ink.muted
+        val fg = if (on) Ink.onPick else Ink.muted
         Row(
             // With an icon (Pause All…), a notch more room after the words and less between icon and words (the owner's choice).
             Modifier.background(bg).then(if (wide) Modifier.fillMaxWidth() else Modifier).height(height ?: if (tall) 50.dp else if (compact) 32.dp else 34.dp).padding(
@@ -1116,8 +1116,10 @@ fun BarChoices(labels: List<String>, chosen: Int?, modifier: Modifier = Modifier
                 Modifier.clip(RoundedCornerShape(4.dp)).clickable { onPick(i) }.padding(horizontal = 4.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (on) Box(Modifier.padding(end = 6.dp).size(6.dp).clip(CircleShape).background(Ink.accent))
-                Text(label, style = Type.label.copy(color = if (on) Ink.accent else Ink.muted, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium))
+                // The chosen one in the accent — or, with mono pills on, in the page's own words colour ([Ink.pick]),
+                // which is the strongest a plain word can be against the page either way.
+                if (on) Box(Modifier.padding(end = 6.dp).size(6.dp).clip(CircleShape).background(Ink.pick))
+                Text(label, style = Type.label.copy(color = if (on) Ink.pick else Ink.muted, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium))
             }
         }
     }
@@ -1384,8 +1386,8 @@ fun ScanLine(
 @Composable
 fun SeasonTabs(
     seasons: List<Int>, at: Int?, modifier: Modifier = Modifier,
-    /** What fills the one you're on. */
-    tint: Color = Ink.accent,
+    /** What fills the one you're on: the accent, or black/white with mono pills on. */
+    tint: Color = Ink.pick,
     onPick: (Int) -> Unit,
 ) {
     val words = Type.label.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium)
@@ -1400,7 +1402,7 @@ fun SeasonTabs(
                 ) {
                     // Two digits, as an episode tag has them (S01E01): one shape for a season wherever it is named.
                     // One weight whether it is on or off (the owner's rule: an active button changes colour, not size).
-                    Text("S%02d".format(s), style = words.copy(color = if (on) Color.White else Ink.muted), maxLines = 1)
+                    Text("S%02d".format(s), style = words.copy(color = if (on) Ink.onPick else Ink.muted), maxLines = 1)
                 }
             }
         }
