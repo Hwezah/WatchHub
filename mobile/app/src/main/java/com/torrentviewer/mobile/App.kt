@@ -1066,19 +1066,10 @@ private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifie
         // green "Tap to unlock".
         navTabs(true, combineWeb).chunked(4).forEachIndexed { i, row ->
             // Between the two rows: a thin, quiet line, short of the panel's edges (the owner's choice: 90% wide). The ＋ for
-            // a copied link moved to the Library's heading (the owner's choice). A dot sits at its centre: a tap flips the
-            // theme between light and dark (the owner's choice — a dot, not a switch).
+            // a copied link moved to the Library's heading (the owner's choice), and the theme dot that used to sit at its
+            // centre is now the sun/moon in the Stream sources sheet, which is reachable from nearly every page.
             if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.fillMaxWidth(0.9f).fillMaxHeight().background(edge))
-                // A plain accent dot on the line; its tap target overflows the 1 dp row so the gap stays exactly as it was.
-                Box(
-                    Modifier.requiredSize(18.dp).clip(CircleShape)
-                        .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {
-                            val s = com.torrentviewer.core.SettingsStore.value.value
-                            com.torrentviewer.core.SettingsStore.save(s.copy(themeMode = if (Ink.isDark) "light" else "dark"))
-                        },
-                    contentAlignment = Alignment.Center,
-                ) { Box(Modifier.size(9.dp).clip(CircleShape).background(Ink.accent)) }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 row.forEach { t ->
@@ -1134,8 +1125,7 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
                 },
             )
             .border(1.dp, edge, shape)
-            // All four paddings identical (the owner's ask): the theme dot is a badge over the Settings tab, an overlay
-            // that takes no layout space, so it never makes one side wider than another.
+            // All four paddings identical (the owner's ask), so no side reads wider than another.
             .padding(12.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1143,8 +1133,8 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
                 val on = t == tab
                 val shared = combineWeb && (t == Tab.YOUTUBE || t == Tab.BROWSER)
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    // A wrapper sized to the icon's squircle (not the full-width tab slot), so the theme dot below can
-                    // hang off the gear's own top-right corner rather than float out by the bar's edge (the owner's ask).
+                    // A wrapper sized to the icon's squircle rather than the full-width tab slot, so a badge on a tab
+                    // hangs off that icon's own corner instead of floating out by the bar's edge (the owner's ask).
                     Box(contentAlignment = Alignment.Center) {
                         Tap(
                             { onTab(t) }, shape = RoundedCornerShape(15.dp),
@@ -1159,19 +1149,6 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
                                 contentAlignment = Alignment.Center,
                             ) { Lc(t.icon, tint = if (on) NavActive.tint else Ink.muted, size = if (t == Tab.YOUTUBE) 26.dp else 23.dp) }
                         }
-                        // The light/dark flip: a plain accent dot floating in the empty strip between the gear's squircle and
-                        // the bar's own rounded corner (the owner's ask). The bar pads 12dp, so the dot's centre sits 6dp out
-                        // and 6dp up from the squircle's top-right corner: about 2.5dp of clear space on either side, touching
-                        // neither the filled squircle nor the bar's rim. Its 16dp tap target overflows the 7dp dot for easy
-                        // hits; it's drawn last, so it takes taps there.
-                        if (t == Tab.SETTINGS) Box(
-                            Modifier.align(Alignment.TopEnd).offset(x = 14.dp, y = (-6).dp).requiredSize(16.dp).clip(CircleShape)
-                                .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {
-                                    val s = com.torrentviewer.core.SettingsStore.value.value
-                                    com.torrentviewer.core.SettingsStore.save(s.copy(themeMode = if (Ink.isDark) "light" else "dark"))
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) { Box(Modifier.size(7.dp).clip(CircleShape).background(Ink.accent)) }
                     }
                 }
             }

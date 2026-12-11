@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -108,7 +110,9 @@ fun StreamSourceSheet(onDismiss: () -> Unit, onPicked: () -> Unit) {
         onDismiss()
         onPicked()
     }
-    BottomSheet("Stream sources", onDismiss, rail = Ink.accent) {
+    // The light/dark flip rides here now, at the far right of the heading: it used to be a dot on the tab bar, and
+    // this sheet is within reach of nearly every page (the owner's ask).
+    BottomSheet("Stream sources", onDismiss, trailing = { ThemeSwitch() }, rail = Ink.accent) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 10.dp)) {
             Text(
                 "Where this list's sources come from. Your catalogues, Home and search are not affected.",
@@ -119,6 +123,32 @@ fun StreamSourceSheet(onDismiss: () -> Unit, onPicked: () -> Unit) {
             names.forEach { name -> SourceLine(name, name == picked) { pick(name) } }
             // Nothing to choose between: say why rather than show one lonely row above an empty space.
             if (names.isEmpty()) EmptyNote(Addons.NONE_YET, Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+        }
+    }
+}
+
+/**
+ * The app's light/dark flip, as a round frosted button: the sun on a dark page (what a tap would give you), the
+ * moon on a light one. It replaces the accent dot that sat on the tab bar — this sheet is a tap away from nearly
+ * every page, so the flip travels with it.
+ *
+ * It pins the theme: "Follow the phone's theme" in Settings → Appearance goes off the moment you use this, since
+ * otherwise the phone would put its own choice straight back.
+ */
+@Composable
+fun ThemeSwitch() {
+    Tap(
+        {
+            val s = SettingsStore.value.value
+            SettingsStore.save(s.copy(themeMode = if (Ink.isDark) "light" else "dark"))
+        },
+        shape = CircleShape,
+    ) { pressed ->
+        Box(
+            Modifier.background(if (pressed) Ink.stroke else Ink.surface2).grain().size(34.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Lc(if (Ink.isDark) L.drawable.lucide_ic_sun else L.drawable.lucide_ic_moon, tint = Ink.text, size = 18.dp)
         }
     }
 }
