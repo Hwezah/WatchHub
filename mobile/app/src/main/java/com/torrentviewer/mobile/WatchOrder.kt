@@ -280,8 +280,8 @@ fun WatchOrderScreen(order: WatchOrder, watch: com.torrentviewer.core.Watch, onO
                             )
                         }
                         if (order.story.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Chip("Release order", !byStory, onClick = { byStory = false }, modifier = Modifier.weight(1f), wide = true)
-                            Chip("Story order", byStory, onClick = { byStory = true }, modifier = Modifier.weight(1f), wide = true)
+                            OrderTab("Release order", !byStory, onClick = { byStory = false }, modifier = Modifier.weight(1f))
+                            OrderTab("Story order", byStory, onClick = { byStory = true }, modifier = Modifier.weight(1f))
                         }
                         // The whole collection in one go: the same words and stacked-layers mark a
                         // series page uses for a season, so a batch is one idea wherever it is. There from the
@@ -328,6 +328,36 @@ fun WatchOrderScreen(order: WatchOrder, watch: com.torrentviewer.core.Watch, onO
         say = { watch.notes.tryEmit(it) }, onDismiss = { batching = false }, external = batchExternal, sendTo = batchTo,
         unit = "film",
     )
+}
+
+
+/** Borderless watch-order toggle: asterisk mark closely paired with text, white when active and muted grey otherwise. */
+@Composable
+private fun OrderTab(label: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val fg = if (on) {
+        if (Ink.isDark) Color.White else Ink.text
+    } else {
+        Ink.muted
+    }
+    val star = if (on) Ink.accent else Ink.faint
+    Tap(onClick, modifier, RoundedCornerShape(10.dp)) {
+        Row(
+            Modifier.fillMaxWidth().height(38.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Lc(L.drawable.lucide_ic_asterisk, Modifier.padding(end = 3.dp), tint = star, size = 16.dp)
+            Text(
+                label,
+                style = Type.label.copy(
+                    fontSize = 14.sp,
+                    color = fg,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                ),
+                maxLines = 1,
+            )
+        }
+    }
 }
 
 /** A small label over a film's art. */
