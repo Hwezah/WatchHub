@@ -327,6 +327,27 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
         }
     }
 
+    // Show cached sources immediately on subsequent opens instead of the unloaded message.
+    LaunchedEffect(title.imdb, episode?.id) {
+        if (hits != null || busy) return@LaunchedEffect
+        val epId = episode?.id
+        val cached = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            SourcesCache.get(title.imdb, epId)
+        }
+        if (cached.isNotEmpty() && hits == null && !busy && episode?.id == epId) hits = cached
+    }
+
+    // Persist loaded sources so returning to this show displays them immediately.
+    LaunchedEffect(busy, hits, episode?.id, title.imdb) {
+        if (busy) return@LaunchedEffect
+        val now = hits ?: return@LaunchedEffect
+        if (now.isEmpty()) return@LaunchedEffect
+        val epId = episode?.id
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            SourcesCache.put(title.imdb, epId, now)
+        }
+    }
+
     // Once a search is done, the links that don't say their size are asked (a byte each), so every row shows one.
     LaunchedEffect(busy, ticket) {
         if (busy) return@LaunchedEffect
@@ -339,6 +360,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
     /** The sources' ↻: every addon and plugin asked again, not their answers kept from earlier. */
     fun reloadSources(ep: Episode?) {
         if (busy) return
+        SourcesCache.forget(title.imdb, ep?.id)
         com.torrentviewer.core.forgetStreams()
         scope.launch {
             com.torrentviewer.mobile.cs.CsPlugins.forgetPages()
@@ -844,7 +866,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                     )
                 }
             } else {
-                sources(title, episode, kept, shown, busy, quality, { quality = it }, Modifier.widthIn(max = 720.dp), hiddenFew = hiddenFew, onShowFew = { showFew = true }, hiddenLeft = hiddenLeft, onShowLeft = { showLeft = true }, language = searchLang()?.name, onDownload = { downloadFor = it to null }, onMore = { actions = it to null }, onReload = { reloadSources(episode) }, activeUri = watch.item?.uri, settling = !episodesChecked) { hit -> if (com.torrentviewer.core.downloadOnly(hit)) downloadFor = hit to null else watch.stream(hit, title, among = kept.orEmpty()) }
+                sources(title, episode, kept, shown, busy, quality, { quality = it }, Modifier.widthIn(max = 720.dp), hiddenFew = hiddenFew, onShowFew = { showFew = true }, hiddenLeft = hiddenLeft, onShowLeft = { showLeft = true }, language = searchLang()?.name, onDownload = { downloadFor = it to null }, onMore = { actions = it to null }, onReload = { reloadSources(episode) }, onLoad = { findSources(episode) }, activeUri = watch.item?.uri, settling = !episodesChecked) { hit -> if (com.torrentviewer.core.downloadOnly(hit)) downloadFor = hit to null else watch.stream(hit, title, among = kept.orEmpty()) }
             }
         }
         }
@@ -1122,6 +1144,8 @@ private fun LazyListScope.sources(
     onMore: ((Hit) -> Unit)? = null,
     /** Asks every addon and plugin again: the pill left of All. */
     onReload: (() -> Unit)? = null,
+    /** Triggers the first sources load for a series when nothing is loaded yet. */
+    onLoad: (() -> Unit)? = null,
     /** Torrents left out for too few seeds, and how to show them. */
     hiddenFew: Int = 0,
     onShowFew: (() -> Unit)? = null,
@@ -1156,6 +1180,11 @@ private fun LazyListScope.sources(
                     Row(Modifier.padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         ReloadArrow(busy, Ink.download, 18.dp)
                         Text("  Reload!", style = Type.label.copy(color = Ink.download, fontWeight = FontWeight.SemiBold))
+                    }
+                } else if (onLoad != null && hits == null && !busy && title.isSeries) Tap(onLoad, shape = RoundedCornerShape(4.dp)) {
+                    Row(Modifier.padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ReloadArrow(false, Ink.download, 18.dp)
+                        Text("  Load!", style = Type.label.copy(color = Ink.download, fontWeight = FontWeight.SemiBold))
                     }
                 }
             }
@@ -1201,7 +1230,21 @@ private fun LazyListScope.sources(
                         Text(if (title.isSeries) "   Loading episodes…" else "   Getting this title ready…", style = Type.body)
                     }
                 }
-                hits == null && episode == null && title.isSeries -> EmptyNote("Choose an episode to see what is available.")
+                hits == null && episode == null && title.isSeries -> {
+                    val seasonCount = title.episodes.map { it.season }.filter { it > 0 }.distinct().size
+                    if (seasonCount > 0) {
+                        val sWord = if (seasonCount == 1) "Season" else "Seasons"
+                        Box(Modifier.fillMaxWidth().padding(vertical = 20.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                "This Show has $seasonCount $sWord, please tap the Load! text up above to load its Sources here.",
+                                style = Type.body.copy(color = Ink.muted),
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    } else {
+                        EmptyNote("Choose an episode to see what is available.")
+                    }
+                }
             }
             // What Leave out took away, and a tap to show it for this title.
             if (hiddenLeft > 0 && onShowLeft != null) Box(Modifier.fillMaxWidth().padding(bottom = 6.dp), contentAlignment = if (isPortraitPhone()) Alignment.Center else Alignment.CenterStart) {
@@ -1445,18 +1488,35 @@ fun Source(hit: Hit, modifier: Modifier = Modifier, runtimeSeconds: Double = 0.0
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    // A film's scope is "Episode" only by default — it says nothing there. Seeds are on the right, highlighted.
-                    listOfNotNull(
-                        hit.scope.label.takeIf { hit.kind == "tv" || hit.scope != Scope.EPISODE },
-                        bytes(hit.size).takeIf { hit.size > 0 },
-                        hit.addon.ifEmpty { null },
-                        // The same file from other sites or servers, folded into this row (the owner's choice).
-                        "$copies copies".takeIf { copies > 1 },
-                    ).joinToString("  ·  "),
+                val isSingleFile = hit.fileIdx != null || com.torrentviewer.core.parseEpisode(hit.name) != null
+                val showCompleteIcon = hit.scope == Scope.COMPLETE && !isSingleFile
+                val scopeText = when {
+                    showCompleteIcon -> null
+                    isSingleFile && hit.kind == "tv" -> Scope.EPISODE.label
+                    hit.kind == "tv" || hit.scope != Scope.EPISODE -> hit.scope.label
+                    else -> null
+                }
+                val restMeta = listOfNotNull(
+                    scopeText,
+                    bytes(hit.size).takeIf { hit.size > 0 },
+                    hit.addon.ifEmpty { null },
+                    // The same file from other sites or servers, folded into this row (the owner's choice).
+                    "$copies copies".takeIf { copies > 1 },
+                ).joinToString("  ·  ")
+                Row(
                     Modifier.padding(top = 2.dp),
-                    style = Type.meta.copy(color = Ink.faint, fontSize = 12.sp),
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (showCompleteIcon) {
+                        Lc(L.drawable.lucide_ic_layers, Modifier.padding(end = 5.dp), tint = Ink.faint, size = 13.dp)
+                        if (restMeta.isNotEmpty()) {
+                            Text("·  ", style = Type.meta.copy(color = Ink.faint, fontSize = 12.sp))
+                        }
+                    }
+                    if (restMeta.isNotEmpty()) {
+                        Text(restMeta, style = Type.meta.copy(color = Ink.faint, fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
                 // The quality the release names beyond its resolution (the pills above already sort by that), on the last
                 // line of the row (the owner's choice). Looks, by Settings → Appearance → Quality badges: the default is
                 // Dolby Vision / HDR / HEVC as plain orange text, pipe-separated, on one line that scrolls if it overflows
@@ -1582,4 +1642,84 @@ private fun ReloadPill(busy: Boolean, onClick: () -> Unit) {
  */
 fun releaseOf(tmdb: com.torrentviewer.core.TmdbTitle?, series: Boolean): String? = tmdb?.takeUnless { series }?.let {
     com.torrentviewer.core.releaseLine(it.cinemas, it.digital, java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()))
+}
+
+private object SourcesCache {
+    private const val PREFIX = "sources-v1:"
+    private fun key(imdb: String, epId: String?) = "$PREFIX$imdb:${epId ?: "all"}"
+
+    fun get(imdb: String, epId: String?): List<Hit> = runCatching {
+        val raw = com.torrentviewer.core.Kv.cached(key(imdb, epId)) ?: return emptyList()
+        val arr = org.json.JSONArray(raw)
+        List(arr.length()) { i ->
+            val o = arr.getJSONObject(i)
+            val headers = mutableMapOf<String, String>()
+            o.optJSONObject("headers")?.let { h ->
+                val keys = h.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    headers[k] = h.optString(k)
+                }
+            }
+            val scopeName = o.optString("scope")
+            val scope = com.torrentviewer.core.Scope.entries.firstOrNull { it.name == scopeName }
+                ?: com.torrentviewer.core.Scope.COMPLETE
+            Hit(
+                id = o.optString("id"),
+                name = o.optString("name"),
+                uri = o.optString("uri"),
+                seeders = o.optInt("seeders"),
+                leechers = o.optInt("leechers"),
+                size = o.optLong("size"),
+                quality = o.optString("quality").ifEmpty { null },
+                kind = o.optString("kind"),
+                scope = scope,
+                imdb = o.optString("imdb").ifEmpty { null },
+                perFileSize = o.optBoolean("perFileSize"),
+                addon = o.optString("addon"),
+                external = o.optBoolean("external"),
+                headers = headers,
+                fileIdx = if (o.has("fileIdx") && !o.isNull("fileIdx")) o.optInt("fileIdx") else null,
+                addonUrl = o.optString("addonUrl"),
+                release = o.optString("release").ifEmpty { o.optString("name") },
+                mime = o.optString("mime").ifEmpty { null },
+            )
+        }
+    }.getOrDefault(emptyList())
+
+    fun put(imdb: String, epId: String?, hits: List<Hit>) {
+        runCatching {
+            val arr = org.json.JSONArray()
+            hits.forEach { hit ->
+                val h = org.json.JSONObject()
+                hit.headers.forEach { (k, v) -> h.put(k, v) }
+                arr.put(
+                    org.json.JSONObject()
+                        .put("id", hit.id)
+                        .put("name", hit.name)
+                        .put("uri", hit.uri)
+                        .put("seeders", hit.seeders)
+                        .put("leechers", hit.leechers)
+                        .put("size", hit.size)
+                        .put("quality", hit.quality ?: "")
+                        .put("kind", hit.kind)
+                        .put("scope", hit.scope.name)
+                        .put("imdb", hit.imdb ?: "")
+                        .put("perFileSize", hit.perFileSize)
+                        .put("addon", hit.addon)
+                        .put("external", hit.external)
+                        .put("headers", h)
+                        .put("fileIdx", hit.fileIdx ?: org.json.JSONObject.NULL)
+                        .put("addonUrl", hit.addonUrl)
+                        .put("release", hit.release)
+                        .put("mime", hit.mime ?: "")
+                )
+            }
+            com.torrentviewer.core.Kv.cache(key(imdb, epId), arr.toString())
+        }
+    }
+
+    fun forget(imdb: String, epId: String?) {
+        runCatching { com.torrentviewer.core.Kv.cache(key(imdb, epId), "[]") }
+    }
 }

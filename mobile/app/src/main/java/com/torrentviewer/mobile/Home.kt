@@ -121,7 +121,8 @@ private val SHELVES = listOf(
 )
 
 /** How many titles the hero swipes through (the owner's choice: a fuller pool). */
-private const val HEROES = 15
+private const val HEROES = 50
+private const val HERO_CACHE_MS = 14L * 24 * 60 * 60 * 1000
 
 /**
  * How long a title's picture waits for its full entry's art before showing the row's: the full entry's is usually
@@ -147,6 +148,10 @@ class HomeState {
     var picks by mutableStateOf<List<Shelf>>(emptyList())
     var forYou by mutableStateOf(com.torrentviewer.core.ForYou())
     var fresh by mutableStateOf<List<NewEpisodes.Fresh>>(emptyList())
+    var cachedHeroes by mutableStateOf<List<Title>>(emptyList())
+    var heroCacheKey by mutableStateOf("")
+    var heroCacheChecked by mutableStateOf(false)
+    var heroCacheExpired by mutableStateOf(false)
 
     fun row(key: String) = rows.getOrPut(key) { LazyListState() }
 }
@@ -264,12 +269,41 @@ fun HomeScreen(state: HomeState, watch: Watch, who: Profile, onOpen: (Title) -> 
         val heading = if (settings.genres.isEmpty()) "Top $word on IMDb" else "Top IMDb $word in your genres"
         Triple(kind, heading, com.torrentviewer.core.mixTop(parts.map { state.loaded[it.key].orEmpty() }, CHART_SIZE))
     }
+    // Persistent 50-item hero cache refreshed every 2 weeks so the hero stays varied and instant on launch.
+    val heroKey = if (kids.on) "home-hero-kids-v1" else "home-hero-v1:${who.id}"
+    LaunchedEffect(heroKey) {
+        val loaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            HeroCache.get(heroKey, HERO_CACHE_MS)
+        }
+        state.heroCacheKey = heroKey
+        if (loaded.isNotEmpty()) {
+            state.cachedHeroes = loaded
+            state.heroCacheExpired = false
+        } else {
+            state.cachedHeroes = emptyList()
+            state.heroCacheExpired = true
+        }
+        state.heroCacheChecked = true
+    }
     // The hero's pool: what's suggested, each chosen genre, the charts, then every other row (the addons' lists, the
     // built-in ones) — one title from each in turn, so no one list fills it and there's plenty to swipe through.
-    val heroes = com.torrentviewer.core.interleave(
+    val freshHeroes = com.torrentviewer.core.interleave(
         listOf(picks.map { it.title }) + chosen.map { state.loaded[it.key].orEmpty() } + charts.map { it.third } +
             shelves.filter { it !in chosen }.map { state.loaded[it.key].orEmpty() },
     ).filter { it.imdb !in watched }.take(HEROES)
+    LaunchedEffect(freshHeroes.size, state.heroCacheChecked, state.heroCacheExpired, heroKey) {
+        if (state.heroCacheChecked && state.heroCacheKey == heroKey && state.heroCacheExpired && freshHeroes.size >= 25) {
+            val snapshot = freshHeroes
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                HeroCache.put(heroKey, snapshot)
+            }
+            state.cachedHeroes = snapshot
+            state.heroCacheExpired = false
+        }
+    }
+    val heroes = if (state.heroCacheKey == heroKey && state.cachedHeroes.isNotEmpty()) {
+        state.cachedHeroes.filter { it.imdb !in watched }.ifEmpty { freshHeroes }
+    } else freshHeroes
     // The carousel (opt-in, Settings → Appearance): a sliding or stacked deck of titles with franchise journeys seeded
     // among them. Off (""), a single still billboard of the top pick. Franchises only on the built-in Home, never for kids.
     val carousel = settings.heroStyle.isNotEmpty()
@@ -947,5 +981,60 @@ private fun HeroButtons(t: Title, inList: Boolean, onPlay: () -> Unit, order: co
             if (inList) "In My Listing" else "My Listing", { SavedStore.toggle(t) }, each,
             icon = if (inList) L.drawable.lucide_ic_check else L.drawable.lucide_ic_plus, on = inList, glass = true,
         )
+    }
+}
+
+private object HeroCache {
+    fun get(key: String, maxAgeMs: Long): List<Title> = runCatching {
+        val raw = com.torrentviewer.core.Kv.cached(key) ?: return emptyList()
+        val root = org.json.JSONObject(raw)
+        val at = root.optLong("at", 0L)
+        if (at <= 0L || System.currentTimeMillis() - at > maxAgeMs) return emptyList()
+        val arr = root.optJSONArray("items") ?: return emptyList()
+        List(arr.length()) { i ->
+            val o = arr.getJSONObject(i)
+            val genres = o.optJSONArray("genres")?.let { g -> List(g.length()) { idx -> g.optString(idx) } }.orEmpty()
+            Title(
+                imdb = o.optString("imdb"),
+                kind = o.optString("kind", "movie"),
+                title = o.optString("title"),
+                year = o.optString("year").ifEmpty { null },
+                rating = o.optString("rating").ifEmpty { null },
+                genres = genres,
+                poster = o.optString("poster").ifEmpty { null },
+                plot = o.optString("plot").ifEmpty { null },
+                backdrop = o.optString("backdrop").ifEmpty { null },
+                logo = o.optString("logo").ifEmpty { null },
+                runtime = o.optString("runtime").ifEmpty { null },
+                type = o.optString("type").ifEmpty { if (o.optString("kind", "movie") == "movie") "movie" else "series" },
+            )
+        }.filter { it.imdb.isNotBlank() && it.title.isNotBlank() }
+    }.getOrDefault(emptyList())
+
+    fun put(key: String, titles: List<Title>) {
+        runCatching {
+            val arr = org.json.JSONArray()
+            titles.forEach { t ->
+                arr.put(
+                    org.json.JSONObject()
+                        .put("imdb", t.imdb)
+                        .put("kind", t.kind)
+                        .put("title", t.title)
+                        .put("year", t.year ?: "")
+                        .put("rating", t.rating ?: "")
+                        .put("genres", org.json.JSONArray(t.genres))
+                        .put("poster", t.poster ?: "")
+                        .put("plot", t.plot ?: "")
+                        .put("backdrop", t.backdrop ?: "")
+                        .put("logo", t.logo ?: "")
+                        .put("runtime", t.runtime ?: "")
+                        .put("type", t.type)
+                )
+            }
+            val root = org.json.JSONObject()
+                .put("at", System.currentTimeMillis())
+                .put("items", arr)
+            com.torrentviewer.core.Kv.cache(key, root.toString())
+        }
     }
 }

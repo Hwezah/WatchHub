@@ -149,7 +149,7 @@ private fun OrderPoster(number: Int, imdb: String, here: Boolean, watched: Boole
     Tap(onClick, Modifier.width(100.dp), shape) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(shape).background(Ink.surface)
-                .then(if (here) Modifier.border(2.dp, Color.White, shape) else Modifier),
+                .then(if (here) Modifier.border(1.dp, Color.White.copy(alpha = 0.28f), shape) else Modifier),
         ) {
             Artwork("https://images.metahub.space/poster/medium/$imdb/img", "Film $number", Modifier.fillMaxSize(), fill = false)
             Box(Modifier.matchParentSize().background(scrimDown(0.85f, from = 0.55f)))
@@ -283,16 +283,7 @@ fun WatchOrderScreen(order: WatchOrder, watch: com.torrentviewer.core.Watch, onO
                             OrderTab("Release order", !byStory, onClick = { byStory = false }, modifier = Modifier.weight(1f))
                             OrderTab("Story order", byStory, onClick = { byStory = true }, modifier = Modifier.weight(1f))
                         }
-                        // The whole collection in one go: the same words and stacked-layers mark a
-                        // series page uses for a season, so a batch is one idea wherever it is. There from the
-                        // moment the page opens, rather than appearing once the lookups are in — a page whose
-                        // buttons turn up late reads as a page that doesn't work. Tapped before every film has a
-                        // name to search by, it says so instead of quietly batching the handful that have one.
-                        Button(
-                            "Get Batch!",
-                            { if (loaded.size >= order.films.size) asking = true else watch.notes.tryEmit("Still loading the films — one moment") },
-                            Modifier.fillMaxWidth().padding(top = 14.dp), icon = L.drawable.lucide_ic_layers, fill = Ink.download,
-                        )
+
                     }
                 }
             }
@@ -309,6 +300,15 @@ fun WatchOrderScreen(order: WatchOrder, watch: com.torrentviewer.core.Watch, onO
             }
         }
         RoundIcon(L.drawable.lucide_ic_arrow_left, onBack, Modifier.statusBarsPadding().padding(start = 12.dp, top = 8.dp))
+        Tap(
+            { if (loaded.size >= order.films.size) asking = true else watch.notes.tryEmit("Still loading the films — one moment") },
+            Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 12.dp, top = 8.dp).size(40.dp),
+            CircleShape,
+        ) {
+            Box(Modifier.background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
+                Lc(L.drawable.lucide_ic_layers, tint = Ink.download, size = 22.dp)
+            }
+        }
     }
     // The films in the order shown, so "Story order" takes the films in story order too; only the ones Cinemeta
     // answered for, since a bare row has no name to search by.
@@ -334,25 +334,21 @@ fun WatchOrderScreen(order: WatchOrder, watch: com.torrentviewer.core.Watch, onO
 /** Borderless watch-order toggle: asterisk mark closely paired with text, white when active and muted grey otherwise. */
 @Composable
 private fun OrderTab(label: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val fg = if (on) {
-        if (Ink.isDark) Color.White else Ink.text
-    } else {
-        Ink.muted
-    }
+    val fg = if (on) Ink.accent else Ink.muted
     val star = if (on) Ink.accent else Ink.faint
     Tap(onClick, modifier, RoundedCornerShape(10.dp)) {
         Row(
-            Modifier.fillMaxWidth().height(38.dp),
+            Modifier.fillMaxWidth().height(42.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Lc(L.drawable.lucide_ic_asterisk, Modifier.padding(end = 3.dp), tint = star, size = 16.dp)
+            Lc(L.drawable.lucide_ic_asterisk, Modifier.padding(end = 3.dp), tint = star, size = 20.dp)
             Text(
                 label,
                 style = Type.label.copy(
-                    fontSize = 14.sp,
+                    fontSize = 16.sp,
                     color = fg,
-                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                    fontWeight = FontWeight.SemiBold,
                 ),
                 maxLines = 1,
             )

@@ -763,6 +763,53 @@ private fun HistoryRow(item: Item, releases: Int, onPlay: () -> Unit, onMore: ()
 
 /* ------------------------------------------------------------- settings */
 
+
+/** Three vibrant rounded pipes that start stacked as one and spring apart whenever a Settings page opens. */
+@Composable
+private fun SettingsPipes(key: String, modifier: Modifier = Modifier) {
+    val spread = remember(key) { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(key) {
+        spread.snapTo(0f)
+        kotlinx.coroutines.delay(90)
+        spread.animateTo(
+            targetValue = 1f,
+            animationSpec = androidx.compose.animation.core.spring(
+                dampingRatio = 0.58f,
+                stiffness = 220f,
+            ),
+        )
+    }
+    val step = 13.dp * spread.value // 5.dp pipe + 8.dp gap when fully separated
+    Box(
+        modifier.width(40.dp).height(30.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .offset(x = -step)
+                .width(5.dp)
+                .height(26.dp)
+                .clip(CircleShape)
+                .background(Color(0xFFFF4D6D)),
+        )
+        Box(
+            Modifier
+                .width(5.dp)
+                .height(26.dp)
+                .clip(CircleShape)
+                .background(Color(0xFFFFB703)),
+        )
+        Box(
+            Modifier
+                .offset(x = step)
+                .width(5.dp)
+                .height(26.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF00D4AA)),
+        )
+    }
+}
+
 @Composable
 fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAddons: () -> Unit) {
     val settings by SettingsStore.value.collectAsState()
@@ -806,7 +853,14 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
     androidx.compose.runtime.CompositionLocalProvider(LocalSettingInfo provides { t, b -> info = t to b }) {
     Column(Modifier.fillMaxSize().verticalScroll(if (page == null) listScroll else pageScroll).padding(horizontal = EDGE).padding(bottom = NAV_CLEARANCE)) {
         if (page == null) {
-            Heading("Settings")
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f)) { Heading("Settings") }
+                SettingsPipes("main", Modifier.statusBarsPadding().padding(end = 6.dp, top = 8.dp))
+            }
             Field(query, { query = it }, "Search settings", Modifier.fillMaxWidth().padding(bottom = 12.dp), leading = L.drawable.lucide_ic_search)
             SettingsList(
                 listOfNotNull(
@@ -878,7 +932,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
                 style = Type.meta.copy(color = Ink.faint, fontSize = 11.sp),
             )
         } else {
-            BackTitle(page.orEmpty(), { page = null }, Modifier.statusBarsPadding().padding(start = 6.dp, end = 6.dp, top = 18.dp, bottom = 14.dp))
+            BackTitle(page.orEmpty(), { page = null }, Modifier.statusBarsPadding().padding(start = 6.dp, end = 6.dp, top = 18.dp, bottom = 14.dp), trailing = { SettingsPipes(page.orEmpty()) })
         }
 
         if (page == "Last crash report") Panel {
