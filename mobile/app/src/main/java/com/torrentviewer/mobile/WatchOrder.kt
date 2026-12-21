@@ -279,16 +279,11 @@ fun WatchOrderScreen(order: WatchOrder, watch: com.torrentviewer.core.Watch, onO
                                 style = Type.meta.copy(color = if (next == null) Ink.good else Ink.faint),
                             )
                         }
-                        if (order.story.isNotEmpty()) Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Chip("Release order", !byStory, onClick = { byStory = false })
-                            Chip("Story order", byStory, onClick = { byStory = true })
+                        if (order.story.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Chip("Release order", !byStory, onClick = { byStory = false }, modifier = Modifier.weight(1f), wide = true)
+                            Chip("Story order", byStory, onClick = { byStory = true }, modifier = Modifier.weight(1f), wide = true)
                         }
-                        next?.let { id ->
-                            loaded[id]?.let { t ->
-                                Button("Next up: ${t.title}", { onOpen(t) }, Modifier.fillMaxWidth().padding(top = 14.dp), icon = L.drawable.lucide_ic_play, primary = true, marquee = true)
-                            }
-                        }
-                        // The whole collection in one go, under Next up: the same words and stacked-layers mark a
+                        // The whole collection in one go: the same words and stacked-layers mark a
                         // series page uses for a season, so a batch is one idea wherever it is. There from the
                         // moment the page opens, rather than appearing once the lookups are in — a page whose
                         // buttons turn up late reads as a page that doesn't work. Tapped before every film has a
@@ -296,7 +291,7 @@ fun WatchOrderScreen(order: WatchOrder, watch: com.torrentviewer.core.Watch, onO
                         Button(
                             "Get Batch!",
                             { if (loaded.size >= order.films.size) asking = true else watch.notes.tryEmit("Still loading the films — one moment") },
-                            Modifier.fillMaxWidth().padding(top = 10.dp), icon = L.drawable.lucide_ic_layers, fill = Ink.download,
+                            Modifier.fillMaxWidth().padding(top = 14.dp), icon = L.drawable.lucide_ic_layers, fill = Ink.download,
                         )
                     }
                 }
