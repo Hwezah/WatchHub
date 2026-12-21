@@ -43,7 +43,7 @@ android {
         abi {
             isEnable = true
             reset()
-            include("armeabi-v7a", "arm64-v8a", "x86")
+            include("arm64-v8a")
             isUniversalApk = providers.gradleProperty("universalApk").isPresent
         }
     }

@@ -5,7 +5,7 @@ name: Build phone APK
 
 on:
   push:
-    branches: ["ccr-*", "main", "master"]
+    branches: ["ccr-*", "gemini-*", "main", "master"]
     paths:
       - "mobile/**"
       - "tv/core/**"
@@ -57,7 +57,7 @@ jobs:
 
       - name: Build debug APKs
         working-directory: mobile
-        run: ./gradlew --no-daemon -PuniversalApk assembleDebug
+        run: ./gradlew --no-daemon assembleDebug
 
       - name: Name the APKs
         shell: bash
