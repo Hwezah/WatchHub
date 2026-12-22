@@ -157,7 +157,7 @@ private fun OrderPoster(number: Int, imdb: String, here: Boolean, watched: Boole
             Text(
                 "$number",
                 Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 4.dp),
-                style = Type.title.copy(color = Color.White, fontWeight = FontWeight.Black, fontSize = 22.sp),
+                style = Type.display.copy(color = Color.White.copy(alpha = 0.85f), fontWeight = FontWeight.Black, fontSize = 36.sp, lineHeight = 36.sp, drawStyle = Stroke(width = 3f)),
             )
             if (watched) Box(
                 Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp).clip(CircleShape).background(Ink.good),

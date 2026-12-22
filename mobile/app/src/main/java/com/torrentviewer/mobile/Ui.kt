@@ -413,9 +413,12 @@ fun Action(
     }
     Tap(onClick, modifier) {
         Column(Modifier.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.size(46.dp).clip(CircleShape).background(if (Ink.isDark) Color(0xFF232323) else Ink.surface2),
+                contentAlignment = Alignment.Center,
+            ) {
                 Box(
-                    Modifier.size(36.dp).graphicsLayer {
+                    Modifier.size(46.dp).graphicsLayer {
                         scaleX = disc
                         scaleY = disc
                         alpha = disc.coerceIn(0f, 1f)
@@ -1116,7 +1119,7 @@ fun Modifier.frosted(shape: androidx.compose.ui.graphics.Shape, color: Color = S
  * colour with a dot before it. [leading] goes first, as it is (a reload button).
  */
 @Composable
-fun BarChoices(labels: List<String>, chosen: Int?, modifier: Modifier = Modifier, leading: (@Composable () -> Unit)? = null, onPick: (Int) -> Unit) {
+fun BarChoices(labels: List<String>, chosen: Int?, modifier: Modifier = Modifier, leading: (@Composable () -> Unit)? = null, alwaysSpread: Boolean = false, onPick: (Int) -> Unit) {
     val bars = listOf(Ink.accent, Ink.download, Ink.muted, Ink.good)
     // Three or more that fit are spread end to end, so nothing is left over on the right; one or two sit from the
     // start, and a row longer than the screen scrolls sideways rather than being cut off (the owner's rule for every
@@ -1137,7 +1140,7 @@ fun BarChoices(labels: List<String>, chosen: Int?, modifier: Modifier = Modifier
             }
         }
     }
-    SpreadRow(modifier, spread = labels.size > 2, content = content)
+    SpreadRow(modifier, spread = alwaysSpread || labels.size > 2, content = content)
 }
 
 /** A list card's colour (downloads, sources): nearly the page's own, a breath lighter, grain over it (the owner's choice). */

@@ -1129,7 +1129,7 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
             )
             .border(1.dp, edge, shape)
             // Same generous height; slightly wider horizontal padding in capsule mode.
-            .padding(horizontal = if (capsule) 16.dp else 12.dp, vertical = 12.dp),
+            .padding(horizontal = if (capsule) 16.dp else 12.dp, vertical = if (capsule) 18.dp else 12.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             navTabs(false, combineWeb).forEach { t ->

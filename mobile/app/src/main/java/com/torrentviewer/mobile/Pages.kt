@@ -488,18 +488,16 @@ private enum class LibrarySection(val label: String) { WISHLIST("My Wishlist"), 
  */
 @Composable
 private fun LibraryTabs(on: LibrarySection, running: Boolean, onPick: (LibrarySection) -> Unit) =
-    // The chosen tab's red dot, no line under (the owner's choice); a download running shows green by Downloads.
-    // Only the chosen tab has a dot (the owner's choice); the two sit at the row's far ends.
-    TextTabs(LibrarySection.entries.map { it.label }, on.ordinal, dotAt = on.ordinal, underline = false, ends = true) { onPick(LibrarySection.entries[it]) }
+    TextTabs(LibrarySection.entries.map { it.label }, on.ordinal, dotAt = on.ordinal, underline = false, ends = true, bottomPadding = 6.dp) { onPick(LibrarySection.entries[it]) }
 
 /**
  * Tabs as plain words spread across the width, the chosen one bright with a red line under it as wide as the word;
  * a red dot beside the one at [dotAt]. The Library's Wishlist / Downloads, a genre's Movies / Shows.
  */
 @Composable
-fun TextTabs(labels: List<String>, chosen: Int, dotAt: Int? = null, underline: Boolean = true, busyAt: Int? = null, ends: Boolean = false, onPick: (Int) -> Unit) {
+fun TextTabs(labels: List<String>, chosen: Int, dotAt: Int? = null, underline: Boolean = true, busyAt: Int? = null, ends: Boolean = false, bottomPadding: Dp = 16.dp, onPick: (Int) -> Unit) {
     // [ends]: the first at the left edge and the last at the right, rather than spread evenly.
-    Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = if (ends) Arrangement.SpaceBetween else Arrangement.SpaceEvenly) {
+    Row(Modifier.fillMaxWidth().padding(bottom = bottomPadding), horizontalArrangement = if (ends) Arrangement.SpaceBetween else Arrangement.SpaceEvenly) {
         labels.forEachIndexed { i, label ->
             val on = i == chosen
             Column(
@@ -564,7 +562,7 @@ fun LibraryScreen(watch: Watch, me: Profile, onOpen: (Title) -> Unit, onDownload
     val saved by SavedStore.items.collectAsState()
     // History's chip is gone (the owner's choice: Home's Continue Watching row has what's part-watched); its list is
     // kept here in code, unreached. ponytail: finished titles and "From Stremio" have no list now; revisit if missed.
-    var shelf by rememberSaveable(key = "library-shelf") { mutableStateOf(Shelfs.LATER) }
+    val shelf = Shelfs.LATER
     var menu by remember { mutableStateOf<Item?>(null) }
     /** Get Batch! on this shelf: the whole list at once ([ListBatchFlow]). */
     var batching by remember { mutableStateOf(false) }
@@ -610,19 +608,6 @@ fun LibraryScreen(watch: Watch, me: Profile, onOpen: (Title) -> Unit, onDownload
                     })
                 }
                 if (stremio) Text("✓ Signed in to Stremio — your library and where you stopped are below", Modifier.padding(bottom = 10.dp), style = Type.meta.copy(color = Ink.faint))
-                // Two pills of exactly one size, whichever is active: each takes half of what is left after the
-                // margins, rather than being as wide as its own words — the active pill's words are bolder, and
-                // bolder words are wider, which made My Listing look like the bigger button (the owner caught it).
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Shelfs.entries.filter { it != Shelfs.HISTORY }.forEach { s ->
-                        // A notch taller than a filter chip (the owner's ask): these two are the page's own sections,
-                        // not a choice inside it, and they sit alone on their line.
-                        Chip(s.label, s == shelf, onClick = { shelf = s }, Modifier.weight(1f), wide = true, height = 38.dp)
-                    }
-                }
             }
         }
         if (shelf == Shelfs.HISTORY) {

@@ -567,7 +567,7 @@ fun BatchSheet(title: Title, seasons: List<Int>, say: (String) -> Unit, onDismis
                 Text("Resolution", Modifier.padding(top = 8.dp, bottom = 6.dp), style = Type.overline.copy(color = Ink.faint))
                 val chosenRes = filter.qualities.firstOrNull()
                 val values = listOf<String?>(null) + allRes
-                BarChoices(listOf("Any") + allRes.map { q -> "$q · ${foundMap[q] ?: 0}" }, values.indexOf(chosenRes).takeIf { it >= 0 }) { i ->
+                BarChoices(listOf("Any") + allRes.map { q -> "$q · ${foundMap[q] ?: 0}" }, values.indexOf(chosenRes).takeIf { it >= 0 }, alwaysSpread = true) { i ->
                     val picked = values[i]
                     // Tapping the chosen one again clears to Any, like the other filters; otherwise only it is chosen.
                     filter = filter.copy(qualities = if (picked == null || filter.qualities == setOf(picked)) emptySet() else setOf(picked))
@@ -661,7 +661,7 @@ fun BatchSheet(title: Title, seasons: List<Int>, say: (String) -> Unit, onDismis
             val shown = if (whole) plan.filter { it.first.season == planSeason } else plan
             // A whole season in or out in one tap, which is what a batch is for: with nothing searched for until
             // Start, leaving a season out is how you keep it from costing anything.
-            if (showPlan && shown.size > 1) Row(Modifier.offset(x = (-6).dp).padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (showPlan && shown.size > 1) Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 val ids = shown.map { it.first.id }
                 val allOn = ids.none { it in skipped }
                 Tap({ SeasonBatch.skip(ids, allOn) }, shape = RoundedCornerShape(4.dp)) {

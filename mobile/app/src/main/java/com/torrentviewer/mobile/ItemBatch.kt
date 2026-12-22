@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -108,7 +109,15 @@ object ItemBatch {
     fun seedTicks(key: String, items: List<BatchItem>, already: Set<String>) {
         if (tickedFor == key) return
         tickedFor = key
-        _ticked.value = items.filter { it.ep == null && it.key !in already }.map { it.key }.toSet()
+        val films = items.filter { it.ep == null && it.key !in already }
+        val firstSeasonEps = items.filter { it.ep != null }
+            .groupBy { it.title.imdb }
+            .values.flatMap { eps ->
+                val firstSeason = eps.mapNotNull { it.ep?.season }.filter { it > 0 }.minOrNull()
+                    ?: eps.mapNotNull { it.ep?.season }.minOrNull()
+                eps.filter { it.ep?.season == firstSeason && it.key !in already }
+            }
+        _ticked.value = (films + firstSeasonEps).map { it.key }.toSet()
     }
 
     /** Ticks or unticks [keys] — one row, or a whole season at once. */
@@ -311,7 +320,7 @@ fun ItemBatchSheet(
                 Text("Resolution", Modifier.padding(top = 8.dp, bottom = 6.dp), style = Type.overline.copy(color = Ink.faint))
                 val chosenRes = filter.qualities.firstOrNull()
                 val values = listOf<String?>(null) + allRes
-                BarChoices(listOf("Any") + allRes.map { q -> "$q · ${foundMap[q] ?: 0}" }, values.indexOf(chosenRes).takeIf { it >= 0 }) { i ->
+                BarChoices(listOf("Any") + allRes.map { q -> "$q · ${foundMap[q] ?: 0}" }, values.indexOf(chosenRes).takeIf { it >= 0 }, alwaysSpread = true) { i ->
                     val picked = values[i]
                     filter = filter.copy(qualities = if (picked == null || filter.qualities == setOf(picked)) emptySet() else setOf(picked))
                     // Only worth asking again once something has been asked at all, and only about what is ticked.
@@ -362,11 +371,11 @@ fun ItemBatchSheet(
             // Only what is shown changes — an episode ticked in season 5 stays ticked while you look at season 1.
             if (showPlan && seasons.size > 1) SeasonTabs(seasons, seasonAt, Modifier.padding(top = 10.dp, bottom = 2.dp)) { seasonAt = it }
             // A whole season in one tap, which is what a batch is for: ticking twenty episodes by hand is not.
-            if (showPlan && visible.size > 1) Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (showPlan && visible.size > 1) Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 val keys = visible.map { it.key }
                 val allOn = keys.all { it in chosen }
                 Tap({ ItemBatch.tick(keys, !allOn) }, shape = RoundedCornerShape(4.dp)) {
-                    Row(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Lc(
                             if (allOn) L.drawable.lucide_ic_circle_check else L.drawable.lucide_ic_circle,
                             tint = if (allOn) Ink.download else Ink.faint, size = 18.dp,

@@ -1431,6 +1431,8 @@ private fun SourcesPanel(watch: Watch, title: Title?, episode: Episode?, onPick:
                 hit = hit,
                 heading = title?.title ?: watch.item?.label.orEmpty(),
                 all = found,
+                imdb = title?.imdb,
+                mediaType = title?.kind,
                 onPlay = { h -> sheetFor = null; onPick(h) },
                 onReload = { if (!busy) { again = true; ask++ } },
                 busy = busy,
@@ -1452,26 +1454,26 @@ private fun SourceRow(hit: Hit, here: Boolean, onMore: (() -> Unit)? = null, onC
         if (hit.direct) "Link" else "${hit.seeders} seeds",
         hit.addon.takeIf { it.isNotBlank() },
     ).joinToString(" · ")
-    // The row itself plays the source; a ⋮ at its right opens every action for it (copy, share, download, queue, mirrors).
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Tap(onClick, Modifier.weight(1f), RoundedCornerShape(7.dp)) {
-            // The one playing is marked by an accent bar a notch in from its left edge, the whole card's height, over a
-            // frosted fill nearly the page's own dark (the owner's choice). The others are plain.
-            Box(Modifier.fillMaxWidth().then(if (here) Modifier.background(Color.Black.copy(alpha = 0.45f)).grain() else Modifier)) {
-                Column(Modifier.fillMaxWidth().padding(start = if (here) 18.dp else 8.dp, end = 8.dp, top = 9.dp, bottom = 9.dp)) {
+    // The row itself plays the source; a ⋮ at its right sits inside the same card background so both share the fill.
+    Tap(onClick, Modifier.fillMaxWidth(), RoundedCornerShape(7.dp)) {
+        // The one playing is marked by a straight accent pipe along its left edge, the whole card's height, over a
+        // frosted fill nearly the page's own dark. The others are plain.
+        Box(Modifier.fillMaxWidth().then(if (here) Modifier.background(Color.Black.copy(alpha = 0.45f)).grain() else Modifier)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(start = if (here) 18.dp else 8.dp, end = 4.dp, top = 9.dp, bottom = 9.dp)) {
                     // The title on one line, scrolling right to left when it's longer than the row (the owner's choice).
                     Text(hit.name, Modifier.fillMaxWidth().basicMarquee(), style = Type.label.copy(color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold), maxLines = 1)
                     Text(about, Modifier.padding(top = 2.dp), style = Type.meta.copy(color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (here) Text("Now playing", Modifier.padding(top = 2.dp), style = Type.meta.copy(color = Ink.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
                 }
-                // Full card height, inset a notch from the left edge; matchParentSize so it tracks the card, not the screen.
-                if (here) Box(Modifier.matchParentSize(), contentAlignment = Alignment.CenterStart) {
-                    Box(Modifier.padding(start = 7.dp).width(3.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(Ink.accent))
+                if (onMore != null) Tap(onMore, Modifier.padding(end = 2.dp).semantics { contentDescription = "Source options" }, CircleShape) {
+                    Lc(L.drawable.lucide_ic_ellipsis_vertical, Modifier.padding(8.dp), tint = Color.White.copy(alpha = 0.7f), size = 20.dp)
                 }
             }
-        }
-        if (onMore != null) Tap(onMore, Modifier.semantics { contentDescription = "Source options" }, CircleShape) {
-            Lc(L.drawable.lucide_ic_ellipsis_vertical, Modifier.padding(8.dp), tint = Color.White.copy(alpha = 0.7f), size = 20.dp)
+            // Full card height, inset a notch from the left edge; matchParentSize so it tracks the card, not the screen.
+            if (here) Box(Modifier.matchParentSize(), contentAlignment = Alignment.CenterStart) {
+                Box(Modifier.padding(start = 7.dp).width(3.dp).fillMaxHeight().background(Ink.accent))
+            }
         }
     }
 }

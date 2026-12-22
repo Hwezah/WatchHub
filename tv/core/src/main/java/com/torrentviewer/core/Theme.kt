@@ -280,7 +280,7 @@ fun ImdbMark(rating: String, modifier: Modifier = Modifier) {
 fun CertificateBadge(certificate: String, modifier: Modifier = Modifier) {
     Text(
         certificate,
-        modifier.border(1.dp, Ink.muted, androidx.compose.foundation.shape.RoundedCornerShape(3.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+        modifier.border(1.dp, Ink.muted, androidx.compose.foundation.shape.RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp),
         style = Type.meta.copy(color = Ink.muted, fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
     )
 }

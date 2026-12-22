@@ -150,7 +150,12 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
         val found = Meta.title(initial.imdb, initial.kind)?.let { f ->
             if (initial.kind == "movie" && f.runtime == null && com.torrentviewer.core.Tmdb.isSeries(initial.imdb)) Meta.title(initial.imdb, "tv")?.takeIf { it.isSeries } ?: f else f
         } ?: if (initial.kind == "movie") Meta.title(initial.imdb, "tv")?.takeIf { it.isSeries } else null
-        found?.let { title = it }
+        found?.let {
+            title = it.copy(
+                poster = initial.poster ?: it.poster,
+                backdrop = initial.backdrop ?: it.backdrop,
+            )
+        }
         if (art == null) art = title.wide
         // A new series Cinemeta lists no episodes for yet gets TMDB's outright; a series Cinemeta does list, but without
         // a running time or score on each episode (its usual shape), has those filled in from TMDB's season data so the
@@ -722,7 +727,6 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         val share = Modifier.weight(1f)
                         // Green tick for My List, red heart for Like — each fills its disc when on.
                         Action(if (inList) L.drawable.lucide_ic_check else L.drawable.lucide_ic_plus, if (inList) "Listed" else "My Listing", { SavedStore.toggle(title) }, modifier = share, on = inList, onColor = Ink.accent)
-                        Action(L.drawable.lucide_ic_heart, if (liked) "Liked" else "Like", { SavedStore.toggle(title, "favorite") }, modifier = share, on = liked, onColor = Ink.accent)
                         // A film's Download opens the source-actions sheet (share, copy link, add to queue, download, play…)
                         // on the default pick: the smallest direct-download file at the resolution and format set in
                         // Settings → Preferred download ([grabFilm]).
@@ -1057,6 +1061,10 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
             hit = hit,
             heading = ep?.let { "${title.title} · ${episodeTag(it.season, it.episode)}" } ?: title.title,
             all = hits.orEmpty(),
+            imdb = title.imdb,
+            season = ep?.season,
+            episode = ep?.episode,
+            mediaType = title.kind,
             onPlay = { h ->
                 sheet = false
                 watch.stream(h, title, ep?.let { episodeTag(it.season, it.episode) }, ep, among = kept.orEmpty())
@@ -1182,23 +1190,67 @@ Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             a.wins?.let { w ->
-                                Column(
-                                    Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
-                                        .background(Ink.imdb.copy(alpha = 0.12f)).padding(vertical = 12.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                Box(
+                                    Modifier.weight(1f).height(70.dp).clip(RoundedCornerShape(10.dp))
+                                        .background(Ink.imdb.copy(alpha = 0.12f)),
                                 ) {
-                                    Text("$w", style = Type.title.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink.imdb))
-                                    Text(if (w == 1) "Win" else "Wins", style = Type.meta.copy(color = Ink.muted))
+                                    Row(
+                                        Modifier.align(Alignment.BottomStart).offset(x = (-10).dp).padding(end = 10.dp),
+                                        verticalAlignment = Alignment.Bottom,
+                                    ) {
+                                        Text(
+                                            "$w",
+                                            Modifier.offset(y = 8.dp),
+                                            style = Type.display.copy(
+                                                color = Ink.imdb,
+                                                fontSize = 62.sp,
+                                                lineHeight = 62.sp,
+                                                fontWeight = FontWeight.Black,
+                                                drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.5f),
+                                            ),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                        Text(
+                                            if (w == 1) "Win" else "Wins",
+                                            Modifier.padding(start = 4.dp, bottom = 10.dp),
+                                            style = Type.meta.copy(color = Ink.muted, fontWeight = FontWeight.Medium),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                             }
                             a.nominations?.let { n ->
-                                Column(
-                                    Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
-                                        .background(Ink.text.copy(alpha = 0.08f)).padding(vertical = 12.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                Box(
+                                    Modifier.weight(1f).height(70.dp).clip(RoundedCornerShape(10.dp))
+                                        .background(Ink.text.copy(alpha = 0.08f)),
                                 ) {
-                                    Text("$n", style = Type.title.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink.text))
-                                    Text(if (n == 1) "Nomination" else "Nominations", style = Type.meta.copy(color = Ink.muted))
+                                    Row(
+                                        Modifier.align(Alignment.BottomStart).offset(x = (-10).dp).padding(end = 10.dp),
+                                        verticalAlignment = Alignment.Bottom,
+                                    ) {
+                                        Text(
+                                            "$n",
+                                            Modifier.offset(y = 8.dp),
+                                            style = Type.display.copy(
+                                                color = Ink.text.copy(alpha = 0.85f),
+                                                fontSize = 62.sp,
+                                                lineHeight = 62.sp,
+                                                fontWeight = FontWeight.Black,
+                                                drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.5f),
+                                            ),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                        Text(
+                                            if (n == 1) "Nom." else "Nominations",
+                                            Modifier.padding(start = 4.dp, bottom = 10.dp),
+                                            style = Type.meta.copy(color = Ink.muted, fontWeight = FontWeight.Medium),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1221,7 +1273,7 @@ Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
                     )
                     Spacer(Modifier.width(10.dp))
                     Text("View full awards on IMDb", Modifier.weight(1f), style = Type.label.copy(color = Ink.text, fontWeight = FontWeight.Medium))
-                    Lc(L.drawable.lucide_ic_external_link, tint = Ink.muted, size = 16.dp)
+                    Lc(L.drawable.lucide_ic_external_link, tint = Ink.muted, size = 24.dp)
                 }
             }
         }
@@ -1697,9 +1749,9 @@ fun Source(
                     }
                 }
             }
-            Column(cardMod.padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp)) {
-                Box(Modifier.fillMaxWidth().padding(end = 10.dp)) { titleContent() }
-                Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(cardMod.padding(end = 4.dp, top = 10.dp, bottom = 10.dp)) {
+                Box(Modifier.fillMaxWidth().padding(start = 14.dp, end = 10.dp)) { titleContent() }
+                Row(Modifier.fillMaxWidth().padding(start = 14.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                         if (fusion != null && fusion.isNotEmpty()) {
                             FusionBadgeRow(fusion, Modifier.weight(1f, fill = false).padding(end = 6.dp))
@@ -1727,9 +1779,9 @@ fun Source(
                         Tap({ expanded = !expanded }, Modifier.padding(start = 2.dp), CircleShape) {
                             Lc(
                                 if (expanded) L.drawable.lucide_ic_chevron_up else L.drawable.lucide_ic_chevron_down,
-                                Modifier.padding(5.dp),
+                                Modifier.padding(2.dp),
                                 tint = Ink.muted,
-                                size = 18.dp,
+                                size = 30.dp,
                             )
                         }
                     }
@@ -1737,21 +1789,23 @@ fun Source(
                     if (onMore != null) Tap(onMore, Modifier.padding(start = 0.dp), CircleShape) { Lc(L.drawable.lucide_ic_ellipsis_vertical, Modifier.padding(6.dp), tint = Ink.muted, size = 19.dp) }
                 }
                 if (expanded && mirrors.isNotEmpty()) {
-                    Column(Modifier.fillMaxWidth().padding(top = 8.dp, end = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        mirrors.forEach { m ->
+                    val pipeColors = listOf(Color(0xFFFF4D6D), Color(0xFFFFB703), Color(0xFF00D4AA))
+                    Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        mirrors.forEachIndexed { idx, m ->
+                            val pipeColor = pipeColors[idx % pipeColors.size]
                             val mMeta = listOfNotNull(
                                 bytes(m.size).takeIf { m.size > 0 },
                                 m.addon.ifEmpty { null },
                             ).joinToString("  |  ")
-                            Tap({ onMirrorPlay?.invoke(m) }, Modifier.fillMaxWidth(), RoundedCornerShape(4.dp)) { mPressed ->
+                            Tap({ onMirrorPlay?.invoke(m) }, Modifier.fillMaxWidth(), androidx.compose.ui.graphics.RectangleShape) { mPressed ->
                                 Row(
                                     Modifier.fillMaxWidth()
                                         .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
-                                        .background(if (mPressed) Ink.surface2 else Ink.text.copy(alpha = 0.04f), RoundedCornerShape(4.dp)),
+                                        .background(if (mPressed) Ink.surface2 else Color.Transparent),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Box(Modifier.width(2.5.dp).fillMaxHeight().background(Ink.muted.copy(alpha = 0.55f), RoundedCornerShape(2.dp)))
-                                    Column(Modifier.weight(1f).padding(start = 10.dp, top = 6.dp, bottom = 6.dp)) {
+                                    Box(Modifier.width(3.dp).fillMaxHeight().background(pipeColor))
+                                    Column(Modifier.weight(1f).padding(start = 11.dp, top = 6.dp, bottom = 6.dp)) {
                                         Text(
                                             m.name,
                                             style = Type.meta.copy(color = Ink.text, fontSize = 12.sp, fontWeight = FontWeight.Medium),

@@ -81,37 +81,41 @@ fun SourceFilterPill(modifier: Modifier = Modifier, onClick: () -> Unit) {
     val settings by SettingsStore.value.collectAsState()
     // The pick only counts while the sources it names are still installed.
     val picked = usedSources(streamSourceNames(), settings.streamSource)
-    val multi = picked.size > 1
+    val barColors = listOf(
+        androidx.compose.ui.graphics.Color(0xFFFF4D6D),
+        androidx.compose.ui.graphics.Color(0xFFFFB703),
+        androidx.compose.ui.graphics.Color(0xFF00D4AA),
+    )
+    val barCount = when {
+        picked.isEmpty() -> 3
+        picked.size == 1 -> 1
+        picked.size == 2 -> 2
+        else -> 3
+    }
     Tap(onClick, modifier, SQUIRCLE) { pressed ->
         val fg = Ink.muted
-        Column(
+        Row(
             Modifier.width(IntrinsicSize.Max)
                 .background(if (pressed) Ink.stroke else Ink.surface2).grain()
-                .padding(horizontal = 12.dp, vertical = if (multi) 6.dp else 9.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Lc(L.drawable.lucide_ic_sliders_horizontal, tint = fg, size = 15.dp)
-                Text(
-                    picked.firstOrNull() ?: ALL_SOURCES,
-                    Modifier.padding(start = 7.dp).widthIn(max = 130.dp),
-                    style = Type.meta.copy(color = fg, fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (multi) {
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 3.dp),
-                    horizontalArrangement = Arrangement.SpaceAround,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    repeat(3) {
-                        Box(Modifier.size(3.dp).background(fg.copy(alpha = 0.78f), CircleShape))
-                    }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                repeat(barCount) { i ->
+                    Box(Modifier.width(2.5.dp).height(16.dp).background(barColors[i]))
                 }
             }
+            Text(
+                picked.firstOrNull() ?: ALL_SOURCES,
+                Modifier.padding(start = 8.dp).widthIn(max = 130.dp),
+                style = Type.meta.copy(color = fg, fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -208,7 +212,7 @@ fun StreamSourceSheet(onDismiss: () -> Unit, onPicked: () -> Unit) {
                                 },
                                 shape = CircleShape,
                             ) {
-                                Lc(L.drawable.lucide_ic_settings, Modifier.padding(6.dp), tint = Ink.muted, size = 18.dp)
+                                Lc(L.drawable.lucide_ic_sliders_horizontal, Modifier.padding(4.dp), tint = Ink.muted, size = 22.dp)
                             }
                         }
                     },

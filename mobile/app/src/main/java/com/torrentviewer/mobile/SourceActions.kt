@@ -80,6 +80,10 @@ fun SourceActions(
     onQueue: ((Hit) -> Unit)? = null,
     say: (String) -> Unit,
     onDismiss: () -> Unit,
+    imdb: String? = null,
+    season: Int? = null,
+    episode: Int? = null,
+    mediaType: String? = null,
 ) {
     val context = LocalContext.current
     /** The source the sheet is about: the one opened, or a mirror whose ⋮ turned the sheet to it. */
@@ -89,9 +93,34 @@ fun SourceActions(
     val scroll = rememberScrollState()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val link = current.direct
-    val subs = remember(current.uri) { CsStreams.subtitlesFor(current.uri) }
+    val sourceSubs = remember(current.uri) { CsStreams.subtitlesFor(current.uri) }
+    var addonSubs by remember(current.uri, imdb, season, episode) { mutableStateOf<List<com.torrentviewer.core.Sub>>(emptyList()) }
+    var subsLoading by remember(current.uri, imdb, season, episode) { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(current.uri, imdb, season, episode) {
+        if (!imdb.isNullOrBlank()) {
+            subsLoading = true
+            runCatching {
+                val s = com.torrentviewer.core.SettingsStore.value.value
+                com.torrentviewer.core.findSubtitles(
+                    query = heading,
+                    imdb = imdb,
+                    season = season,
+                    episode = episode,
+                    type = mediaType,
+                    language = s.subLang.ifBlank { "EN" },
+                    subdlKey = com.torrentviewer.core.SettingsStore.subdl.value,
+                    fileName = current.name,
+                )
+            }.onSuccess { addonSubs = it }
+            subsLoading = false
+        }
+    }
+    val subs = remember(sourceSubs, addonSubs) { (sourceSubs + addonSubs).distinctBy { it.url } }
     /** The subtitles ticked to save: the first English one to start with (the owner's choice). */
     var ticked by remember(current.uri) { mutableStateOf(com.torrentviewer.core.defaultSubtitlePicks(subs.map { it.language })) }
+    androidx.compose.runtime.LaunchedEffect(subs.size) {
+        if (ticked.isEmpty() && subs.isNotEmpty()) ticked = com.torrentviewer.core.defaultSubtitlePicks(subs.map { it.language })
+    }
     // The same source's other links, for Play mirror and Download mirror alike: the highest resolution first, then the lightest.
     val others = remember(current.uri, all) {
         // The same file from other addons too: the list folds those copies into one row.
@@ -187,8 +216,16 @@ fun SourceActions(
                 MirrorRow(m, onTap = { if (m.external || m.direct && isDash(m)) say("That one can't be saved.") else { onDismiss(); onDownload(m) } }, onMore = { turnTo(m) })
             }
             // Ticked first: the first English (the owner's choice); the app saves them itself, beside the video.
-            Action(L.drawable.lucide_ic_captions, "Download subtitles", if (subs.isEmpty()) "None came with this source" else "${subs.size} with this source · pick which") {
-                if (subs.isEmpty()) say("No subtitles came with this source. Find more from the player's subtitle menu.")
+            Action(
+                L.drawable.lucide_ic_captions,
+                "Download subtitles",
+                when {
+                    subs.isNotEmpty() -> "${subs.size} available · pick which"
+                    subsLoading -> "Finding subtitles…"
+                    else -> "None found for this title"
+                },
+            ) {
+                if (subs.isEmpty()) say(if (subsLoading) "Still checking subtitle addons…" else "No subtitles found from this source or your subtitle addons.")
                 else unfolded = if (unfolded == "subs") null else "subs"
             }
             if (unfolded == "subs") {
