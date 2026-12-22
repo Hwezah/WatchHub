@@ -42,8 +42,9 @@ object LocalWatchTracker {
             val matched = withContext(Dispatchers.IO) {
                 matchTitle(parsed.query, parsed.year, parsed.ep != null)
             }
-            if (matched != null && parsed.ep != null) {
-                WatchCoverage.recordExternalEpisode(matched.imdb, parsed.ep)
+            val ep = parsed.ep
+            if (matched != null && ep != null) {
+                WatchCoverage.recordExternalEpisode(matched.imdb, ep)
             }
             watch.playExternalUri(uri.toString(), name, matched, size)
         }
