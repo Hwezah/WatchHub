@@ -89,6 +89,7 @@ import androidx.compose.ui.draw.shadow
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -670,17 +671,18 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
             // Both reveal tabs enter with the nav showing, so there's always a way off them — the owner caught a black or
             // not-yet-painted Browser page, and YouTube with or without content, stranding them with no bar and nothing to
             // scroll to bring it back. The nav then hides as they read down into content and comes back on the way up.
-            LaunchedEffect(tab) {
+            val browserLocked = FilesLock.needed() && !FilesLock.shareBypass
+            LaunchedEffect(tab, browserLocked) {
                 pillShown = when (tab) {
-                    Tab.BROWSER -> Browser.url.isBlank() || !Browser.painted
+                    Tab.BROWSER -> browserLocked || Browser.url.isBlank() || !Browser.painted
                     Tab.YOUTUBE -> true
                     else -> true
                 }
             }
-            // While a Browser page is blank, still loading, or a dead black page that never painted, keep the nav up; once
-            // it paints, let it slide away so the page is read full-height.
-            LaunchedEffect(Browser.url, Browser.painted, Browser.loading) {
-                if (tab == Tab.BROWSER) pillShown = Browser.url.isBlank() || Browser.loading || !Browser.painted
+            // While a Browser page is locked, blank, still loading, or a dead black page that never painted, keep the nav up;
+            // once it paints and is unlocked, let it slide away so the page is read full-height.
+            LaunchedEffect(Browser.url, Browser.painted, Browser.loading, browserLocked) {
+                if (tab == Tab.BROWSER) pillShown = browserLocked || Browser.url.isBlank() || Browser.loading || !Browser.painted
             }
             // The page's way, read outside composition: read here, each step of a page's scroll recomposed the whole shell.
             val tabNow by androidx.compose.runtime.rememberUpdatedState(tab)
@@ -689,7 +691,7 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
                 // YouTube follows its feed the same way the Browser follows its page (its nested scroll didn't drive the bar).
                 launch { androidx.compose.runtime.snapshotFlow { FeedScroll.up }.drop(1).collect { if (tabNow == Tab.YOUTUBE) pillShown = true } }
                 launch { androidx.compose.runtime.snapshotFlow { FeedScroll.down }.drop(1).collect { if (tabNow == Tab.YOUTUBE) pillShown = false } }
-                androidx.compose.runtime.snapshotFlow { Browser.goingDown }.drop(1).collect { if (tabNow == Tab.BROWSER && Browser.url.isNotBlank() && Browser.painted) pillShown = false }
+                androidx.compose.runtime.snapshotFlow { Browser.goingDown }.drop(1).collect { if (tabNow == Tab.BROWSER && !(FilesLock.needed() && !FilesLock.shareBypass) && Browser.url.isNotBlank() && Browser.painted) pillShown = false }
             }
             // Hidden only while a page is actually moving (either way, a fling included); back as soon as it rests.
             // A page with nothing to scroll never moves, so the bar never leaves.
@@ -1034,7 +1036,12 @@ private fun Modifier.evenShadow(cornerDp: Float?, dark: Boolean): Modifier =
         val layers = if (dark) {
             listOf(10f to 0.05f, 7f to 0.06f, 4f to 0.08f, 2f to 0.10f)
         } else {
-            listOf(10f to 0.025f, 7f to 0.025f, 4f to 0.03f, 2f to 0.035f)
+            // 12 finely stepped layers spread across 22dp (~0.048 peak alpha) so there's no harsh crease in light mode.
+            (12 downTo 1).map { i ->
+                val spread = 22f * (i / 12f)
+                val t = 1f - (i - 1) / 12f
+                spread to (0.002f + 0.0055f * t * t)
+            }
         }
         for ((spreadDp, alpha) in layers) {
             val sp = spreadDp.dp.toPx()
@@ -1051,11 +1058,17 @@ private fun Modifier.evenShadow(cornerDp: Float?, dark: Boolean): Modifier =
 private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifier, haze: dev.chrisbanes.haze.HazeState? = null, allTabs: Boolean, combineWeb: Boolean, capsule: Boolean = false, split: Boolean = false) {
     // Dark: near pitch black, a breath above the page's own black, its parts toned down to match (the owner's choice:
     // dark, muted, nothing that clashes with the pages behind). Light: as it was.
-    val face = if (Ink.isDark) NAV_DARK else Ink.surface2
+    val swapDark = Ink.isDark && NavActive.style != "Accent"
+    val face = when {
+        swapDark -> NavActive.fill.compositeOver(NAV_DARK)
+        Ink.isDark -> NAV_DARK
+        else -> Ink.surface2
+    }
+    val activeFill = if (swapDark) NAV_DARK else NavActive.fill
     // A very faint edge in the colour of the line between its rows (the owner's choice).
     val edge = Ink.text.copy(alpha = if (Ink.isDark) 0.05f else 0.08f)
     // The compact six in one squircle row is the default; "Show every tab" brings back the two-row panel below.
-    if (!allTabs) return PillBarCompact(tab, onTab, modifier, haze, face, edge, combineWeb, capsule, split)
+    if (!allTabs) return PillBarCompact(tab, onTab, modifier, haze, face, activeFill, edge, combineWeb, capsule, split)
     Column(
         // Just wider than the pages' content (16 dp in), clear of the screen's edges (the owner's choice).
         modifier.measuredBy().navigationBarsPadding().padding(start = 10.dp, end = 10.dp, bottom = 10.dp).fillMaxWidth()
@@ -1107,7 +1120,7 @@ private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifie
                                 // The chosen tab's capsule in the accent the viewer picked.
                                 // Slim enough to stay clear of the line between the rows and the panel's top and bottom.
                                 // Its colour as chosen in Settings → Appearance (frosted grey by default), with the app's grain.
-                                Modifier.clip(RoundedCornerShape(11.dp)).background(if (on) NavActive.fill else Color.Transparent)
+                                Modifier.clip(RoundedCornerShape(11.dp)).background(if (on) activeFill else Color.Transparent)
                                     .then(if (on && NavActive.style != "Accent") Modifier.grain() else Modifier)
                                     .padding(horizontal = 20.dp, vertical = 8.dp),
                                 contentAlignment = Alignment.Center,
@@ -1126,7 +1139,7 @@ private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifie
  * shape), with roomier padding. The light/dark dot rides the top-right corner of the Settings (gear) tab, like a badge.
  */
 @Composable
-private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, haze: dev.chrisbanes.haze.HazeState?, face: Color, edge: Color, combineWeb: Boolean, capsule: Boolean = false, split: Boolean = false) {
+private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, haze: dev.chrisbanes.haze.HazeState?, face: Color, activeFill: Color, edge: Color, combineWeb: Boolean, capsule: Boolean = false, split: Boolean = false) {
     if (split) {
         val barHeight = 72.dp
         val bgMod: Modifier = when {
@@ -1155,14 +1168,14 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
                     val shared = combineWeb && (t == Tab.YOUTUBE || t == Tab.BROWSER)
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         Tap(
-                            { onTab(t) }, shape = RoundedCornerShape(15.dp),
+                            { onTab(t) }, shape = RoundedCornerShape(50),
                             onLongClick = if (shared) ({ val next = NavWebSlot.other; NavWebSlot.swap(); onTab(next) }) else null,
                             longClickLabel = if (shared) "Switch to ${NavWebSlot.other.label}" else null,
                         ) {
                             Box(
-                                Modifier.clip(RoundedCornerShape(13.dp)).background(if (on) NavActive.fill else Color.Transparent)
+                                Modifier.clip(RoundedCornerShape(50)).background(if (on) activeFill else Color.Transparent)
                                     .then(if (on && NavActive.style != "Accent") Modifier.grain() else Modifier)
-                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
                                 contentAlignment = Alignment.Center,
                             ) { Lc(t.icon, tint = if (on) NavActive.tint else Ink.muted, size = when (t) { Tab.YOUTUBE -> 28.dp; Tab.HOME -> 27.dp; else -> 25.dp }) }
                         }
@@ -1179,12 +1192,7 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
                         Modifier.fillMaxSize().then(bgMod),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Box(
-                            Modifier.clip(CircleShape).background(if (searchOn) NavActive.fill else Color.Transparent)
-                                .then(if (searchOn && NavActive.style != "Accent") Modifier.grain() else Modifier)
-                                .padding(12.dp),
-                            contentAlignment = Alignment.Center,
-                        ) { Lc(Tab.SEARCH.icon, tint = if (searchOn) NavActive.tint else Ink.muted, size = 26.dp) }
+                        Lc(Tab.SEARCH.icon, tint = if (searchOn) NavActive.tint else Ink.muted, size = 26.dp)
                     }
                 }
             }
@@ -1222,16 +1230,18 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
                     // A wrapper sized to the icon's squircle rather than the full-width tab slot, so a badge on a tab
                     // hangs off that icon's own corner instead of floating out by the bar's edge (the owner's ask).
                     Box(contentAlignment = Alignment.Center) {
+                        val activeShape = if (capsule) RoundedCornerShape(50) else RoundedCornerShape(13.dp)
+                        val tapShape = if (capsule) RoundedCornerShape(50) else RoundedCornerShape(15.dp)
                         Tap(
-                            { onTab(t) }, shape = RoundedCornerShape(15.dp),
+                            { onTab(t) }, shape = tapShape,
                             onLongClick = if (shared) ({ val next = NavWebSlot.other; NavWebSlot.swap(); onTab(next) }) else null,
                             longClickLabel = if (shared) "Switch to ${NavWebSlot.other.label}" else null,
                         ) {
                             Box(
-                                // The chosen tab's filled squircle, in the colour chosen in Settings → Appearance.
-                                Modifier.clip(RoundedCornerShape(13.dp)).background(if (on) NavActive.fill else Color.Transparent)
+                                // The chosen tab's filled indicator, rounded to match the bar shape.
+                                Modifier.clip(activeShape).background(if (on) activeFill else Color.Transparent)
                                     .then(if (on && NavActive.style != "Accent") Modifier.grain() else Modifier)
-                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    .padding(horizontal = if (capsule) 14.dp else 12.dp, vertical = if (capsule) 10.dp else 9.dp),
                                 contentAlignment = Alignment.Center,
                             ) { Lc(t.icon, tint = if (on) NavActive.tint else Ink.muted, size = when (t) { Tab.YOUTUBE -> 28.dp; Tab.HOME -> 27.dp; else -> 25.dp }) }
                         }

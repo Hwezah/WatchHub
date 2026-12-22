@@ -1551,7 +1551,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
                 PipeChoices(Browser.ENGINES.map { it.first to it.first }, engine) { engine = it; Browser.engine = it }
             }
             Section("Pages", "How pages behave in the Browser tab.",
-                info = "Per-page behaviour for the Browser tab. Block Ads drops requests to ad and tracker networks. Dark Pages recolours " +
+                info = "Per-page behaviour for the Browser tab. Block Ads drops requests to ad and tracker networks. Web pages follow the app's dark theme automatically — " +
                     "light sites to match the app's dark theme. Block Pop-ups discards windows a page opens on its own while still letting a " +
                     "tapped link open a new tab. Block Redirects stops pages jumping to ad or betting sites and offers an Open Anyway bar. " +
                     "Spot Videos and Files watches what a page loads and offers it to download.",
@@ -1568,7 +1568,6 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
                     }
                 }
                 row("Block Ads", "Drops requests to ad and tracker networks", { Browser.blockAds }, { Browser.blockAds = it })
-                row("Dark Pages", "Shows light websites dark, with the app's dark theme", { Browser.darkPages }, { Browser.darkPages = it })
                 row("Block Pop-ups", "Windows a page opens by itself are dropped; a tapped link to a real page opens in a new tab", { Browser.blockPopups }, { Browser.blockPopups = it })
                 row("Block Redirects", "Stops pages jumping to ad and betting sites; a bar offers Open Anyway", { Browser.blockRedirects }, { Browser.blockRedirects = it })
                 row("Spot Videos and Files", "Watches what pages load and offers it to download", { Browser.sniffMedia }, { Browser.sniffMedia = it })

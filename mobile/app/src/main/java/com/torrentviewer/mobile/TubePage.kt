@@ -292,8 +292,8 @@ private fun TubeHeader(typed: String, onTyped: (String) -> Unit, onSubmit: () ->
         val account by YouTubeAccount.account.collectAsState()
         val photo = account?.photo
         Tap(onLogin, shape = CircleShape) {
-            if (photo != null) Box(Modifier.padding(8.dp).size(32.dp).clip(CircleShape)) { Artwork(photo, account?.name ?: "", Modifier.fillMaxSize()) }
-            else Lc(R.drawable.ic_user_thin, Modifier.padding(8.dp), tint = Ink.text, size = 30.dp)
+            if (photo != null) Box(Modifier.padding(2.dp).size(44.dp).clip(CircleShape)) { Artwork(photo, account?.name ?: "", Modifier.fillMaxSize()) }
+            else Lc(R.drawable.ic_user_thin, Modifier.padding(6.dp), tint = Ink.text, size = 34.dp)
         }
     }
 }

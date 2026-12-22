@@ -76,34 +76,83 @@ fun BrowserScreen() {
     /** "bookmarks" or "history" while that list is open. */
     var places by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { Browser.load() }
+    LaunchedEffect(Ink.isDark) { Browser.syncTheme() }
     // A VPN config just taken in from a page: the sheet opens, its VPN switch at the top, the note under the title.
     LaunchedEffect(Browser.vpnAdded) { if (Browser.vpnAdded > 0) menu = true }
     LaunchedEffect(Browser.url, typing, Browser.current) { if (!typing) input = Browser.url }
     val shown = LocalShown.current
     // Back: the page before; on a tab's first page that a link of another tab opened, that tab closes and its opener shows.
-    BackHandler(shown && (Browser.canBack || Browser.tab.opener != null) && !Browser.fullScreen) { Browser.back() }
-    BackHandler(shown && Browser.fullScreen) { Browser.exitFull?.invoke() }
+    val browserUnlocked = !FilesLock.needed() || FilesLock.shareBypass
+    BackHandler(shown && browserUnlocked && (Browser.canBack || Browser.tab.opener != null) && !Browser.fullScreen) { Browser.back() }
+    BackHandler(shown && browserUnlocked && Browser.fullScreen) { Browser.exitFull?.invoke() }
     val site = Browser.url.isNotBlank() && Media.looksLikeSite(Browser.url)
 
-    // Full immersion: the address bar slides away as the page is read down and comes back on the way up (the owner's
-    // choice), reusing the same up/down signals the bottom tab bar follows. It's always there while typing an address,
-    // on a blank tab, and the moment a new page opens, so it's never lost.
-    val startDown = remember { Browser.goingDown }
-    val startUp = remember { Browser.goingUp }
-    var barShown by remember { mutableStateOf(true) }
-    LaunchedEffect(Browser.goingDown) { if (Browser.goingDown != startDown) barShown = false }
-    LaunchedEffect(Browser.goingUp) { if (Browser.goingUp != startUp) barShown = true }
-    LaunchedEffect(Browser.url, Browser.current) { barShown = true }
-    val showBar = barShown || typing || Browser.url.isBlank()
+    Column(Modifier.fillMaxSize().background(Ink.bg).grain()) {
+        // Steady top chrome above the page (same clean layout as YouTube's header): the URL pill never overlaps the
+        // site's own navbar, and hiding/showing never resizes the WebView or causes scroll flickering.
+        Column(Modifier.fillMaxWidth().statusBarsPadding()) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = EDGE, end = EDGE, top = 10.dp, bottom = 8.dp)
+                    .height(58.dp).frosted(RoundedCornerShape(50)).padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // Tabs: a squircle with how many are open.
+                Tap({ tabsOpen = true }, Modifier.size(42.dp), RoundedCornerShape(8.dp)) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        // Incognito: the mask in place of the count, so it's plain which kind of tab this is.
+                        if (Browser.tab.incognito) Lc(L.drawable.lucide_ic_venetian_mask, tint = Ink.accent, size = 28.dp)
+                        else Box(Modifier.size(30.dp).border(1.6.dp, Ink.text, RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
+                            Text("${Browser.tabs.size}", style = Type.meta.copy(color = Ink.text, fontWeight = FontWeight.Bold))
+                        }
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                BareInput(
+                    input, { input = it }, "Search or type an address", Modifier.weight(1f).padding(horizontal = 4.dp),
+                    keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, onFocus = { typing = it },
+                    // Go on the keyboard: a changed address opens it; the same address (or a blank box with a page up)
+                    // reloads, so Go always refreshes — and reload revives a dead page rather than leaving it black.
+                    onSubmit = {
+                        val t = input.trim()
+                        if (t.isNotEmpty() && t != Browser.url) Browser.go(t) else Browser.reload()
+                        focus.clearFocus()
+                    },
+                )
+                // The clear X, bigger in every box (the owner's choice).
+                if (input.isNotEmpty()) BarIcon(L.drawable.lucide_ic_x, 26.dp) { input = "" }
+                // What this page has that can be downloaded, with a count.
+                Tap({ picking = true }, Modifier.size(width = 44.dp, height = 46.dp), CircleShape) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Lc(R.drawable.ic_download, tint = if (Browser.found.isNotEmpty() || site) Ink.download else Ink.text, size = 24.dp)
+                        if (Browser.found.isNotEmpty()) Box(
+                            Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 2.dp).size(17.dp).clip(CircleShape).background(Ink.download),
+                            contentAlignment = Alignment.Center,
+                        ) { Text("${Browser.found.size.coerceAtMost(99)}", style = Type.meta.copy(fontSize = 10.sp, color = Color.White, fontWeight = FontWeight.Bold)) }
+                    }
+                }
+                Tap({ menu = true }, Modifier.size(width = 32.dp, height = 46.dp), CircleShape) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Lc(L.drawable.lucide_ic_ellipsis_vertical, tint = Ink.text, size = 24.dp) }
+                }
+            }
+            // A thin loading strip flush under the bar: the page's progress in the accent on a faint white track, so
+            // there's always a clear sign a page is still coming (the owner's ask). A sliver stays until it's done.
+            if (Browser.loading) Box(Modifier.fillMaxWidth().padding(horizontal = EDGE + 14.dp).height(3.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.14f))) {
+                Box(Modifier.fillMaxWidth((Browser.progress / 100f).coerceIn(0.04f, 1f)).height(3.dp).background(Ink.accent))
+            }
+            // A jump to another site was stopped: say where, with a way through.
+            Browser.tab.stopped?.let { to ->
+                Row(Modifier.fillMaxWidth().frosted(RoundedCornerShape(0.dp)).padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Stopped a jump to ${android.net.Uri.parse(to).host.orEmpty().removePrefix("www.")}", Modifier.weight(1f), style = Type.meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Tap({ Browser.openStopped() }, Modifier.height(40.dp), RoundedCornerShape(6.dp)) {
+                        Box(Modifier.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) { Text("Open Anyway", style = Type.meta.copy(color = Ink.accent, fontWeight = FontWeight.SemiBold)) }
+                    }
+                    BarIcon(L.drawable.lucide_ic_x) { Browser.tab.stopped = null }
+                }
+            }
+        }
 
-    Box(Modifier.fillMaxSize().background(Ink.bg).grain()) {
-        // The page fills the whole screen and keeps a steady size; the bar floats over its top and slides away, so
-        // hiding it never resizes the WebView. Resizing it fed scroll events back and flickered the bottom tab bar
-        // (the owner caught the two bars fighting) — now the page never moves and the two bars follow one signal in step.
-        Box(Modifier.fillMaxSize().statusBarsPadding()) {
-            // The current tab's page, swapped in when the tab changes. No pull-to-refresh: it fought the page's own
-            // scrolling (inner-scroll sites never moved, every drag became a reload) — Reload lives in the address bar
-            // instead (the owner's ask: scrolling must always work).
+        // The page occupies the remaining space cleanly beneath the top chrome.
+        Box(Modifier.weight(1f).fillMaxWidth()) {
             AndroidView(
                 factory = { ctx -> android.widget.FrameLayout(ctx).apply { tag = "page" } },
                 update = { frame ->
@@ -115,13 +164,10 @@ fun BrowserScreen() {
                         frame.addView(w, android.view.ViewGroup.LayoutParams(-1, -1))
                     }
                 },
-                // Always the full screen, never resized: the bar floats over the page's top when shown and slides clear
-                // when hidden, so the page's size never changes — the resize was what fed scroll events back and made the
-                // Keep the page cleanly below the browser header while it's shown so site navbars aren't overlapped.
-                modifier = Modifier.fillMaxSize().then(if (showBar) Modifier.statusBarsPadding().padding(top = 58.dp) else Modifier),
+                modifier = Modifier.fillMaxSize(),
             )
             // Nothing open yet: the bare frosted page and one line; bookmarks live in ⋮ → Bookmarks only (the owner's choice).
-            if (Browser.url.isEmpty()) Box(Modifier.fillMaxSize().background(Ink.bg).grain().then(if (showBar) Modifier.statusBarsPadding().padding(top = 58.dp) else Modifier)) {
+            if (Browser.url.isEmpty()) Box(Modifier.fillMaxSize().background(Ink.bg).grain()) {
                 EmptyNote(
                     if (Browser.tab.incognito) "Incognito. Pages you visit here aren't kept in history" +
                         if (Browser.trulyPrivate) ", and their cookies and sign-ins are forgotten when you close the last incognito tab." else ". This phone's WebView can't keep sign-ins apart: they're shared with your other tabs."
@@ -151,93 +197,20 @@ fun BrowserScreen() {
                     }
                 }
             }
-        }
-
-        // Pull-to-refresh: a ring that eases down and fills as the page is drawn down from its top; released past the
-        // line it reloads (the owner's ask to bring it back). Driven by [Browser.pullProgress] from the page's own touch,
-        // since the WebView takes the touches itself.
-        val pull = Browser.pullProgress
-        if (pull > 0.02f) Box(
-            Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = (60 + 26 * pull.coerceAtMost(1.4f)).dp)
-                .size(34.dp).clip(CircleShape).frosted(CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            androidx.compose.material3.CircularProgressIndicator(
-                progress = { pull.coerceIn(0.05f, 1f) },
-                modifier = Modifier.size(21.dp), color = Ink.accent, strokeWidth = 2.dp,
-                trackColor = Color.White.copy(alpha = 0.25f),
-            )
-        }
-
-        // The top chrome over the page — the address bar, its load line, a stopped-jump note — aligned to the top and
-        // slid up out of the way as the page is read down, back on the way up, in step with the bottom bar.
-        AnimatedVisibility(
-            visible = showBar,
-            modifier = Modifier.align(Alignment.TopCenter),
-            enter = slideInVertically { -it } + fadeIn(),
-            exit = slideOutVertically { -it } + fadeOut(),
-        ) {
-            Column(Modifier.fillMaxWidth().statusBarsPadding()) {
-                Row(
-                    // One flat bar across the top — no float, no rounding, no side or top margin (the owner's ask); the
-                    // address has no box, only its green cursor. The load line sits flush under it, as the updater's does.
-                    Modifier.fillMaxWidth().padding(start = EDGE, end = EDGE, top = 10.dp, bottom = 8.dp)
-                        .height(58.dp).frosted(RoundedCornerShape(50)).padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    // Tabs: a squircle with how many are open.
-                    Tap({ tabsOpen = true }, Modifier.size(42.dp), RoundedCornerShape(8.dp)) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            // Incognito: the mask in place of the count, so it's plain which kind of tab this is.
-                            if (Browser.tab.incognito) Lc(L.drawable.lucide_ic_venetian_mask, tint = Ink.accent, size = 28.dp)
-                            else Box(Modifier.size(30.dp).border(1.6.dp, Ink.text, RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
-                                Text("${Browser.tabs.size}", style = Type.meta.copy(color = Ink.text, fontWeight = FontWeight.Bold))
-                            }
-                        }
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    BareInput(
-                        input, { input = it }, "Search or type an address", Modifier.weight(1f).padding(horizontal = 4.dp),
-                        keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, onFocus = { typing = it },
-                        // Go on the keyboard: a changed address opens it; the same address (or a blank box with a page up)
-                        // reloads, so Go always refreshes — and reload revives a dead page rather than leaving it black.
-                        onSubmit = {
-                            val t = input.trim()
-                            if (t.isNotEmpty() && t != Browser.url) Browser.go(t) else Browser.reload()
-                            focus.clearFocus()
-                        },
-                    )
-                    // The clear X, bigger in every box (the owner's choice).
-                    if (input.isNotEmpty()) BarIcon(L.drawable.lucide_ic_x, 26.dp) { input = "" }
-                    // What this page has that can be downloaded, with a count.
-                    Tap({ picking = true }, Modifier.size(width = 44.dp, height = 46.dp), CircleShape) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Lc(R.drawable.ic_download, tint = if (Browser.found.isNotEmpty() || site) Ink.download else Ink.text, size = 24.dp)
-                            if (Browser.found.isNotEmpty()) Box(
-                                Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 2.dp).size(17.dp).clip(CircleShape).background(Ink.download),
-                                contentAlignment = Alignment.Center,
-                            ) { Text("${Browser.found.size.coerceAtMost(99)}", style = Type.meta.copy(fontSize = 10.sp, color = Color.White, fontWeight = FontWeight.Bold)) }
-                        }
-                    }
-                    Tap({ menu = true }, Modifier.size(width = 32.dp, height = 46.dp), CircleShape) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Lc(L.drawable.lucide_ic_ellipsis_vertical, tint = Ink.text, size = 24.dp) }
-                    }
-                }
-                // A thin loading strip flush under the bar: the page's progress in the accent on a faint white track, so
-                // there's always a clear sign a page is still coming (the owner's ask). A sliver stays until it's done.
-                if (Browser.loading) Box(Modifier.fillMaxWidth().padding(horizontal = EDGE + 14.dp).height(3.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.14f))) {
-                    Box(Modifier.fillMaxWidth((Browser.progress / 100f).coerceIn(0.04f, 1f)).height(3.dp).background(Ink.accent))
-                }
-                // A jump to another site was stopped: say where, with a way through.
-                Browser.tab.stopped?.let { to ->
-                    Row(Modifier.fillMaxWidth().frosted(RoundedCornerShape(0.dp)).padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Stopped a jump to ${android.net.Uri.parse(to).host.orEmpty().removePrefix("www.")}", Modifier.weight(1f), style = Type.meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Tap({ Browser.openStopped() }, Modifier.height(40.dp), RoundedCornerShape(6.dp)) {
-                            Box(Modifier.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) { Text("Open Anyway", style = Type.meta.copy(color = Ink.accent, fontWeight = FontWeight.SemiBold)) }
-                        }
-                        BarIcon(L.drawable.lucide_ic_x) { Browser.tab.stopped = null }
-                    }
-                }
+            // Pull-to-refresh: a ring that eases down and fills as the page is drawn down from its top; released past the
+            // line it reloads (the owner's ask to bring it back). Driven by [Browser.pullProgress] from the page's own touch,
+            // since the WebView takes the touches itself.
+            val pull = Browser.pullProgress
+            if (pull > 0.02f) Box(
+                Modifier.align(Alignment.TopCenter).padding(top = (8 + 26 * pull.coerceAtMost(1.4f)).dp)
+                    .size(34.dp).clip(CircleShape).frosted(CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                androidx.compose.material3.CircularProgressIndicator(
+                    progress = { pull.coerceIn(0.05f, 1f) },
+                    modifier = Modifier.size(21.dp), color = Ink.accent, strokeWidth = 2.dp,
+                    trackColor = Color.White.copy(alpha = 0.25f),
+                )
             }
         }
     }

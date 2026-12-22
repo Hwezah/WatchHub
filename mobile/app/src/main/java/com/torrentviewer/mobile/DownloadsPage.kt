@@ -214,7 +214,7 @@ fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, header: (@Composable ()
                     if (binItems.isNotEmpty()) Tap({ binOpen = true }, shape = CircleShape) {
                         Lc(L.drawable.lucide_ic_trash_2, Modifier.padding(6.dp), tint = Ink.muted, size = 22.dp)
                     }
-                    Lc(if (savedShown) L.drawable.lucide_ic_chevron_up else L.drawable.lucide_ic_chevron_down, Modifier.padding(end = 14.dp), tint = Ink.muted, size = 30.dp)
+                    Lc(if (savedShown) R.drawable.ic_chevron_up_thin else R.drawable.ic_chevron_down_thin, Modifier.padding(end = 14.dp), tint = Ink.muted, size = 30.dp)
                 }
             }
         }
@@ -226,11 +226,11 @@ fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, header: (@Composable ()
         items(shows, key = { "done-" + it.first().path }) { group ->
             val dlContext = LocalContext.current
             val play: (Finished) -> Unit = { f ->
-                if (f.imdb != null || isMediaFile(f.file.name) || fileExt(f.file.name).isEmpty()) {
+                if (canPlayFinished(f)) {
                     val from = f.imdb?.let { Title(it, f.kind ?: "movie", f.label.substringBefore(" · "), poster = f.poster) }
                     watch.playFile(f.path, f.label, from, f.poster)
                 } else {
-                    openExternalFile(dlContext, f.file)
+                    openExternalFile(dlContext, f.file, f.label)
                 }
             }
             if (group.size == 1) {
@@ -238,7 +238,7 @@ fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, header: (@Composable ()
                 // Right to play (runs on the swipe); left holds open to reveal a red delete (the bin-with-an-X), which
                 // runs only when tapped — moved to the Bin, held with Undo. The Bin itself lives on the heading above.
                 SwipeRow(
-                    onRight = { play(f) }, rightIcon = L.drawable.lucide_ic_play, rightTint = Ink.good,
+                    onRight = { play(f) }, rightIcon = if (canPlayFinished(f)) L.drawable.lucide_ic_play else L.drawable.lucide_ic_external_link, rightTint = Ink.good,
                     onLeft = { val e = Downloads.toBin(f); UndoHold.start("Deleted \"${f.label}\"", undo = { Downloads.restoreFromBin(e) }, commit = { Downloads.eraseBin(e) }) },
                     leftIcon = R.drawable.ic_trash_x, leftTint = Ink.danger,
                     backing = DL_CARD, inset = 8.dp,
@@ -367,16 +367,27 @@ private fun downloadIconOf(name: String, fallbackUri: String = "", pack: Boolean
     }
 }
 
-private fun mimeTypeOf(file: java.io.File): String {
-    val ext = file.extension.lowercase()
-    if (ext in APK_EXTS) return "application/vnd.android.package-archive"
+private fun finishedExt(f: Finished): String =
+    fileExt(f.file.name).ifEmpty { fileExt(f.label) }
+
+private fun canPlayFinished(f: Finished): Boolean {
+    if (f.imdb != null) return true
+    val ext = finishedExt(f)
+    if (ext in VIDEO_EXTS || ext in AUDIO_EXTS) return true
+    if (ext.isNotEmpty()) return false
+    return !f.label.contains(".apk", ignoreCase = true)
+}
+
+private fun mimeTypeOf(file: java.io.File, label: String = ""): String {
+    val ext = fileExt(file.name).ifEmpty { fileExt(label) }
+    if (ext in APK_EXTS || label.contains(".apk", ignoreCase = true)) return "application/vnd.android.package-archive"
     return android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
 }
 
-private fun openExternalFile(context: android.content.Context, file: java.io.File) {
+private fun openExternalFile(context: android.content.Context, file: java.io.File, label: String = "") {
     runCatching {
         val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-        val type = mimeTypeOf(file)
+        val type = mimeTypeOf(file, label)
         val view = android.content.Intent(android.content.Intent.ACTION_VIEW)
             .setDataAndType(uri, type)
             .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -393,7 +404,7 @@ private fun openExternalFile(context: android.content.Context, file: java.io.Fil
 private fun FilmBadge(icon: Int = L.drawable.lucide_ic_film) {
     // A bare icon in the accent, no disc behind it (the owner's choice), a notch bigger.
     Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
-        Lc(icon, tint = Ink.accent, size = 26.dp)
+        Lc(icon, tint = Ink.accent, size = if (icon == R.drawable.ic_android_apk) 32.dp else 26.dp)
     }
 }
 
@@ -406,7 +417,7 @@ private fun FinishedRow(f: Finished, name: String, poster: Boolean, onPlay: () -
             (if (card) Modifier.frosted(DL_CARD, CARD_FACE).padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp) else Modifier),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val badgeIcon = if (f.imdb != null) L.drawable.lucide_ic_film else downloadIconOf(f.file.name)
+            val badgeIcon = if (f.imdb != null) L.drawable.lucide_ic_film else downloadIconOf(f.file.name, f.label)
             if (card) FilmBadge(badgeIcon)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(name, Modifier.basicMarquee(), style = Type.label.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
@@ -414,7 +425,7 @@ private fun FinishedRow(f: Finished, name: String, poster: Boolean, onPlay: () -
             }
             // A film's or an episode's story (not YouTube's or the Browser's files): its ⓘ, before Play.
             if (onStory != null) Tap(onStory, shape = CircleShape) { Lc(L.drawable.lucide_ic_info, Modifier.padding(8.dp), tint = Ink.muted, size = 20.dp) }
-            val canPlay = f.imdb != null || isMediaFile(f.file.name) || fileExt(f.file.name).isEmpty()
+            val canPlay = canPlayFinished(f)
             Lc(if (canPlay) L.drawable.lucide_ic_play else L.drawable.lucide_ic_external_link, Modifier.padding(start = 4.dp), tint = Ink.text, size = 20.dp)
             // Its every choice (share, open elsewhere, properties, delete) behind one ⋮, as a running download has — only
             // where a caller wired it ([onOptions]); otherwise the plain delete below is all the row offers.
@@ -435,7 +446,7 @@ fun FinishedOptionsSheet(f: Finished, onPlay: () -> Unit, onDelete: () -> Unit, 
     if (props) return FinishedPropertiesSheet(f, onDismiss)
     fun say(text: String) = android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()
     val options = buildList {
-        val canPlay = f.imdb != null || isMediaFile(f.file.name) || fileExt(f.file.name).isEmpty()
+        val canPlay = canPlayFinished(f)
         add(Option("play", if (canPlay) "Play" else "Open", icon = if (canPlay) L.drawable.lucide_ic_play else L.drawable.lucide_ic_external_link))
         add(Option("open", "Open in another app", "VLC, MX Player, a gallery…", icon = L.drawable.lucide_ic_external_link))
         add(Option("share", "Share file", icon = L.drawable.lucide_ic_share_2))
@@ -445,7 +456,7 @@ fun FinishedOptionsSheet(f: Finished, onPlay: () -> Unit, onDelete: () -> Unit, 
     Sheet(f.label, options, null, onPick = { pick ->
         when (pick) {
             "play" -> onPlay()
-            "open" -> openExternalFile(context, f.file)
+            "open" -> openExternalFile(context, f.file, f.label)
             "share" -> shareFile(context, f.file, f.label)
             "props" -> { props = true; return@Sheet }
             "delete" -> onDelete()
@@ -489,7 +500,7 @@ private fun ShowGroup(episodes: List<Finished>, onPlay: (Finished) -> Unit, onSt
                     Text(first.label.substringBefore(" · "), Modifier.basicMarquee(), style = Type.label.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
                     Text("${episodes.size} episodes  ·  ${bytes(episodes.sumOf { it.size })}", Modifier.padding(top = 2.dp), style = Type.meta.copy(fontSize = 12.sp))
                 }
-                Lc(if (open) L.drawable.lucide_ic_chevron_up else L.drawable.lucide_ic_chevron_down, Modifier.padding(8.dp), tint = Ink.muted, size = 28.dp)
+                Lc(if (open) R.drawable.ic_chevron_up_thin else R.drawable.ic_chevron_down_thin, Modifier.padding(8.dp), tint = Ink.muted, size = 28.dp)
             }
         }
         if (open) Column(Modifier.padding(top = 8.dp)) {
@@ -506,7 +517,7 @@ private fun ShowGroup(episodes: List<Finished>, onPlay: (Finished) -> Unit, onSt
                             Row(Modifier.padding(vertical = 6.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(sLabel, Modifier.weight(1f), style = Type.label.copy(color = Ink.accent, fontWeight = FontWeight.SemiBold))
                                 Text("${list.size} ep  ·  ${bytes(list.sumOf { it.size })}", style = Type.meta.copy(color = Ink.faint, fontSize = 11.sp))
-                                Lc(if (sOpen) L.drawable.lucide_ic_chevron_up else L.drawable.lucide_ic_chevron_down, Modifier.padding(start = 6.dp), tint = Ink.muted, size = 20.dp)
+                                Lc(if (sOpen) R.drawable.ic_chevron_up_thin else R.drawable.ic_chevron_down_thin, Modifier.padding(start = 6.dp), tint = Ink.muted, size = 20.dp)
                             }
                         }
                         if (sOpen) list.forEach { f -> FinishedRow(f, f.label.substringAfter(" · "), poster = false, { onPlay(f) }, { onDelete(f) }, onStory = storyOf(f, onStory), onOptions = { onOptions(f) }) }
@@ -653,7 +664,7 @@ private fun ActiveRow(row: LiveDownload, onPause: () -> Unit, onResume: () -> Un
                 Tap(onCancel, shape = CircleShape) { Lc(L.drawable.lucide_ic_x, Modifier.padding(horizontal = 8.dp, vertical = 2.dp), tint = Ink.muted, size = 22.dp) }
                 // A pack's episodes fold under the card from here (the owner's choice), right of the ✕.
                 if (pack) Tap({ open = !open }, shape = CircleShape) {
-                    Lc(if (open) L.drawable.lucide_ic_chevron_up else L.drawable.lucide_ic_chevron_down, Modifier.padding(horizontal = 3.dp, vertical = 1.dp), tint = Ink.muted, size = 30.dp)
+                    Lc(if (open) R.drawable.ic_chevron_up_thin else R.drawable.ic_chevron_down_thin, Modifier.padding(horizontal = 3.dp, vertical = 1.dp), tint = Ink.muted, size = 30.dp)
                 }
                 }
             }
@@ -724,7 +735,7 @@ private fun SeasonGroup(
                         Modifier.padding(end = 6.dp),
                         style = Type.meta.copy(fontSize = 12.sp, color = if (chosen.isNotEmpty() && saved == chosen.size) Ink.good else Ink.faint),
                     )
-                    Lc(if (expanded) L.drawable.lucide_ic_chevron_up else L.drawable.lucide_ic_chevron_down, tint = Ink.muted, size = 26.dp)
+                    Lc(if (expanded) R.drawable.ic_chevron_up_thin else R.drawable.ic_chevron_down_thin, tint = Ink.muted, size = 26.dp)
                 }
             }
         }
@@ -844,7 +855,7 @@ private fun ActiveFolderGroup(
                     Text(title, Modifier.basicMarquee(), style = Type.label.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
                     Text("${rows.size} episodes  ·  $statusText", Modifier.padding(top = 2.dp), style = Type.meta.copy(fontSize = 12.sp, color = Ink.muted))
                 }
-                Lc(if (open) L.drawable.lucide_ic_chevron_up else L.drawable.lucide_ic_chevron_down, Modifier.padding(8.dp), tint = Ink.muted, size = 26.dp)
+                Lc(if (open) R.drawable.ic_chevron_up_thin else R.drawable.ic_chevron_down_thin, Modifier.padding(8.dp), tint = Ink.muted, size = 26.dp)
             }
         }
         if (open) {

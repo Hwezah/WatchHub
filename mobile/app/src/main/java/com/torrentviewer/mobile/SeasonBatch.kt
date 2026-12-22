@@ -567,7 +567,7 @@ fun BatchSheet(title: Title, seasons: List<Int>, say: (String) -> Unit, onDismis
                 Text("Resolution", Modifier.padding(top = 8.dp, bottom = 6.dp), style = Type.overline.copy(color = Ink.faint))
                 val chosenRes = filter.qualities.firstOrNull()
                 val values = listOf<String?>(null) + allRes
-                BarChoices(listOf("Any") + allRes.map { q -> "$q · ${foundMap[q] ?: 0}" }, values.indexOf(chosenRes).takeIf { it >= 0 }, alwaysSpread = true) { i ->
+                BarChoices(listOf("Any") + allRes.map { q -> "$q · ${foundMap[q] ?: 0}" }, values.indexOf(chosenRes).takeIf { it >= 0 }) { i ->
                     val picked = values[i]
                     // Tapping the chosen one again clears to Any, like the other filters; otherwise only it is chosen.
                     filter = filter.copy(qualities = if (picked == null || filter.qualities == setOf(picked)) emptySet() else setOf(picked))
@@ -668,7 +668,7 @@ fun BatchSheet(title: Title, seasons: List<Int>, say: (String) -> Unit, onDismis
                     Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Lc(
                             if (allOn) L.drawable.lucide_ic_circle_check else L.drawable.lucide_ic_circle,
-                            tint = if (allOn) Ink.download else Ink.faint, size = 18.dp,
+                            tint = if (allOn) Ink.download else Ink.faint, size = 24.dp,
                         )
                         Text(if (allOn) "  Tick none of these" else "  Tick all ${shown.size} of these", style = Type.meta.copy(color = Ink.muted))
                     }

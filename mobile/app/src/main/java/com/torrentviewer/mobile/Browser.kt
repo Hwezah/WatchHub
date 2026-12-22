@@ -1182,17 +1182,22 @@ object Browser {
         if (w != null && w !in dead) { w.loadUrl(target); watchStart(tab, target) } else { tab.web = null; tab.state = null; tab.url = target; rebuilt++ }
     }
 
-    /** Dark pages: Android's own darkening of light sites, with the app's dark theme. */
+    /** Dark pages: always follows the app's dark theme for every site and inner page. */
     @Suppress("DEPRECATION")
     private fun darken(s: android.webkit.WebSettings) {
         runCatching {
-            val dark = darkPages && com.torrentviewer.core.Ink.isDark
+            val dark = com.torrentviewer.core.Ink.isDark
             if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.ALGORITHMIC_DARKENING)) {
                 androidx.webkit.WebSettingsCompat.setAlgorithmicDarkeningAllowed(s, dark)
             } else if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.FORCE_DARK)) {
                 androidx.webkit.WebSettingsCompat.setForceDark(s, if (dark) androidx.webkit.WebSettingsCompat.FORCE_DARK_ON else androidx.webkit.WebSettingsCompat.FORCE_DARK_OFF)
             }
         }
+    }
+
+    /** Re-apply the app's current light/dark mode to all open browser tabs. */
+    fun syncTheme() {
+        tabs.forEach { t -> t.web?.let { w -> darken(w.settings) } }
     }
 
     /**
