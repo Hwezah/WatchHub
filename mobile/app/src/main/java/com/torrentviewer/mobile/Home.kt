@@ -700,10 +700,13 @@ private fun Hero(pager: PagerState, slides: List<com.torrentviewer.core.HeroSlid
 private fun HeroTwoDots(onNext: () -> Unit, modifier: Modifier = Modifier, onDark: Boolean = false) {
     val activeColor = if (onDark) Color.White else Ink.text
     val idleColor = if (onDark) Color.White.copy(alpha = 0.45f) else Ink.text.copy(alpha = 0.42f)
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.padding(vertical = 8.dp).width(24.dp).height(8.dp).clip(CircleShape).background(activeColor))
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.padding(vertical = 8.dp).padding(end = 4.dp).width(24.dp).height(8.dp).clip(CircleShape).background(activeColor))
         Tap(onNext, shape = CircleShape) {
-            Box(Modifier.padding(horizontal = 6.dp, vertical = 8.dp).size(8.dp).clip(CircleShape).background(idleColor))
+            Box(Modifier.padding(horizontal = 4.dp, vertical = 8.dp).size(10.dp).clip(CircleShape).background(idleColor))
+        }
+        Tap(onNext, shape = CircleShape) {
+            Box(Modifier.padding(horizontal = 4.dp, vertical = 8.dp).size(10.dp).clip(CircleShape).background(idleColor))
         }
     }
 }

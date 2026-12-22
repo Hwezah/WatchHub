@@ -282,7 +282,7 @@ private fun TubeHeader(typed: String, onTyped: (String) -> Unit, onSubmit: () ->
     // One container for the whole bar, barely rounded; the input has no box of its own, only its green cursor.
     Row(
         Modifier.fillMaxWidth().statusBarsPadding().padding(start = EDGE, end = EDGE, top = 10.dp, bottom = 12.dp)
-            .height(52.dp).frosted(RoundedCornerShape(50)).padding(horizontal = 8.dp),
+            .height(58.dp).frosted(RoundedCornerShape(50)).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Tap(onSubmit, shape = CircleShape) { Lc(R.drawable.ic_search_thin, Modifier.padding(8.dp), tint = Ink.text, size = 30.dp) }

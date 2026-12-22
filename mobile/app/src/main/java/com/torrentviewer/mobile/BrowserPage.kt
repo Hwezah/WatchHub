@@ -182,7 +182,7 @@ fun BrowserScreen() {
                     // One flat bar across the top — no float, no rounding, no side or top margin (the owner's ask); the
                     // address has no box, only its green cursor. The load line sits flush under it, as the updater's does.
                     Modifier.fillMaxWidth().padding(start = EDGE, end = EDGE, top = 10.dp, bottom = 8.dp)
-                        .height(52.dp).frosted(RoundedCornerShape(50)).padding(horizontal = 8.dp),
+                        .height(58.dp).frosted(RoundedCornerShape(50)).padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     // Tabs: a squircle with how many are open.

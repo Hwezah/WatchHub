@@ -1164,7 +1164,7 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
                                     .then(if (on && NavActive.style != "Accent") Modifier.grain() else Modifier)
                                     .padding(horizontal = 12.dp, vertical = 9.dp),
                                 contentAlignment = Alignment.Center,
-                            ) { Lc(t.icon, tint = if (on) NavActive.tint else Ink.muted, size = if (t == Tab.YOUTUBE) 26.dp else 23.dp) }
+                            ) { Lc(t.icon, tint = if (on) NavActive.tint else Ink.muted, size = when (t) { Tab.YOUTUBE -> 28.dp; Tab.HOME -> 27.dp; else -> 25.dp }) }
                         }
                     }
                 }
@@ -1184,7 +1184,7 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
                                 .then(if (searchOn && NavActive.style != "Accent") Modifier.grain() else Modifier)
                                 .padding(12.dp),
                             contentAlignment = Alignment.Center,
-                        ) { Lc(Tab.SEARCH.icon, tint = if (searchOn) NavActive.tint else Ink.muted, size = 24.dp) }
+                        ) { Lc(Tab.SEARCH.icon, tint = if (searchOn) NavActive.tint else Ink.muted, size = 26.dp) }
                     }
                 }
             }
@@ -1233,7 +1233,7 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
                                     .then(if (on && NavActive.style != "Accent") Modifier.grain() else Modifier)
                                     .padding(horizontal = 12.dp, vertical = 9.dp),
                                 contentAlignment = Alignment.Center,
-                            ) { Lc(t.icon, tint = if (on) NavActive.tint else Ink.muted, size = if (t == Tab.YOUTUBE) 26.dp else 23.dp) }
+                            ) { Lc(t.icon, tint = if (on) NavActive.tint else Ink.muted, size = when (t) { Tab.YOUTUBE -> 28.dp; Tab.HOME -> 27.dp; else -> 25.dp }) }
                         }
                     }
                 }

@@ -476,10 +476,11 @@ fun Field(
         else -> Ink.text.copy(alpha = if (focused) 0.08f else 0.05f)
     }
     val isSearch = leading == L.drawable.lucide_ic_search
+    val boxH = if (isSearch && height < 58.dp) 58.dp else height
     val boxShape = if (isSearch) RoundedCornerShape(50) else PILL
     val hPad = if (isSearch) 18.dp else 14.dp
     Row(
-        (if (bare) modifier.height(height) else modifier.height(height).clip(boxShape).background(fieldBg)).padding(horizontal = hPad),
+        (if (bare) modifier.height(boxH) else modifier.height(boxH).clip(boxShape).background(fieldBg)).padding(horizontal = hPad),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         leading?.let {
