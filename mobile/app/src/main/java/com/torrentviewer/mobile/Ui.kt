@@ -1502,7 +1502,7 @@ fun BackTitle(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, 
  * reach them (the owner couldn't tap the foot of the downloads list), so it takes the overlay's full clearance.
  */
 val NAV_CLEARANCE: androidx.compose.ui.unit.Dp
-    @Composable get() = if (com.torrentviewer.core.SettingsStore.value.collectAsState().value.navStyle == "pill" || value.navStyle == "capsule" || NavGlass.gradient) 130.dp else 36.dp
+    @Composable get() { val s = com.torrentviewer.core.SettingsStore.value.collectAsState().value; return if (s.navStyle == "pill" || s.navStyle == "capsule" || NavGlass.gradient) 130.dp else 36.dp }
 
 /**
  * How tall the tab bar actually is, system bars included, reported by whichever bar is drawing ([measuredBy]).

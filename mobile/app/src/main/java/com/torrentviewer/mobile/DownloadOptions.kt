@@ -101,7 +101,7 @@ fun DownloadOptionsSheet(row: LiveDownload, onCancel: () -> Unit, onSwap: () -> 
     }, onDismiss = onDismiss)
 }
 
-private fun copyText(context: Context, label: String, text: String) {
+fun copyText(context: Context, label: String, text: String) {
     (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(label, text))
 }
 

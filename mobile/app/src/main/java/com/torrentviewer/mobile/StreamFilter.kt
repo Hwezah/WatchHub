@@ -30,6 +30,7 @@ import com.torrentviewer.core.Addons
 import com.torrentviewer.core.Ink
 import com.torrentviewer.core.Lc
 import com.torrentviewer.core.SettingsStore
+import com.torrentviewer.core.Spinner
 import com.torrentviewer.core.StreamOnly
 import com.torrentviewer.core.Type
 import com.torrentviewer.core.grain
