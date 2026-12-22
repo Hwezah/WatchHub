@@ -498,7 +498,7 @@ private fun ShowGroup(episodes: List<Finished>, onPlay: (Finished) -> Unit, onSt
                 FilmBadge(L.drawable.lucide_ic_layers)
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Text(first.label.substringBefore(" · "), Modifier.basicMarquee(), style = Type.label.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
-                    Text("${episodes.size} episodes  ·  ${bytes(episodes.sumOf { it.size })}", Modifier.padding(top = 2.dp), style = Type.meta.copy(fontSize = 12.sp))
+                    Text("${episodes.size} episodes  ·  ${bytes(episodes.sumOf { it.size })}", style = Type.meta.copy(fontSize = 12.sp))
                 }
                 Lc(if (open) R.drawable.ic_chevron_up_thin else R.drawable.ic_chevron_down_thin, Modifier.padding(8.dp), tint = Ink.muted, size = 30.dp)
             }
@@ -853,7 +853,7 @@ private fun ActiveFolderGroup(
                 FilmBadge(L.drawable.lucide_ic_layers)
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Text(title, Modifier.basicMarquee(), style = Type.label.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
-                    Text("${rows.size} episodes  ·  $statusText", Modifier.padding(top = 2.dp), style = Type.meta.copy(fontSize = 12.sp, color = Ink.muted))
+                    Text("${rows.size} episodes  ·  $statusText", style = Type.meta.copy(fontSize = 12.sp, color = Ink.muted))
                 }
                 Lc(if (open) R.drawable.ic_chevron_up_thin else R.drawable.ic_chevron_down_thin, Modifier.padding(8.dp), tint = Ink.muted, size = 30.dp)
             }

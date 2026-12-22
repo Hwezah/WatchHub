@@ -1776,7 +1776,7 @@ fun Source(
                         ) {
                             if (!hit.direct || hit.external) Text(
                                 when { hit.external -> "Opens app"; instant -> "Instant"; else -> "${hit.seeders} seed${if (hit.seeders == 1) "" else "s"}" },
-                                style = Type.meta.copy(color = if (hit.external) Ink.muted else if (instant) Ink.good else tint, fontWeight = FontWeight.Medium, fontSize = 11.sp),
+                                style = Type.meta.copy(color = if (hit.external) Ink.muted else if (instant) Ink.good else tint, fontWeight = FontWeight.SemiBold, fontSize = 11.sp),
                                 maxLines = 1,
                             )
                             if (instant) Text("TorBox", style = Type.meta.copy(fontSize = 10.sp, color = Ink.faint), maxLines = 1)
@@ -1862,7 +1862,7 @@ fun Source(
                                                 ) {
                                                     if (!m.direct || m.external) Text(
                                                         when { m.external -> "Opens app"; mInstant -> "Instant"; else -> "${m.seeders} seed${if (m.seeders == 1) "" else "s"}" },
-                                                        style = Type.meta.copy(color = if (m.external) Ink.muted else if (mInstant) Ink.good else mTint, fontWeight = FontWeight.Medium, fontSize = 11.sp),
+                                                        style = Type.meta.copy(color = if (m.external) Ink.muted else if (mInstant) Ink.good else mTint, fontWeight = FontWeight.SemiBold, fontSize = 11.sp),
                                                         maxLines = 1,
                                                     )
                                                     if (mInstant) Text("TorBox", style = Type.meta.copy(fontSize = 10.sp, color = Ink.faint), maxLines = 1)
@@ -1937,8 +1937,8 @@ private fun QualityChips(chips: List<com.torrentviewer.core.StreamChip>, plain: 
             val tint = tintOf(chip.kind)
             if (plain) {
                 // Plain: the same labels, their colour kept, but no plate — separated by pipes like the default tags.
-                if (i > 0) Text("  |  ", maxLines = 1, softWrap = false, style = Type.meta.copy(fontSize = 10.sp, color = Ink.faint, fontWeight = FontWeight.Medium))
-                Text(chip.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, style = Type.meta.copy(fontSize = 11.sp, color = tint, fontWeight = FontWeight.Medium))
+                if (i > 0) Text("  |  ", maxLines = 1, softWrap = false, style = Type.meta.copy(fontSize = 10.sp, color = Ink.faint, fontWeight = FontWeight.SemiBold))
+                Text(chip.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, style = Type.meta.copy(fontSize = 11.sp, color = tint, fontWeight = FontWeight.SemiBold))
             } else {
                 Text(
                     chip.label,
@@ -1946,7 +1946,7 @@ private fun QualityChips(chips: List<com.torrentviewer.core.StreamChip>, plain: 
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
-                    style = Type.meta.copy(fontSize = 10.sp, color = tint, fontWeight = FontWeight.Medium),
+                    style = Type.meta.copy(fontSize = 10.sp, color = tint, fontWeight = FontWeight.SemiBold),
                 )
             }
         }

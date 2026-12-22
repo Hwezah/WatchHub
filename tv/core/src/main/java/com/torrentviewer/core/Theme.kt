@@ -129,6 +129,8 @@ object Ink {
     var greenSpinner by mutableStateOf(false)
     /** Plain surfaces (Settings → Appearance, the owner's choice): the same colours, without the frosted grain over them. */
     var plain by mutableStateOf(false)
+    /** Active Spotify-style multi-color background gradient preset ("" = off). */
+    var bgGradient by mutableStateOf("")
     /**
      * Mono pills (Settings → Appearance, the owner's choice): the small chosen things — pills, tabs, resolution rows —
      * drop the accent for plain black and white. The phone sets it; the TV leaves it off and is unchanged.
@@ -422,7 +424,48 @@ fun Modifier.glow(colors: List<Color>, cx: Float, cy: Float) = drawBehind {
 }
 
 /** Film grain on a surface, under its content: after `.background(…)`. */
-fun Modifier.grain() = if (Ink.plain) this else drawBehind { drawRect(grainBrush) }
+val BG_GRADIENTS = listOf("Sunset", "Ocean", "Aurora", "Berry")
+
+/** Returns the 3 ambient gradient colors (top-left, top-right/mid, lower wash) for a preset and theme. */
+fun bgGradientColors(name: String, dark: Boolean): List<Color>? {
+    val (c1, c2, c3) = when (name) {
+        "Sunset" -> Triple(Color(0xFFFF6B4A), Color(0xFFD946EF), Color(0xFFFFB347))
+        "Ocean" -> Triple(Color(0xFF0EA5E9), Color(0xFF6366F1), Color(0xFF14B8A6))
+        "Aurora" -> Triple(Color(0xFF10B981), Color(0xFF3B82F6), Color(0xFFA855F7))
+        "Berry" -> Triple(Color(0xFFEC4899), Color(0xFF8B5CF6), Color(0xFFF43F5E))
+        else -> return null
+    }
+    val a1 = if (dark) 0.24f else 0.16f
+    val a2 = if (dark) 0.18f else 0.12f
+    val a3 = if (dark) 0.10f else 0.08f
+    return listOf(c1.copy(alpha = a1), c2.copy(alpha = a2), c3.copy(alpha = a3))
+}
+
+/** Film grain (and optional Spotify-style colourful gradient on full-screen page backgrounds). */
+fun Modifier.grain() = if (Ink.plain && Ink.bgGradient.isEmpty()) this else drawBehind {
+    val gName = Ink.bgGradient
+    if (gName.isNotEmpty() && size.height > 520.dp.toPx() && size.width > 260.dp.toPx()) {
+        bgGradientColors(gName, Ink.isDark)?.let { cols ->
+            // Multi-stop vertical fade plus two opposing radial colour glows (Spotify-style ambient wash).
+            drawRect(Brush.verticalGradient(listOf(cols[0], cols[1], Color.Transparent), startY = 0f, endY = size.height * 0.72f))
+            drawRect(
+                Brush.radialGradient(
+                    listOf(cols[0], Color.Transparent),
+                    center = androidx.compose.ui.geometry.Offset(size.width * 0.12f, size.height * 0.08f),
+                    radius = size.maxDimension * 0.65f,
+                ),
+            )
+            drawRect(
+                Brush.radialGradient(
+                    listOf(cols[2], Color.Transparent),
+                    center = androidx.compose.ui.geometry.Offset(size.width * 0.92f, size.height * 0.34f),
+                    radius = size.maxDimension * 0.58f,
+                ),
+            )
+        }
+    }
+    if (!Ink.plain) drawRect(grainBrush)
+}
 
 /** [glow]'s colours for the accent: a deep base, the red itself, and a warm light rising in it. */
 fun accentGlow() = listOf(

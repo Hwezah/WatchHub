@@ -1725,6 +1725,20 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
             set(settings.copy(plainSurfaces = it))
         }
 
+        ToggleSection("Colourful backgrounds", "Soft Spotify-style multi-colour gradients behind pages in both dark and light themes.", settings.bgGradient.isNotEmpty(),
+            info = "Blends rich multi-colour ambient gradients behind full-screen pages — moody in dark mode, airy pastel in light mode.",
+        ) { on ->
+            set(settings.copy(bgGradient = if (on) com.torrentviewer.core.BG_GRADIENTS.first() else ""))
+        }
+        if (settings.bgGradient.isNotEmpty()) Row(
+            Modifier.fillMaxWidth().padding(horizontal = EDGE).padding(bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            com.torrentviewer.core.BG_GRADIENTS.forEach { preset ->
+                Chip(preset, settings.bgGradient == preset, onClick = { set(settings.copy(bgGradient = preset)) })
+            }
+        }
+
         Section("Button Colour", "Play, Watch and the app's other main buttons and highlights: ${settings.accent}.",
             info = "The accent colour used for Play, Watch and the app's other main buttons and highlights. Pick any of the shades shown; the " +
                 "choice applies everywhere across the app and is saved for this phone.",
