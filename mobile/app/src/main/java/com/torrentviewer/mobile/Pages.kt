@@ -495,7 +495,7 @@ private fun LibraryTabs(on: LibrarySection, running: Boolean, onPick: (LibrarySe
  * a red dot beside the one at [dotAt]. The Library's Wishlist / Downloads, a genre's Movies / Shows.
  */
 @Composable
-fun TextTabs(labels: List<String>, chosen: Int, dotAt: Int? = null, underline: Boolean = true, busyAt: Int? = null, ends: Boolean = false, bottomPadding: Dp = 16.dp, onPick: (Int) -> Unit) {
+fun TextTabs(labels: List<String>, chosen: Int, dotAt: Int? = null, underline: Boolean = true, busyAt: Int? = null, ends: Boolean = false, bottomPadding: androidx.compose.ui.unit.Dp = 16.dp, onPick: (Int) -> Unit) {
     // [ends]: the first at the left edge and the last at the right, rather than spread evenly.
     Row(Modifier.fillMaxWidth().padding(bottom = bottomPadding), horizontalArrangement = if (ends) Arrangement.SpaceBetween else Arrangement.SpaceEvenly) {
         labels.forEachIndexed { i, label ->

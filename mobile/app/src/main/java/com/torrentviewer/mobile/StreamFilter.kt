@@ -246,6 +246,7 @@ fun StreamSourceSheet(onDismiss: () -> Unit, onPicked: () -> Unit) {
                         leading = L.drawable.lucide_ic_link,
                         onSubmit = ::submitAdd,
                         focus = focus,
+                        height = 48.dp,
                         trailing = {
                             if (adding) Spinner(size = 18.dp)
                             else if (link.isNotEmpty()) Tap({ link = "" }, shape = CircleShape) {
@@ -256,7 +257,7 @@ fun StreamSourceSheet(onDismiss: () -> Unit, onPicked: () -> Unit) {
                     Button(
                         if (adding) "Adding…" else "Add addon",
                         ::submitAdd,
-                        Modifier.padding(top = 8.dp).fillMaxWidth(),
+                        Modifier.padding(top = 8.dp).fillMaxWidth().height(48.dp),
                         icon = L.drawable.lucide_ic_plus,
                         primary = true,
                     )

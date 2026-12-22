@@ -108,7 +108,7 @@ fun SourceActions(
                     episode = episode,
                     type = mediaType,
                     language = s.subLang.ifBlank { "EN" },
-                    subdlKey = com.torrentviewer.core.SettingsStore.subdl.value,
+                    subdlKey = com.torrentviewer.core.Secrets.subdl.value.ifBlank { BuildConfig.SUBDL_KEY },
                     fileName = current.name,
                 )
             }.onSuccess { addonSubs = it }

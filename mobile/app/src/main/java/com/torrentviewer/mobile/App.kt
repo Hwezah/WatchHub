@@ -1127,7 +1127,6 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
                     else -> Modifier.background(face).grain()
                 },
             )
-            .border(1.dp, edge, shape)
             // Same generous height; slightly wider horizontal padding in capsule mode.
             .padding(horizontal = if (capsule) 16.dp else 12.dp, vertical = if (capsule) 18.dp else 12.dp),
     ) {
