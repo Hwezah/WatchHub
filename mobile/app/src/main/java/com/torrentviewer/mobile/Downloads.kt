@@ -319,7 +319,7 @@ object Downloads {
     val hasCard get() = cardRoot(null) != null
 
     /** Moving storage under a running transfer would strand its pieces. */
-    val busy get() = synchronized(lock) { handles.isNotEmpty() } || _live.value.isNotEmpty()
+    val busy get() = synchronized(lock) { handles.isNotEmpty() } || _live.value.any { it.state != DlState.PAUSED && it.state != DlState.FAILED }
 
     private fun pieceDir() = File(if (sdCard) cardRoot(null) ?: app.getExternalFilesDir(null) ?: app.filesDir else app.getExternalFilesDir(null) ?: app.filesDir, "downloads").apply { mkdirs() }
 

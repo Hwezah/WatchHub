@@ -259,12 +259,12 @@ fun WatchOrderScreen(order: WatchOrder, watch: com.torrentviewer.core.Watch, onO
                     Artwork(
                         (loaded[next ?: ids.first()])?.wide ?: order.art, order.name,
                         // Square, as a film's page has it; held sideways that would fill the screen.
-                        Modifier.fillMaxWidth().aspectRatio(if (isWide()) 2.2f else 1f).bottomScrim(0.6f), fill = false,
+                        Modifier.fillMaxWidth().aspectRatio(if (isWide()) 2.2f else 1f).then(if (Ink.isDark) Modifier.bottomScrim(0.6f) else Modifier), fill = false,
                     )
                     // Upright phone: the name and its count in the middle (the owner's choice).
                     val centred = isPortraitPhone()
                     val align = if (centred) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start
-                    Column(Modifier.fillMaxWidth().padding(horizontal = EDGE).offset(y = (-26).dp), horizontalAlignment = if (centred) Alignment.CenterHorizontally else Alignment.Start) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = EDGE).then(if (Ink.isDark) Modifier.offset(y = (-26).dp) else Modifier.padding(top = 14.dp)), horizontalAlignment = if (centred) Alignment.CenterHorizontally else Alignment.Start) {
                         Text(order.name, style = Type.display, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = align)
                         Text(
                             listOfNotNull("${ids.size} films", totalRuntime(loaded.values.toList()), "more coming".takeIf { order.more }).joinToString("  ·  "),

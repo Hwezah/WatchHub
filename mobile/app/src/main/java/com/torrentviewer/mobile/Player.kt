@@ -1486,6 +1486,7 @@ private fun EpisodesPanel(title: Title, playing: Episode?, onPlay: (Episode) -> 
     // Specials after the seasons.
     val seasons = remember(title.episodes) { title.episodes.map { it.season }.distinct().sortedBy { if (it == 0) Int.MAX_VALUE else it } }
     var season by remember { mutableStateOf(playing?.season ?: seasons.first()) }
+    var storyEp by remember { mutableStateOf<Episode?>(null) }
     // Full width on an upright phone, 70% off to the right on its side (the owner's choice), frosted and page-dark.
     val portrait = isPortraitPhone()
     val shape = RoundedCornerShape(16.dp)
@@ -1514,17 +1515,18 @@ private fun EpisodesPanel(title: Title, playing: Episode?, onPlay: (Episode) -> 
                     val list = rememberLazyListState(shown.indexOfFirst { it.id == playing?.id }.coerceAtLeast(0))
                     LazyColumn(Modifier.padding(top = 6.dp).weight(1f), state = list, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(shown, key = { it.id }) { ep ->
-                            EpisodeRow(ep, title.wide, ep.id == playing?.id, seen[Ep(ep.season, ep.episode)] ?: 0.0) { onPlay(ep) }
+                            EpisodeRow(ep, title.wide, ep.id == playing?.id, seen[Ep(ep.season, ep.episode)] ?: 0.0, onInfo = { storyEp = ep }) { onPlay(ep) }
                         }
                     }
                 }
             }
         }
+        storyEp?.let { ep -> StorySheet(title, ep) { storyEp = null } }
     }
 }
 
 @Composable
-private fun EpisodeRow(ep: Episode, fallback: String?, here: Boolean, seen: Double, onClick: () -> Unit) {
+private fun EpisodeRow(ep: Episode, fallback: String?, here: Boolean, seen: Double, onInfo: () -> Unit, onClick: () -> Unit) {
     val watched = isWatched(seen)
     val portrait = isPortraitPhone()
     // Smaller thumbnails on an upright phone (the owner's choice); full size on its side.
@@ -1536,10 +1538,7 @@ private fun EpisodeRow(ep: Episode, fallback: String?, here: Boolean, seen: Doub
     // measure where they were cut and carry the rest below. The side text always gets the whole blurb, so this never loops.
     // How many lines fit beside the poster shrinks when the title is tall, so the full-width remainder always resumes
     // right at the poster's bottom — a two-line title leaves no empty strip under the thumbnail.
-    val besideCapacity = if (portrait) 3 else 4
-    var titleLines by remember { mutableStateOf(1) }
-    val besideLines = (besideCapacity - titleLines).coerceAtLeast(0)
-    var besideEnd by remember(blurb) { mutableStateOf(blurb.length) }
+    val blurbLines = if (portrait) 2 else 3
     Tap(onClick, Modifier.fillMaxWidth(), RoundedCornerShape(7.dp)) {
         // The one playing stands out in a frosted accent wash (the owner's choice: the dark fill was too faint to notice).
         Column(Modifier.fillMaxWidth().then(if (here) Modifier.background(Ink.accent.copy(alpha = 0.16f)).grain() else Modifier).padding(6.dp)) {
@@ -1554,31 +1553,24 @@ private fun EpisodeRow(ep: Episode, fallback: String?, here: Boolean, seen: Doub
                     if (here) Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.42f)), contentAlignment = Alignment.Center) { EqBars(Ink.accent) }
                 }
                 Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                    Text(
-                        "${ep.episode}. ${ep.name}",
-                        style = Type.label.copy(color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        onTextLayout = { titleLines = it.lineCount },
-                    )
-                    if (blurb.isNotEmpty() && besideLines > 0) Text(
-                        blurb, Modifier.padding(top = 3.dp).fillMaxWidth(),
-                        style = blurbStyle, maxLines = besideLines, overflow = TextOverflow.Clip,
-                        onTextLayout = { r -> besideEnd = if (r.hasVisualOverflow && r.lineCount > 0) r.getLineEnd(r.lineCount - 1, visibleEnd = true) else blurb.length },
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "${ep.episode}. ${ep.name}",
+                            Modifier.weight(1f),
+                            style = Type.label.copy(color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Tap(onInfo, shape = CircleShape) {
+                            Lc(L.drawable.lucide_ic_info, Modifier.padding(4.dp), tint = Color.White.copy(alpha = 0.72f), size = 18.dp)
+                        }
+                    }
+                    if (blurb.isNotEmpty()) Text(
+                        blurb, Modifier.padding(top = 2.dp).fillMaxWidth(),
+                        style = blurbStyle, maxLines = blurbLines, overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-            // Whatever didn't fit beside the poster, carried on across the full width from the poster's left edge.
-            val below = when {
-                blurb.isEmpty() -> ""
-                besideLines == 0 -> blurb
-                besideEnd < blurb.length -> blurb.substring(besideEnd).trimStart()
-                else -> ""
-            }
-            if (below.isNotEmpty()) Text(
-                below, Modifier.padding(top = 2.dp).fillMaxWidth(),
-                style = blurbStyle, maxLines = 4, overflow = TextOverflow.Ellipsis,
-            )
             if (watched) Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 Lc(L.drawable.lucide_ic_check, tint = Ink.good, size = 13.dp)
                 Text(" Watched", style = Type.meta.copy(color = Ink.good, fontSize = 12.sp, fontWeight = FontWeight.SemiBold))

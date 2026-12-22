@@ -130,6 +130,7 @@ fun TubeScreen(watch: Watch) {
     var saving by remember { mutableStateOf<TubeVideo?>(null) }
     /** Download pressed: this app's downloader or another app first, as everywhere else in the app. */
     var downloading by remember { mutableStateOf<TubeVideo?>(null) }
+    var queueSheet by remember { mutableStateOf(false) }
     val context = LocalContext.current
     /** The video reopened at launch: it waits paused where it was left, rather than starting by itself. */
     var resumedId by remember { mutableStateOf<String?>(null) }
@@ -217,6 +218,9 @@ fun TubeScreen(watch: Watch) {
                     if (playing.size > 1) playing.removeAt(playing.lastIndex)
                     else if (TubeSession.miniEnabled) TubeSession.minimize(v) else playing.clear()
                 },
+                onMinimize = {
+                    if (TubeSession.miniEnabled) TubeSession.minimize(v) else playing.clear()
+                },
                 onOpen = open,
                 onChannel = openChannel,
                 onDownload = { downloading = it },
@@ -234,6 +238,7 @@ fun TubeScreen(watch: Watch) {
             v,
             onPlay = { open(v) },
             onDownload = { downloading = v },
+            onDownloadQueue = { queueSheet = true },
             onChannel = { v.channelUrl?.let { url -> openChannel(url, v.channel) } },
             say = { watch.notes.tryEmit(it) },
             onDismiss = { menu = null },
@@ -241,6 +246,9 @@ fun TubeScreen(watch: Watch) {
     } }
 
     // Over the video page's own window too (as the menu and save sheets), so it slides up on top of it, not behind.
+    if (queueSheet) Above(over, { queueSheet = false }) {
+        QueueBatchSheet(onDismiss = { queueSheet = false })
+    }
     downloading?.let { v ->
         Above(over, { downloading = null }) {
             DownloadChoice(
@@ -610,8 +618,8 @@ private fun SmallVideoRow(v: TubeVideo, onOpen: (TubeVideo) -> Unit, onMenu: (Tu
 
 /** A channel or playlist among search results. */
 @Composable
-private fun LinkRow(link: TubeLink, onOpen: () -> Unit) {
-    Tap(onOpen, Modifier.fillMaxWidth().padding(bottom = 14.dp), RoundedCornerShape(8.dp)) {
+private fun LinkRow(link: TubeLink, onMenu: (() -> Unit)? = null, onOpen: () -> Unit) {
+    Tap(onOpen, Modifier.fillMaxWidth().padding(bottom = 14.dp), RoundedCornerShape(8.dp), onLongClick = onMenu) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (link.channel) Box(Modifier.width(160.dp), contentAlignment = Alignment.Center) { ChannelAvatar(link.thumb, link.name, 76.dp) }
             else Box(Modifier.width(160.dp)) {
@@ -621,6 +629,11 @@ private fun LinkRow(link: TubeLink, onOpen: () -> Unit) {
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(link.name, style = Type.label.copy(fontWeight = FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(listOf(if (link.channel) "Channel" else "Playlist", link.line).filter { it.isNotBlank() }.joinToString(" • "), Modifier.padding(top = 4.dp), style = Type.meta.copy(fontSize = 12.sp), maxLines = 1)
+            }
+            if (onMenu != null) {
+                Tap(onMenu, shape = CircleShape) {
+                    Lc(L.drawable.lucide_ic_ellipsis_vertical, Modifier.padding(6.dp), tint = Ink.muted, size = 20.dp)
+                }
             }
         }
     }
@@ -653,6 +666,8 @@ private fun Paged(
     val links = remember(key) { mutableStateListOf<TubeLink>() }
     var next by remember(key) { mutableStateOf<(suspend () -> TubePage)?>(null) }
     var loading by remember(key) { mutableStateOf(true) }
+    var menuPlaylist by remember { mutableStateOf<TubeLink?>(null) }
+    var batchPlaylist by remember { mutableStateOf<TubeLink?>(null) }
     var error by remember(key) { mutableStateOf<String?>(null) }
     var round by remember(key) { mutableIntStateOf(0) }
     LaunchedEffect(key, round) {
@@ -680,7 +695,11 @@ private fun Paged(
     }
     LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(start = EDGE, end = EDGE, top = 4.dp, bottom = 190.dp)) {
         header()
-        items(links, key = { "link-" + it.url }) { l -> LinkRow(l) { if (l.channel) onChannel(l.url, l.name) else onPlaylist(l.url, l.name) } }
+        items(links, key = { "link-" + it.url }) { l ->
+            LinkRow(l, onMenu = if (l.channel) null else ({ menuPlaylist = l })) {
+                if (l.channel) onChannel(l.url, l.name) else onPlaylist(l.url, l.name)
+            }
+        }
         items(videos, key = { it.id }) { if (small) SmallVideoRow(it, onOpen, onMenu) else VideoCard(it, onOpen, onMenu, onChannel) }
         when {
             error != null -> item { Retry(error!!) { round++ } }
@@ -688,6 +707,37 @@ private fun Paged(
             videos.isEmpty() && links.isEmpty() -> item { EmptyNote(empty, Modifier.padding(vertical = 12.dp)) }
         }
     }
+    menuPlaylist?.let { pl ->
+        val ctx = LocalContext.current
+        BottomSheet(pl.name, onDismiss = { menuPlaylist = null }, tight = true) {
+            MenuRow(L.drawable.lucide_ic_play, "Open playlist", "Browse all videos inside") {
+                menuPlaylist = null
+                onPlaylist(pl.url, pl.name)
+            }
+            MenuRow(L.drawable.lucide_ic_download, "Download / Save all", "Batch download or add all to Watch Later", tint = Ink.download) {
+                menuPlaylist = null
+                batchPlaylist = pl
+            }
+            MenuRow(L.drawable.lucide_ic_share_2, "Share playlist") {
+                menuPlaylist = null
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+                    .setType("text/plain")
+                    .putExtra(android.content.Intent.EXTRA_SUBJECT, pl.name)
+                    .putExtra(android.content.Intent.EXTRA_TEXT, pl.url)
+                runCatching { ctx.startActivity(android.content.Intent.createChooser(send, "Share playlist")) }
+            }
+            MenuRow(L.drawable.lucide_ic_copy, "Copy playlist link") {
+                menuPlaylist = null
+                copyText(ctx, pl.name, pl.url)
+                android.widget.Toast.makeText(ctx, "Playlist link copied", android.widget.Toast.LENGTH_SHORT).show()
+            }
+            MenuRow(L.drawable.lucide_ic_external_link, "Open externally") {
+                menuPlaylist = null
+                runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(pl.url))) }
+            }
+        }
+    }
+    batchPlaylist?.let { pl -> PlaylistBatchSheet(pl.url, pl.name) { batchPlaylist = null } }
 }
 
 /** A channel: banner, picture, name, subscribers, Subscribe; its Videos and Playlists. */
@@ -787,6 +837,10 @@ private fun PlaylistBatchSheet(url: String, name: String, onDismiss: () -> Unit)
         if (!list.isNullOrEmpty()) {
             add(Option("v:1080", "Download all · 1080p", "${list.size} videos, queued", icon = L.drawable.lucide_ic_film))
             add(Option("v:720", "Download all · 720p", "${list.size} videos, queued", icon = L.drawable.lucide_ic_film))
+            add(Option("v:480", "Download all · 480p", "${list.size} videos, queued", icon = L.drawable.lucide_ic_film))
+            add(Option("v:360", "Download all · 360p", "${list.size} videos, queued", icon = L.drawable.lucide_ic_film))
+            add(Option("v:240", "Download all · 240p", "${list.size} videos, queued", icon = L.drawable.lucide_ic_film))
+            add(Option("v:144", "Download all · 144p", "${list.size} videos, queued", icon = L.drawable.lucide_ic_film))
             add(Option("a", "Download all · Audio (M4A)", "${list.size} tracks, queued", icon = L.drawable.lucide_ic_music, iconTint = Ink.download))
             add(Option("later", "Add all to Watch Later", "Keep the playlist in the app", icon = L.drawable.lucide_ic_clock))
         }
@@ -814,6 +868,60 @@ private fun PlaylistBatchSheet(url: String, name: String, onDismiss: () -> Unit)
     )
 }
 
+
+private object TubeDownloadQueue {
+    val items = androidx.compose.runtime.mutableStateListOf<TubeVideo>()
+    fun has(id: String): Boolean = items.any { it.id == id }
+    fun toggle(v: TubeVideo): Boolean {
+        val idx = items.indexOfFirst { it.id == v.id }
+        return if (idx >= 0) { items.removeAt(idx); false } else { items.add(v); true }
+    }
+    fun clear() = items.clear()
+}
+
+@Composable
+private fun QueueBatchSheet(onDismiss: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val list = TubeDownloadQueue.items.toList()
+    fun say(text: String) = android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()
+    val options = buildList {
+        if (list.isNotEmpty()) {
+            add(Option("v:1080", "Download all · 1080p", "${list.size} queued", icon = L.drawable.lucide_ic_film))
+            add(Option("v:720", "Download all · 720p", "${list.size} queued", icon = L.drawable.lucide_ic_film))
+            add(Option("v:480", "Download all · 480p", "${list.size} queued", icon = L.drawable.lucide_ic_film))
+            add(Option("v:360", "Download all · 360p", "${list.size} queued", icon = L.drawable.lucide_ic_film))
+            add(Option("v:240", "Download all · 240p", "${list.size} queued", icon = L.drawable.lucide_ic_film))
+            add(Option("v:144", "Download all · 144p", "${list.size} queued", icon = L.drawable.lucide_ic_film))
+            add(Option("a", "Download all · Audio (M4A)", "${list.size} tracks", icon = L.drawable.lucide_ic_music, iconTint = Ink.download))
+            add(Option("clear", "Clear queue", "Remove all ${list.size} items", icon = L.drawable.lucide_ic_trash_2, iconTint = Ink.danger))
+        }
+    }
+    Sheet(
+        title = "Download queue (${list.size})",
+        options = options,
+        selected = null,
+        onPick = { code ->
+            when (code) {
+                "clear" -> { TubeDownloadQueue.clear(); say("Download queue cleared") }
+                "a" -> {
+                    list.forEach { Downloads.addTube(it, null, audio = true, queue = true) }
+                    TubeDownloadQueue.clear()
+                    say("Queued ${list.size} in Downloads")
+                }
+                else -> {
+                    val h = code.removePrefix("v:").toIntOrNull()
+                    list.forEach { Downloads.addTube(it, h, audio = false, queue = true) }
+                    TubeDownloadQueue.clear()
+                    say("Queued ${list.size} in Downloads")
+                }
+            }
+            onDismiss()
+        },
+        onDismiss = onDismiss,
+        empty = "Your download queue is empty.",
+    )
+}
+
 /* ---------------------------------------------------------------------- saving */
 
 /* ---------------------------------------------------------------------- the video page */
@@ -824,7 +932,7 @@ private fun PlaylistBatchSheet(url: String, name: String, onDismiss: () -> Unit)
  * sideways without reloading the video.
  */
 @Composable
-private fun WatchPage(start: TubeVideo, onClose: () -> Unit, onOpen: (TubeVideo) -> Unit, onChannel: (String, String) -> Unit, onDownload: (TubeVideo) -> Unit, onMenu: (TubeVideo) -> Unit, resumed: Boolean = false) {
+private fun WatchPage(start: TubeVideo, onClose: () -> Unit, onOpen: (TubeVideo) -> Unit, onChannel: (String, String) -> Unit, onDownload: (TubeVideo) -> Unit, onMenu: (TubeVideo) -> Unit, resumed: Boolean = false, onMinimize: () -> Unit = onClose) {
     var details by remember(start.id) { mutableStateOf<TubeDetails?>(null) }
     var error by remember(start.id) { mutableStateOf<String?>(null) }
     var round by remember(start.id) { mutableIntStateOf(0) }
@@ -955,7 +1063,7 @@ private fun WatchPage(start: TubeVideo, onClose: () -> Unit, onOpen: (TubeVideo)
                 // Over the picture: back (or out of full screen), quality, full screen.
                 // Full screen: kept inside the screen's safe area (clear of the cutout and the hidden bars' edges).
                 Row(Modifier.align(Alignment.TopStart).fillMaxWidth().then(if (showFull) Modifier.safeDrawingPadding() else Modifier).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Tap({ if (showFull) leaveFull() else onClose() }, shape = CircleShape) {
+                    Tap({ if (showFull) leaveFull() else onMinimize() }, shape = CircleShape) {
                         Lc(if (showFull) L.drawable.lucide_ic_arrow_left else L.drawable.lucide_ic_chevron_down, Modifier.padding(10.dp), tint = Color.White, size = 24.dp)
                     }
                     Spacer(Modifier.weight(1f))
@@ -1096,6 +1204,7 @@ private fun TubePlayer(v: TubeVideo, q: TubeQuality, speed: Float, autoplay: Boo
     var loaded by remember(v.id) { mutableStateOf(false) }
     var ratio by remember(v.id) { mutableStateOf(16f / 9f) }
     var shown by remember(v.id) { mutableStateOf(false) }
+    var buffering by remember(v.id) { mutableStateOf(player.playbackState == androidx.media3.common.Player.STATE_BUFFERING) }
     val ended = androidx.compose.runtime.rememberUpdatedState(onEnded)
     LaunchedEffect(q) {
         // Back from the mini player: the same video is still playing in the one player; carried on, not reloaded.
@@ -1144,6 +1253,7 @@ private fun TubePlayer(v: TubeVideo, q: TubeQuality, speed: Float, autoplay: Boo
             }
 
             override fun onPlaybackStateChanged(state: Int) {
+                buffering = state == androidx.media3.common.Player.STATE_BUFFERING
                 if (state == androidx.media3.common.Player.STATE_ENDED) {
                     Tube.setSpot(v.id, 0, 0)
                     ended.value()
@@ -1173,7 +1283,7 @@ private fun TubePlayer(v: TubeVideo, q: TubeQuality, speed: Float, autoplay: Boo
         )
         // The seek bar and play/pause, inside the safe area in full screen so the bar stays on the screen.
         if (shown) Box(Modifier.fillMaxSize().then(if (full) Modifier.safeDrawingPadding() else Modifier)) { TrailerControls(remember(player) { ExoPlayback(player) }) }
-        else Spinner(size = 40.dp)
+        if (!shown || buffering) Spinner(size = 40.dp)
     }
 }
 
@@ -1184,7 +1294,7 @@ private fun TubePlayer(v: TubeVideo, q: TubeQuality, speed: Float, autoplay: Boo
  * channel, subscribe, and — when it's there — remove it from History.
  */
 @Composable
-private fun VideoMenu(v: TubeVideo, onPlay: () -> Unit, onDownload: () -> Unit, onChannel: () -> Unit, say: (String) -> Unit, onDismiss: () -> Unit) {
+private fun VideoMenu(v: TubeVideo, onPlay: () -> Unit, onDownload: () -> Unit, onDownloadQueue: () -> Unit, onChannel: () -> Unit, say: (String) -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val later by Tube.later.collectAsState()
     val history by Tube.history.collectAsState()
@@ -1203,8 +1313,26 @@ private fun VideoMenu(v: TubeVideo, onPlay: () -> Unit, onDownload: () -> Unit, 
             }
             Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(1.dp).background(Ink.text.copy(alpha = 0.07f)))
             Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(top = 4.dp)) {
+                val inQueue = TubeDownloadQueue.has(v.id)
+                val qCount = TubeDownloadQueue.items.size
                 MenuRow(L.drawable.lucide_ic_play, "Play") { onDismiss(); onPlay() }
+                MenuRow(
+                    if (inQueue) L.drawable.lucide_ic_check else L.drawable.lucide_ic_list_plus,
+                    if (inQueue) "Remove from download queue" else "Add to download queue",
+                    if (qCount > 0) "$qCount queued" else "Queue several to download at once",
+                    tint = if (inQueue) Ink.accent else Ink.text,
+                ) {
+                    val added = TubeDownloadQueue.toggle(v)
+                    say(if (added) "Added to queue (${TubeDownloadQueue.items.size})" else "Removed from queue (${TubeDownloadQueue.items.size})")
+                    onDismiss()
+                }
                 MenuRow(R.drawable.ic_download, "Download", "In this app, or another app", tint = Ink.download) { onDismiss(); onDownload() }
+                if (qCount > 0) MenuRow(
+                    L.drawable.lucide_ic_download,
+                    "Download queue ($qCount)",
+                    "Pick resolution or audio for all queued",
+                    tint = Ink.download,
+                ) { onDismiss(); onDownloadQueue() }
                 MenuRow(L.drawable.lucide_ic_clock, if (saved) "Remove from Watch Later" else "Save to Watch Later", tint = if (saved) Ink.accent else Ink.text) { Tube.toggleLater(v); onDismiss() }
                 MenuRow(L.drawable.lucide_ic_share_2, "Share") {
                     onDismiss()

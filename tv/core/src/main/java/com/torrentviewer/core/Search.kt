@@ -570,6 +570,11 @@ private suspend fun source(name: String, ms: Long, job: suspend () -> List<Hit>)
  */
 object StreamOnly {
     var name: String? = null
+    fun names(): List<String> = name?.split('|')?.filter { it.isNotBlank() }.orEmpty()
+    fun allows(source: String): Boolean {
+        val picked = names()
+        return picked.isEmpty() || source in picked
+    }
 }
 
 /**
@@ -578,8 +583,11 @@ object StreamOnly {
  * since). Without that second check a stale pick would filter every source away and the list would stay empty for
  * good, with nothing on screen to say why.
  */
+fun usedSources(available: List<String>, picked: String?): List<String> =
+    picked?.split('|')?.map { it.trim() }?.filter { it.isNotEmpty() && it in available }?.distinct()?.take(3).orEmpty()
+
 fun usedSource(available: List<String>, picked: String?): String? =
-    if (picked.isNullOrBlank() || picked !in available) null else picked
+    usedSources(available, picked).takeIf { it.isNotEmpty() }?.joinToString("|")
 
 /** The stream sources a search will ask: the one picked, or every one of them ([usedSource]). */
 fun askedSources(available: List<String>, picked: String?): List<String> =
@@ -595,7 +603,7 @@ private suspend fun fromAddons(type: String, id: String, lang: Lang?, onHits: On
         // With one source picked on the sources list, the others aren't even asked: the point of the pill is a
         // shorter wait as well as a shorter list. Nothing picked ([StreamOnly]) asks them all, as it always did.
         val only = StreamOnly.name
-        for (a in Addons.serving("stream", type, id).filter { only == null || it.name == only }) launch {
+        for (a in Addons.serving("stream", type, id).filter { StreamOnly.allows(it.name) }) launch {
             val hits = source(a.name, SOURCE_MS) { toStreamHits(a.get("stream", type, id).optJSONArray("streams") ?: JSONArray(), kind, a.name, a.url) }
             if (hits.isEmpty()) return@launch
             synchronized(bags) { bags.add(hits) }

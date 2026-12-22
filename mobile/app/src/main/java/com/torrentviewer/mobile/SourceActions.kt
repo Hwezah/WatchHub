@@ -196,7 +196,7 @@ fun SourceActions(
                     val on = i in ticked
                     Tap({ ticked = if (on) ticked - i else ticked + i }, Modifier.fillMaxWidth(), RoundedCornerShape(4.dp)) {
                         Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 9.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Lc(L.drawable.lucide_ic_asterisk, tint = Ink.download, size = 16.dp)
+                            Lc(L.drawable.lucide_ic_asterisk, Modifier.offset(x = (-2).dp), tint = Ink.download, size = 16.dp)
                             Text(
                                 com.torrentviewer.core.subtitleLanguage(sub.language) + sub.release.ifEmpty { sub.name }.takeIf { it.isNotBlank() }?.let { "  ·  $it" }.orEmpty(),
                                 Modifier.weight(1f).padding(start = 12.dp), style = Type.body.copy(color = if (on) Ink.text else Ink.muted), maxLines = 1, overflow = TextOverflow.Ellipsis,

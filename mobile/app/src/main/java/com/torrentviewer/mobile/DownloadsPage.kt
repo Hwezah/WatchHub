@@ -162,33 +162,45 @@ fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, header: (@Composable ()
                 Chip("Delete All", false, onClick = { deletingAll = true }, icon = L.drawable.lucide_ic_trash_2, compact = true)
             }
         }
-        // Newest first (the owner's choice): a download just sent turns up at the top. Swiped-off rows are hidden until
-        // the hold runs ([held]).
-        items(live.asReversed().filter { it.job.uri !in held }, key = { "live-" + it.job.uri }) { row ->
-            val running = row.state != DlState.PAUSED && row.state != DlState.FAILED
-            SwipeRow(
-                backing = DL_CARD, inset = 8.dp,
-                // Right (runs on the swipe): pause a running one, else resume (or retry a failed one). Left holds open to a
-                // red ✕ that, when tapped, takes it off the list — hidden at once, held so Undo can bring it back.
-                onRight = { if (running) Downloads.pause(row.job.uri) else if (row.state == DlState.FAILED) Downloads.retry(row.job.uri, byHand = true) else Downloads.resume(row.job.uri) },
-                rightIcon = if (running) R.drawable.ic_pause_bars else L.drawable.lucide_ic_play,
-                rightTint = if (running) Ink.warn else Ink.good,
-                onLeft = {
-                    held.add(row.job.uri)
-                    UndoHold.start("Removed ${row.job.label}", undo = { held.remove(row.job.uri) }, commit = { Downloads.cancel(row.job.uri); held.remove(row.job.uri) })
-                },
-                leftIcon = L.drawable.lucide_ic_x, leftTint = Ink.danger,
-            ) {
-                ActiveRow(
-                    row,
-                    onPause = { Downloads.pause(row.job.uri) },
-                    onResume = { Downloads.resume(row.job.uri) },
-                    onRetry = { Downloads.retry(row.job.uri, byHand = true) },
-                    onCancel = { cancelling = row },
-                    onSwap = { swapping = row },
-                    onWanted = { index, on -> Downloads.setWanted(row.job.uri, index, on) },
-                    onOrder = { Downloads.setOrder(row.job.uri, it) },
-                    onOptions = { options = row },
+        // Newest first (the owner's choice): group multiple episodes of the same show & season into a clean foldable folder
+        // (e.g. "Silo: S01") instead of listing every episode flat at the top.
+        val visibleLive = live.asReversed().filter { it.job.uri !in held }
+        val liveGroups = visibleLive.groupBy { row -> activeGroupKey(row) }.values.toList()
+        items(liveGroups, key = { g -> if (g.size == 1) "live-" + g.first().job.uri else "grp-" + activeGroupKey(g.first()) }) { group ->
+            val renderActive: @Composable (LiveDownload) -> Unit = { row ->
+                val running = row.state != DlState.PAUSED && row.state != DlState.FAILED
+                SwipeRow(
+                    backing = DL_CARD, inset = 8.dp,
+                    onRight = { if (running) Downloads.pause(row.job.uri) else if (row.state == DlState.FAILED) Downloads.retry(row.job.uri, byHand = true) else Downloads.resume(row.job.uri) },
+                    rightIcon = if (running) R.drawable.ic_pause_bars else L.drawable.lucide_ic_play,
+                    rightTint = if (running) Ink.warn else Ink.good,
+                    onLeft = {
+                        held.add(row.job.uri)
+                        UndoHold.start("Removed ${row.job.label}", undo = { held.remove(row.job.uri) }, commit = { Downloads.cancel(row.job.uri); held.remove(row.job.uri) })
+                    },
+                    leftIcon = L.drawable.lucide_ic_x, leftTint = Ink.danger,
+                ) {
+                    ActiveRow(
+                        row,
+                        onPause = { Downloads.pause(row.job.uri) },
+                        onResume = { Downloads.resume(row.job.uri) },
+                        onRetry = { Downloads.retry(row.job.uri, byHand = true) },
+                        onCancel = { cancelling = row },
+                        onSwap = { swapping = row },
+                        onWanted = { index, on -> Downloads.setWanted(row.job.uri, index, on) },
+                        onOrder = { Downloads.setOrder(row.job.uri, it) },
+                        onOptions = { options = row },
+                    )
+                }
+            }
+            if (group.size == 1) {
+                renderActive(group.first())
+            } else {
+                ActiveFolderGroup(
+                    groupKey = activeGroupKey(group.first()),
+                    title = activeGroupTitle(group.first()),
+                    rows = group,
+                    renderRow = renderActive,
                 )
             }
         }
@@ -428,7 +440,26 @@ private fun ShowGroup(episodes: List<Finished>, onPlay: (Finished) -> Unit, onSt
             }
         }
         if (open) Column(Modifier.padding(top = 8.dp)) {
-            episodes.forEach { f -> FinishedRow(f, f.label.substringAfter(" · "), poster = false, { onPlay(f) }, { onDelete(f) }, onStory = storyOf(f, onStory), onOptions = { onOptions(f) }) }
+            val bySeason = episodes.groupBy { seasonOfLabel(it.label) }
+            val hasSeasons = bySeason.keys.any { it != null }
+            if (!hasSeasons) {
+                episodes.forEach { f -> FinishedRow(f, f.label.substringAfter(" · "), poster = false, { onPlay(f) }, { onDelete(f) }, onStory = storyOf(f, onStory), onOptions = { onOptions(f) }) }
+            } else {
+                bySeason.entries.sortedBy { it.key ?: 999 }.forEach { (sn, list) ->
+                    val sLabel = sn?.let { if (it == 0) "Specials" else "S${it.toString().padStart(2, '0')}" } ?: "Other"
+                    var sOpen by rememberSaveable("${first.imdb ?: first.label}:$sLabel") { mutableStateOf(bySeason.size == 1) }
+                    Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                        Tap({ sOpen = !sOpen }, Modifier.fillMaxWidth(), RoundedCornerShape(6.dp)) {
+                            Row(Modifier.padding(vertical = 6.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(sLabel, Modifier.weight(1f), style = Type.label.copy(color = Ink.accent, fontWeight = FontWeight.SemiBold))
+                                Text("${list.size} ep  ·  ${bytes(list.sumOf { it.size })}", style = Type.meta.copy(color = Ink.faint, fontSize = 11.sp))
+                                Lc(if (sOpen) L.drawable.lucide_ic_chevron_up else L.drawable.lucide_ic_chevron_down, Modifier.padding(start = 6.dp), tint = Ink.muted, size = 20.dp)
+                            }
+                        }
+                        if (sOpen) list.forEach { f -> FinishedRow(f, f.label.substringAfter(" · "), poster = false, { onPlay(f) }, { onDelete(f) }, onStory = storyOf(f, onStory), onOptions = { onOptions(f) }) }
+                    }
+                }
+            }
         }
     }
 }
@@ -634,7 +665,7 @@ private fun SeasonGroup(
             }
             Tap(onExpand, Modifier.weight(1f), RoundedCornerShape(4.dp)) {
                 Row(Modifier.padding(vertical = 8.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(season?.let { if (it == 0) "Specials" else "Season $it" } ?: "Other files", Modifier.weight(1f), style = Type.label.copy(fontWeight = FontWeight.SemiBold))
+                    Text(season?.let { if (it == 0) "Specials" else "S${it.toString().padStart(2, '0')}" } ?: "Other files", Modifier.weight(1f), style = Type.label.copy(fontWeight = FontWeight.SemiBold))
                     Text(
                         if (chosen.isEmpty()) "Skipped" else "$saved of ${chosen.size} saved",
                         Modifier.padding(end = 6.dp),
@@ -702,5 +733,71 @@ fun shareFile(context: android.content.Context, file: java.io.File, title: Strin
         val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType(type).putExtra(android.content.Intent.EXTRA_STREAM, uri)
             .putExtra(android.content.Intent.EXTRA_SUBJECT, title).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
         context.startActivity(android.content.Intent.createChooser(send, "Share $title").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+}
+
+private fun seasonOfLabel(label: String): Int? {
+    val parsed = parseEpisode(label)?.season
+    if (parsed != null) return parsed
+    val m = Regex("\\bS(\\d{1,2})\\b", RegexOption.IGNORE_CASE).find(label)
+    return m?.groupValues?.get(1)?.toIntOrNull()
+}
+
+private fun activeShowName(row: LiveDownload): String {
+    val raw = row.job.label
+    return if (raw.contains(" · ")) raw.substringBefore(" · ").trim() else raw.trim()
+}
+
+private fun activeGroupKey(row: LiveDownload): String {
+    val season = row.job.epSeason ?: seasonOfLabel(row.job.label)
+    return if (season != null) {
+        val base = row.job.imdb ?: activeShowName(row).lowercase()
+        "$base:S${season.toString().padStart(2, '0')}"
+    } else {
+        "single:" + row.job.uri
+    }
+}
+
+private fun activeGroupTitle(row: LiveDownload): String {
+    val season = row.job.epSeason ?: seasonOfLabel(row.job.label)
+    val show = activeShowName(row)
+    return if (season != null) "$show: S${season.toString().padStart(2, '0')}" else show
+}
+
+@Composable
+private fun ActiveFolderGroup(
+    groupKey: String,
+    title: String,
+    rows: List<LiveDownload>,
+    renderRow: @Composable (LiveDownload) -> Unit,
+) {
+    var open by rememberSaveable(groupKey) { mutableStateOf(false) }
+    val activeCount = rows.count { it.state != DlState.PAUSED && it.state != DlState.FAILED }
+    val failedCount = rows.count { it.state == DlState.FAILED }
+    val pctAvg = rows.map { r -> if (r.total > 0) (r.done * 100L / r.total).toInt() else 0 }.average().toInt()
+    val statusText = when {
+        activeCount > 0 -> "$activeCount downloading  ·  $pctAvg%"
+        failedCount > 0 -> "$failedCount failed  ·  $pctAvg%"
+        else -> "Paused  ·  $pctAvg%"
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(DL_CARD).frosted(DL_CARD, CARD_FACE)
+            .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+    ) {
+        Tap({ open = !open }, Modifier.fillMaxWidth(), RoundedCornerShape(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FilmBadge(L.drawable.lucide_ic_layers)
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text(title, Modifier.basicMarquee(), style = Type.label.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
+                    Text("${rows.size} episodes  ·  $statusText", Modifier.padding(top = 2.dp), style = Type.meta.copy(fontSize = 12.sp, color = Ink.muted))
+                }
+                Lc(if (open) L.drawable.lucide_ic_chevron_up else L.drawable.lucide_ic_chevron_down, Modifier.padding(8.dp), tint = Ink.muted, size = 26.dp)
+            }
+        }
+        if (open) {
+            Column(Modifier.padding(top = 8.dp)) {
+                rows.forEach { row -> renderRow(row) }
+            }
+        }
     }
 }

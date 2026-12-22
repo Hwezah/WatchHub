@@ -788,24 +788,21 @@ private fun SettingsPipes(key: String, modifier: Modifier = Modifier) {
         Box(
             Modifier
                 .offset(x = -step)
-                .width(5.dp)
+                .width(3.dp)
                 .height(26.dp)
-                .clip(CircleShape)
                 .background(Color(0xFFFF4D6D)),
         )
         Box(
             Modifier
-                .width(5.dp)
+                .width(3.dp)
                 .height(26.dp)
-                .clip(CircleShape)
                 .background(Color(0xFFFFB703)),
         )
         Box(
             Modifier
                 .offset(x = step)
-                .width(5.dp)
+                .width(3.dp)
                 .height(26.dp)
-                .clip(CircleShape)
                 .background(Color(0xFF00D4AA)),
         )
     }
@@ -1306,7 +1303,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
                     "Battery saving can slow or stop downloads with the screen off. Let WatchHub run in the background to keep them going.",
                     Modifier.padding(top = 14.dp, bottom = 8.dp), style = Type.meta.copy(color = Ink.faint),
                 )
-                Solo { m -> Chip("Allow Background Downloads", false, onClick = { Downloads.askUnrestricted(context) }, m, tall = true) }
+                Solo { m -> Chip("Allow Background Downloads", false, onClick = { Downloads.askUnrestricted(context) }, m.padding(top = 12.dp, bottom = 14.dp), tall = true) }
             }
             // Hide finished downloads from the Gallery and file managers (the owner's ask): shown by default, in the shared folder.
             SettingBody(
@@ -1744,11 +1741,17 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
             set(settings.copy(monoPills = it))
         }
 
-        ToggleSection("Floating tab bar", "A pill that hides as you scroll; off for a bar along the bottom.", settings.navStyle == "pill",
+        ToggleSection("Floating tab bar", "A pill that hides as you scroll; off for a bar along the bottom.", settings.navStyle == "pill" || settings.navStyle == "capsule",
             info = "On, the tabs sit in a floating pill that tucks away as you scroll down a page and slides back when you scroll up, leaving " +
                 "more room for content. Off, the tabs stay in a fixed bar along the bottom edge the whole time.",
         ) {
             set(settings.copy(navStyle = if (it) "pill" else "bar"))
+        }
+        if ((settings.navStyle == "pill" || settings.navStyle == "capsule") && !settings.navAllTabs) ToggleSection(
+            "Rounded pill nav", "Full rounded capsule shape stretched to match the other nav widths.", settings.navStyle == "capsule",
+            info = "Switches the single-row floating nav from the soft squircle to a fully rounded capsule pill while keeping all your existing colors.",
+        ) {
+            set(settings.copy(navStyle = if (it) "capsule" else "pill"))
         }
 
         ToggleSection("Show every tab", "On: all eight tabs in two rows, as before. Off: six in one row — Files moves into the Library heading, Addons into Settings.", settings.navAllTabs,

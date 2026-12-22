@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -379,7 +380,8 @@ object SeasonBatch {
     fun seedSkips(key: String, episodes: List<Episode>, already: Set<com.torrentviewer.core.Ep>) {
         if (skippedFor == key || episodes.isEmpty()) return
         skippedFor = key
-        _skipped.value = episodes.filter { com.torrentviewer.core.Ep(it.season, it.episode) in already }.map { it.id }.toSet()
+        val firstSeason = episodes.filter { it.season > 0 }.minOfOrNull { it.season } ?: episodes.minOfOrNull { it.season }
+        _skipped.value = episodes.filter { it.season != firstSeason || com.torrentviewer.core.Ep(it.season, it.episode) in already }.map { it.id }.toSet()
     }
 
     /** Ticks [ids] back in, or off ([off]) — one episode, or a whole season at once. */
@@ -659,11 +661,11 @@ fun BatchSheet(title: Title, seasons: List<Int>, say: (String) -> Unit, onDismis
             val shown = if (whole) plan.filter { it.first.season == planSeason } else plan
             // A whole season in or out in one tap, which is what a batch is for: with nothing searched for until
             // Start, leaving a season out is how you keep it from costing anything.
-            if (showPlan && shown.size > 1) Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (showPlan && shown.size > 1) Row(Modifier.offset(x = (-6).dp).padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 val ids = shown.map { it.first.id }
                 val allOn = ids.none { it in skipped }
                 Tap({ SeasonBatch.skip(ids, allOn) }, shape = RoundedCornerShape(4.dp)) {
-                    Row(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Lc(
                             if (allOn) L.drawable.lucide_ic_circle_check else L.drawable.lucide_ic_circle,
                             tint = if (allOn) Ink.download else Ink.faint, size = 18.dp,

@@ -117,11 +117,11 @@ fun BrowserScreen() {
                 },
                 // Always the full screen, never resized: the bar floats over the page's top when shown and slides clear
                 // when hidden, so the page's size never changes — the resize was what fed scroll events back and made the
-                // bars fight. The top ~76 dp sits under the bar while it's shown, as a phone browser's content does.
-                modifier = Modifier.fillMaxSize(),
+                // Keep the page cleanly below the browser header while it's shown so site navbars aren't overlapped.
+                modifier = Modifier.fillMaxSize().then(if (showBar) Modifier.statusBarsPadding().padding(top = 58.dp) else Modifier),
             )
             // Nothing open yet: the bare frosted page and one line; bookmarks live in ⋮ → Bookmarks only (the owner's choice).
-            if (Browser.url.isEmpty()) Box(Modifier.fillMaxSize().background(Ink.bg).grain()) {
+            if (Browser.url.isEmpty()) Box(Modifier.fillMaxSize().background(Ink.bg).grain().then(if (showBar) Modifier.statusBarsPadding().padding(top = 58.dp) else Modifier)) {
                 EmptyNote(
                     if (Browser.tab.incognito) "Incognito. Pages you visit here aren't kept in history" +
                         if (Browser.trulyPrivate) ", and their cookies and sign-ins are forgotten when you close the last incognito tab." else ". This phone's WebView can't keep sign-ins apart: they're shared with your other tabs."

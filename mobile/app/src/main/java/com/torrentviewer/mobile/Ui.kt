@@ -262,7 +262,7 @@ fun Button(
                     fill != null -> Modifier.background(lerp(fill, Color.Black, if (pressed) 0.56f else 0.46f)).grain()
                     else -> Modifier.background(bg)
                 })
-                    .height(if (thin) 34.dp else if (tall) 50.dp else if (shared) 42.dp else 44.dp).padding(horizontal = if (thin) 14.dp else 20.dp),
+                    .height(if (thin) 34.dp else if (tall) 50.dp else 42.dp).padding(horizontal = if (thin) 14.dp else 20.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
             ) {
@@ -462,7 +462,7 @@ fun Field(
     /** No box behind it, and the masked digits spread wider: the lock's pad on the page itself. */
     bare: Boolean = false,
     /** The box's height. 50 dp by default; drop to a button's 44 dp where the two sit side by side and must line up. */
-    height: Dp = 50.dp,
+    height: Dp = 42.dp,
 ) {
     var focused by remember { mutableStateOf(false) }
     // Very faint (the owner's choice): enough to show where the typing goes, not a frame.
@@ -700,7 +700,7 @@ fun BottomSheet(
                     .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)).background(SHEET_FACE).grain()
                     // Taps on the sheet stay on the sheet.
                     .clickable(remember { MutableInteractionSource() }, indication = null) {}
-                    .navigationBarsPadding().padding(bottom = 10.dp),
+                    .then(if (NavBar.docked) Modifier else Modifier.navigationBarsPadding()).padding(bottom = if (NavBar.docked) 0.dp else 10.dp),
             ) {
                 Column(
                     Modifier.fillMaxWidth().draggable(
@@ -721,7 +721,7 @@ fun BottomSheet(
                         // A big accent asterisk before the title (the owner's choice for the sources sheets), as the
                         // mirrors list marks its links — in place of the old vertical bar.
                         if (rail != null) {
-                            Lc(L.drawable.lucide_ic_asterisk, tint = rail, size = 28.dp)
+                            Lc(L.drawable.lucide_ic_asterisk, Modifier.offset(x = (-4).dp), tint = rail, size = 28.dp)
                             Spacer(Modifier.width(8.dp))
                         }
                         leading?.invoke()
@@ -830,7 +830,7 @@ fun scrimUp(alpha: Float, to: Float = 1f): Brush = Brush.verticalGradient(
  * The art itself fades out, eased, rather than a flat page colour being painted over it:
  * that colour has none of the page's grain, and showed as a band where the hero ended.
  */
-fun Modifier.bottomScrim(from: Float = 0.45f, topFade: Boolean = true): Modifier = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+fun Modifier.bottomScrim(from: Float = 0.45f, topFade: Boolean = true): Modifier = if (!Ink.isDark) this else graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
     drawContent()
     if (topFade) {
         val top = size.height * 0.28f
@@ -1065,8 +1065,8 @@ fun spreadArrangement(min: Dp = 8.dp): Arrangement.Horizontal = if (isPortraitPh
  * scrolling sideways; elsewhere [min] apart from the start, scrolling if they don't fit.
  */
 @Composable
-fun SpreadRow(modifier: Modifier = Modifier, min: Dp = 8.dp, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
-    if (isPortraitPhone()) {
+fun SpreadRow(modifier: Modifier = Modifier, min: Dp = 8.dp, spread: Boolean = true, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    if (isPortraitPhone() && spread) {
         androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
             val room = maxWidth
             Row(
@@ -1137,7 +1137,7 @@ fun BarChoices(labels: List<String>, chosen: Int?, modifier: Modifier = Modifier
             }
         }
     }
-    SpreadRow(modifier, content = content)
+    SpreadRow(modifier, spread = labels.size > 2, content = content)
 }
 
 /** A list card's colour (downloads, sources): nearly the page's own, a breath lighter, grain over it (the owner's choice). */
@@ -1502,7 +1502,7 @@ fun BackTitle(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, 
  * reach them (the owner couldn't tap the foot of the downloads list), so it takes the overlay's full clearance.
  */
 val NAV_CLEARANCE: androidx.compose.ui.unit.Dp
-    @Composable get() = if (com.torrentviewer.core.SettingsStore.value.collectAsState().value.navStyle == "pill" || NavGlass.gradient) 130.dp else 36.dp
+    @Composable get() = if (com.torrentviewer.core.SettingsStore.value.collectAsState().value.navStyle == "pill" || value.navStyle == "capsule" || NavGlass.gradient) 130.dp else 36.dp
 
 /**
  * How tall the tab bar actually is, system bars included, reported by whichever bar is drawing ([measuredBy]).
@@ -1523,6 +1523,7 @@ object NavBar {
      * left hovering over the page when the bar has gone.
      */
     var shown by mutableStateOf(true)
+    var docked by mutableStateOf(false)
 
     /** A layout with no bar along the foot at all — the wide screens' side rail — so nothing has its height to clear. */
     fun noBottomBar() {

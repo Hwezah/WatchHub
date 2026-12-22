@@ -1101,15 +1101,23 @@ object Browser {
                             t.web?.loadUrl(url, mapOf("Referer" to from))
                         }
                     } else {
-                        // A tapped link to a real page: this very window as a new tab of the same kind (incognito stays
-                        // incognito), still loading, its redirects let through.
-                        kept = true
-                        newTab(incognito = t.incognito)
-                        tab.opener = t
-                        tab.tappedAt = System.currentTimeMillis()
-                        tab.url = url
-                        // Too late (let go meanwhile): the tab loads the address in a page of its own instead.
-                        if (probe !in dead) tab.adopt = probe
+                        // Reuse an existing tab with the exact same URL instead of piling up duplicates in Tabs.
+                        val existing = tabs.firstOrNull { it.incognito == t.incognito && it.url == url }
+                        if (existing != null) {
+                            dead += probe
+                            runCatching { probe.stopLoading(); probe.destroy() }
+                            val idx = tabs.indexOf(existing); if (idx >= 0) select(idx)
+                        } else {
+                            // A tapped link to a real page: this very window as a new tab of the same kind (incognito stays
+                            // incognito), still loading, its redirects let through.
+                            kept = true
+                            newTab(incognito = t.incognito)
+                            tab.opener = t
+                            tab.tappedAt = System.currentTimeMillis()
+                            tab.url = url
+                            // Too late (let go meanwhile): the tab loads the address in a page of its own instead.
+                            if (probe !in dead) tab.adopt = probe
+                        }
                     }
                 }
                 return ad || sameSite

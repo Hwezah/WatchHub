@@ -657,7 +657,7 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
                 NavRail(tab, me, choose, onProfile = { switching = true }, combineWeb = settings.navCombineWeb)
                 Box(Modifier.weight(1f).fillMaxHeight()) { host(body) }
             }
-        } else if (settings.navStyle == "pill") {
+        } else if (settings.navStyle == "pill" || settings.navStyle == "capsule") {
             // The pages run to the bottom edge; the pill floats over them. It slides away while the page is scrolled
             // down — so the last items are never under it — and back the moment it's scrolled up (or a tab changes).
             var pillShown by remember { mutableStateOf(true) }
@@ -740,7 +740,7 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
                 // way down the page), the same as YouTube — pillShown already follows the Browser's scroll. The code pad is
                 // its own sheet now (not a row in this bar), so the nav just steps aside for it like any other sheet.
                 // The filter pill rests on this bar, so it comes and goes with it.
-                androidx.compose.runtime.SideEffect { NavBar.shown = pillShown }
+                androidx.compose.runtime.SideEffect { NavBar.shown = pillShown; NavBar.docked = false }
                 AnimatedVisibility(
                     pillShown && OpenSheets.count == 0,
                     Modifier.align(Alignment.BottomCenter),
@@ -749,7 +749,7 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
                 // Gradient: no bar of its own — the page runs under plain icons, and a black scrim rising from the bottom
                 // of the content makes them pop (the owner's choice). The other looks are the framed floating pill.
                 if (NavGlass.gradient) GradientBar(tab, choose, allTabs = settings.navAllTabs, combineWeb = combineWeb)
-                else PillBar(tab, choose, haze = haze.takeIf { glass }, allTabs = settings.navAllTabs, combineWeb = combineWeb)
+                else PillBar(tab, choose, haze = haze.takeIf { glass }, allTabs = settings.navAllTabs, combineWeb = combineWeb, capsule = settings.navStyle == "capsule")
             }
                 // A Tube video dropped down keeps playing here, above the bar; a tap opens it again in Tube.
                 if (TubeSession.playing.isEmpty()) TubeMiniPlayer(onOpen = { tab = Tab.YOUTUBE; TubeSession.expand() })
@@ -758,7 +758,7 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
             // Gradient with the fixed bar: the page runs to the bottom edge and the plain icons sit over it on a black
             // scrim, same as the floating look (the owner's choice: no bar background anywhere in Gradient).
             Box(Modifier.fillMaxSize()) {
-                androidx.compose.runtime.SideEffect { NavBar.shown = true }
+                androidx.compose.runtime.SideEffect { NavBar.shown = true; NavBar.docked = false }
                 host(body)
                 // The Browser's nav floats over the page and rides its scroll (the owner's ask), like the floating pill;
                 // every other tab keeps the fixed bar.
@@ -780,6 +780,7 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
             // The Browser browses full-screen with its nav floating over the page and riding its scroll (the owner's ask),
             // rather than the fixed bar standing down and leaving no way off the tab.
             Box(Modifier.fillMaxSize()) {
+                androidx.compose.runtime.SideEffect { NavBar.docked = false }
                 host(body)
                 AnimatedVisibility(
                     browserNavShown && OpenSheets.count == 0,
@@ -789,7 +790,7 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
             }
         } else {
             Column(Modifier.fillMaxSize()) {
-                androidx.compose.runtime.SideEffect { NavBar.shown = true }
+                androidx.compose.runtime.SideEffect { NavBar.shown = true; NavBar.docked = true }
                 Box(Modifier.weight(1f).fillMaxWidth()) { host(body) }
                 TabBar(tab, choose, allTabs = settings.navAllTabs, labels = settings.navLabels, combineWeb = combineWeb)
             }
@@ -1027,14 +1028,14 @@ private fun GradientBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Mod
  * on a capsule of the accent. One flat colour a little lighter than the page's cards, with the grain over it, no rim.
  */
 @Composable
-private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifier, haze: dev.chrisbanes.haze.HazeState? = null, allTabs: Boolean, combineWeb: Boolean) {
+private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifier, haze: dev.chrisbanes.haze.HazeState? = null, allTabs: Boolean, combineWeb: Boolean, capsule: Boolean = false) {
     // Dark: near pitch black, a breath above the page's own black, its parts toned down to match (the owner's choice:
     // dark, muted, nothing that clashes with the pages behind). Light: as it was.
     val face = if (Ink.isDark) NAV_DARK else Ink.surface2
     // A very faint edge in the colour of the line between its rows (the owner's choice).
     val edge = Ink.text.copy(alpha = if (Ink.isDark) 0.05f else 0.08f)
     // The compact six in one squircle row is the default; "Show every tab" brings back the two-row panel below.
-    if (!allTabs) return PillBarCompact(tab, onTab, modifier, haze, face, edge, combineWeb)
+    if (!allTabs) return PillBarCompact(tab, onTab, modifier, haze, face, edge, combineWeb, capsule)
     Column(
         // Just wider than the pages' content (16 dp in), clear of the screen's edges (the owner's choice).
         modifier.measuredBy().navigationBarsPadding().padding(start = 10.dp, end = 10.dp, bottom = 10.dp).fillMaxWidth()
@@ -1105,12 +1106,13 @@ private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifie
  * shape), with roomier padding. The light/dark dot rides the top-right corner of the Settings (gear) tab, like a badge.
  */
 @Composable
-private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, haze: dev.chrisbanes.haze.HazeState?, face: Color, edge: Color, combineWeb: Boolean) {
-    // Not a full pill (that would be ~half the height); a soft squircle, as the owner's reference.
-    val shape = RoundedCornerShape(26.dp)
+private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, haze: dev.chrisbanes.haze.HazeState?, face: Color, edge: Color, combineWeb: Boolean, capsule: Boolean = false) {
+    // Soft squircle by default, or a full stretched capsule when chosen in Settings → Appearance.
+    val shape = if (capsule) RoundedCornerShape(50) else RoundedCornerShape(26.dp)
+    val sidePad = if (capsule) 10.dp else 12.dp
     Box(
-        // Clear of the screen's edges, a touch wider than the pages' content.
-        modifier.measuredBy().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 12.dp).fillMaxWidth()
+        // Clear of the screen's edges, stretched slightly wider in capsule mode to match the other nav variants.
+        modifier.measuredBy().navigationBarsPadding().padding(start = sidePad, end = sidePad, bottom = 12.dp).fillMaxWidth()
             .then(if (Ink.isDark) Modifier else Modifier.shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f)))
             .clip(shape)
             .then(
@@ -1126,8 +1128,8 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
                 },
             )
             .border(1.dp, edge, shape)
-            // All four paddings identical (the owner's ask), so no side reads wider than another.
-            .padding(12.dp),
+            // Same generous height; slightly wider horizontal padding in capsule mode.
+            .padding(horizontal = if (capsule) 16.dp else 12.dp, vertical = 12.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             navTabs(false, combineWeb).forEach { t ->

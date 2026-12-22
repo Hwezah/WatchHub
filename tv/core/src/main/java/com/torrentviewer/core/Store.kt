@@ -394,7 +394,7 @@ object SettingsStore {
         wholeFile = o.optBoolean("streamWholeFile", false),
         themeMode = o.optString("themeMode").takeIf { it == "light" || it == "dark" || it == "amoled" } ?: "system",
         autoSkipIntro = o.optBoolean("autoSkipIntro", false),
-        navStyle = o.optString("navStyle").takeIf { it == "pill" } ?: "bar",
+        navStyle = o.optString("navStyle").takeIf { it == "pill" || it == "capsule" } ?: "bar",
         navLabels = o.optBoolean("navLabels", true),
         navAllTabs = o.optBoolean("navAllTabs", false),
         navCombineWeb = o.optBoolean("navCombineWeb", false),

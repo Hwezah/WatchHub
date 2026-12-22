@@ -130,7 +130,13 @@ fun FusionBadgesSheet(watch: Watch, onDismiss: () -> Unit) {
             Field(url, { url = it.trim() }, "https://…/badges.json", Modifier.fillMaxWidth(), onSubmit = ::doImport, leading = L.drawable.lucide_ic_link)
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("${packs.size}/${FusionStore.MAX} imported", style = Type.meta.copy(color = Ink.faint))
-                Button(if (busy) "Importing…" else "Import", ::doImport, icon = L.drawable.lucide_ic_plus, primary = true)
+                Tap(::doImport, shape = RoundedCornerShape(6.dp)) {
+                    Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Lc(L.drawable.lucide_ic_plus, tint = Ink.accent, size = 22.dp)
+                        Spacer(Modifier.width(3.dp))
+                        Text(if (busy) "Importing…" else "Import", style = Type.label.copy(color = Ink.text, fontWeight = FontWeight.SemiBold))
+                    }
+                }
             }
             if (packs.isEmpty()) EmptyNote("No badge packs yet. Paste a URL above to import one.", Modifier.padding(top = 18.dp))
             else packs.forEach { p -> FusionPackCard(p, onPreview = { preview = p }, watch = watch) }

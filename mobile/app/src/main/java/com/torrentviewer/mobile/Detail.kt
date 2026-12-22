@@ -137,7 +137,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
     var title by remember(initial.imdb) { mutableStateOf(initial) }
     // The page's picture: the full entry's, as it will end up, rather than the card's and then a swap (the owner's
     // choice). Straight away when it's already in memory, else once it's in, or the card's after [ART_WAIT_MS].
-    var art by remember(initial.imdb) { mutableStateOf(Meta.peekTitle(initial.imdb, initial.kind)?.wide) }
+    var art by remember(initial.imdb) { mutableStateOf(initial.wide ?: Meta.peekTitle(initial.imdb, initial.kind)?.wide) }
     LaunchedEffect(initial.imdb) {
         kotlinx.coroutines.delay(ART_WAIT_MS)
         if (art == null) art = title.wide
@@ -262,6 +262,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
     /** Download on a film or an episode: its releases, to pick one from. */
     var downloadSheet by remember { mutableStateOf(false) }
     var reviews by remember { mutableStateOf(false) }
+    var awardsOpen by remember { mutableStateOf(false) }
     /** The releases' language, by its code; empty is any language. */
     var lang by rememberSaveable(title.imdb) { mutableStateOf("") }
     fun searchLang() = LANGS.find { it.code == lang }
@@ -738,7 +739,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                             }
                         }, modifier = share)
                         // Casts the default direct pick at the streaming resolution; absent on phones with no Cast.
-                        CastControl(resolve = { castResult() }, onNote = { watch.notes.tryEmit(it) }, modifier = share, label = "Cast")
+                        Action(L.drawable.lucide_ic_trophy, "Awards", { awardsOpen = true }, modifier = share)
                         Action(L.drawable.lucide_ic_message_square_text, "Reviews", { reviews = true }, modifier = share)
                     }
                     // No language chip: sources are searched in any language (the owner's choice); the batch sheet's filters narrow them.
@@ -746,7 +747,6 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                     val people = tmdb?.cast.orEmpty()
                     if (people.isNotEmpty()) PeopleRow(people, onPerson.takeUnless { com.torrentviewer.core.Kids.on })
                     else if (title.cast.isNotEmpty()) CastRow(title.cast, onPerson.takeUnless { com.torrentviewer.core.Kids.on })
-                    title.awards?.let { AwardsCard(it) }
                     // Not for kids: recommendations have no rating until they're opened.
                     val similar = tmdb?.similar.orEmpty()
                     if (similar.isNotEmpty() && !com.torrentviewer.core.Kids.on) SimilarRail(similar, onOpen, Modifier.padding(top = 20.dp))
@@ -798,7 +798,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         Row(Modifier.fillMaxWidth().padding(start = EDGE, end = EDGE - 4.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                             // The same accent asterisk as Sources' heading, close to its word.
                             // A notch bigger asterisk, and the words a notch under full white (the owner's choice).
-                            Lc(L.drawable.lucide_ic_asterisk, Modifier.padding(end = 2.dp), tint = Ink.accent, size = 25.dp)
+                            Lc(L.drawable.lucide_ic_asterisk, Modifier.offset(x = (-4).dp).padding(end = 0.dp), tint = Ink.accent, size = 25.dp)
                             Text("Episodes", Modifier.weight(1f), style = Type.title.copy(fontWeight = FontWeight.Bold, color = Ink.text.copy(alpha = 0.85f)))
                             season?.let { s ->
                                 // The whole season, episode by episode, with filters over what was found.
@@ -1110,17 +1110,121 @@ Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
 
     if (reviews) {
         val links = reviewLinks(title)
-        Sheet(
-            title = "Reviews of ${title.title}",
-            // Each site's own logo, by its domain, from Google's favicon service (PNG, one size for all).
-            options = links.map { (label, url) -> Option(url, label, image = "https://www.google.com/s2/favicons?sz=64&domain=${android.net.Uri.parse(url).host}") },
-            selected = null,
-            onPick = {
-                reviews = false
-                openUrl(context, it)
-            },
-            onDismiss = { reviews = false },
-        )
+        val extraScores by produceState<Map<String, String>>(emptyMap(), title.imdb) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                ReviewScores.get(title)
+            }
+        }
+        val scores = buildMap {
+            title.rating?.trim()?.takeIf { it.isNotEmpty() && it.toDoubleOrNull()?.let { n -> n > 0 } != false }?.let { put("IMDb", it) }
+            putAll(extraScores)
+        }
+        BottomSheet("Reviews of ${title.title}", onDismiss = { reviews = false }, tight = true) {
+            links.forEach { (label, url) ->
+                val iconUrl = "https://www.google.com/s2/favicons?sz=64&domain=${android.net.Uri.parse(url).host}"
+                val score = scores[label]
+                Tap({
+                    reviews = false
+                    openUrl(context, url)
+                }, Modifier.fillMaxWidth(), RoundedCornerShape(0.dp)) { pressed ->
+                    Row(
+                        Modifier.fillMaxWidth().background(if (pressed) Ink.text.copy(alpha = 0.08f) else Color.Transparent)
+                            .padding(horizontal = 16.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        coil3.compose.AsyncImage(iconUrl, label, Modifier.size(24.dp).clip(RoundedCornerShape(4.dp)))
+                        Spacer(Modifier.width(10.dp))
+                        Text(label, Modifier.weight(1f), style = Type.label.copy(color = Ink.text, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (score != null) {
+                            Spacer(Modifier.width(14.dp))
+                            Text(score, style = Type.label.copy(color = Ink.accent, fontWeight = FontWeight.Bold), maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (awardsOpen) {
+        val raw = title.awards?.trim().orEmpty()
+        val a = remember(raw) { if (raw.isNotEmpty()) awardsOf(raw) else null }
+        val imdbAwardsUrl = "https://www.imdb.com/title/${title.imdb}/awards/"
+        BottomSheet("Awards of ${title.title}", onDismiss = { awardsOpen = false }, tight = true) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                if (a == null) {
+                    Text(
+                        "No awards information listed for this title yet.",
+                        Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                        style = Type.body.copy(color = Ink.muted),
+                        textAlign = TextAlign.Center,
+                    )
+                } else {
+                    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(46.dp).clip(CircleShape).background(Ink.imdb.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Lc(L.drawable.lucide_ic_trophy, tint = Ink.imdb, size = 24.dp)
+                        }
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text(
+                                a.headline ?: if (a.wins == null && a.nominations == null) raw else "Awards & Nominations",
+                                style = Type.title.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink.text),
+                            )
+                            if (a.headline != null && raw != a.headline) {
+                                Text(raw, Modifier.padding(top = 2.dp), style = Type.meta.copy(color = Ink.muted))
+                            }
+                        }
+                    }
+                    if (a.wins != null || a.nominations != null) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            a.wins?.let { w ->
+                                Column(
+                                    Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                                        .background(Ink.imdb.copy(alpha = 0.12f)).padding(vertical = 12.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Text("$w", style = Type.title.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink.imdb))
+                                    Text(if (w == 1) "Win" else "Wins", style = Type.meta.copy(color = Ink.muted))
+                                }
+                            }
+                            a.nominations?.let { n ->
+                                Column(
+                                    Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                                        .background(Ink.text.copy(alpha = 0.08f)).padding(vertical = 12.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Text("$n", style = Type.title.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink.text))
+                                    Text(if (n == 1) "Nomination" else "Nominations", style = Type.meta.copy(color = Ink.muted))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Tap({
+                awardsOpen = false
+                openUrl(context, imdbAwardsUrl)
+            }, Modifier.fillMaxWidth(), RoundedCornerShape(0.dp)) { pressed ->
+                Row(
+                    Modifier.fillMaxWidth().background(if (pressed) Ink.text.copy(alpha = 0.08f) else Color.Transparent)
+                        .padding(horizontal = 16.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    coil3.compose.AsyncImage(
+                        "https://www.google.com/s2/favicons?sz=64&domain=www.imdb.com",
+                        "IMDb",
+                        Modifier.size(24.dp).clip(RoundedCornerShape(4.dp)),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text("View full awards on IMDb", Modifier.weight(1f), style = Type.label.copy(color = Ink.text, fontWeight = FontWeight.Medium))
+                    Lc(L.drawable.lucide_ic_external_link, tint = Ink.muted, size = 16.dp)
+                }
+            }
+        }
     }
 }
 
@@ -1173,7 +1277,7 @@ private fun LazyListScope.sources(
             // The heading, and at its far right a green reload: these links' tokens expire within minutes.
             if (heading) Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 // An accent asterisk before the word, as the mirrors list marks its links (the owner's choice).
-                Lc(L.drawable.lucide_ic_asterisk, Modifier.padding(end = 2.dp), tint = Ink.accent, size = 22.dp)
+                Lc(L.drawable.lucide_ic_asterisk, Modifier.offset(x = (-3).dp).padding(end = 0.dp), tint = Ink.accent, size = 22.dp)
                 Text("Sources", Modifier.weight(1f), style = Type.title.copy(fontWeight = FontWeight.Bold))
                 if (onLoad != null || onReload != null) {
                     val action: (() -> Unit)? = when {
@@ -1292,7 +1396,19 @@ private fun LazyListScope.sources(
     // trusted site's copy shown; the others stay in Play mirror and Download mirror.
     val folded = com.torrentviewer.core.foldCopies(shown.take(MAX_SOURCES)) { trustRank(it) }
     items(folded, key = { "src-" + it.first.id }) { (hit, copies) ->
-        Source(hit, modifier.padding(start = EDGE, end = EDGE, bottom = 8.dp), runtimeSeconds(title.runtime), onDownload = { onDownload(hit) }, onMore = onMore?.let { more -> { more(hit) } }, copies = copies.size, active = activeUri != null && hit.uri == activeUri) { onPlay(hit) }
+        Source(
+            hit,
+            modifier.padding(start = EDGE, end = EDGE, bottom = 8.dp),
+            runtimeSeconds(title.runtime),
+            onDownload = { onDownload(hit) },
+            onMore = onMore?.let { more -> { more(hit) } },
+            copies = copies.size,
+            mirrors = copies.drop(1),
+            onMirrorPlay = onPlay,
+            onMirrorDownload = onDownload,
+            onMirrorMore = onMore,
+            active = activeUri != null && hit.uri == activeUri,
+        ) { onPlay(hit) }
     }
 }
 
@@ -1472,7 +1588,21 @@ val LocalRowsScrolling = androidx.compose.runtime.compositionLocalOf { false }
  * With [runtimeSeconds], a release too big to stream as it plays says what it needs.
  */
 @Composable
-fun Source(hit: Hit, modifier: Modifier = Modifier, runtimeSeconds: Double = 0.0, onDownload: (() -> Unit)? = null, onMore: (() -> Unit)? = null, copies: Int = 1, active: Boolean = false, onClick: () -> Unit) {
+fun Source(
+    hit: Hit,
+    modifier: Modifier = Modifier,
+    runtimeSeconds: Double = 0.0,
+    onDownload: (() -> Unit)? = null,
+    onMore: (() -> Unit)? = null,
+    copies: Int = 1,
+    mirrors: List<Hit> = emptyList(),
+    onMirrorPlay: ((Hit) -> Unit)? = null,
+    onMirrorDownload: ((Hit) -> Unit)? = null,
+    onMirrorMore: ((Hit) -> Unit)? = null,
+    active: Boolean = false,
+    onClick: () -> Unit,
+) {
+    var expanded by remember(hit.id) { mutableStateOf(false) }
     val grade = health(hit.seeders)
     // Cached on TorBox: it plays from TorBox's servers, so the swarm's health says nothing.
     val torbox by TorBox.key.collectAsState()
@@ -1544,31 +1674,112 @@ fun Source(hit: Hit, modifier: Modifier = Modifier, runtimeSeconds: Double = 0.0
             else -> Modifier.frosted(RoundedCornerShape(5.dp), CARD_FACE)
         })
         if (isPortraitPhone()) {
-            // Mobile portrait: 1 column, 3 rows (or 2 rows when badges are off/empty):
-            // 1. Title full width, 2. Meta + seeds + download + options, 3. Badges
+            // Mobile portrait: 2 compact rows.
+            // 1. Title full width
+            // 2. Scrollable tags (with file size & source, ESub dropped) + seeds + chevron (copies) + download + options
+            val fusionPacks by com.torrentviewer.core.FusionStore.packs.collectAsState()
+            val fusion = remember(hit.release, fusionPacks) {
+                fusionPacks.filter { it.enabled }.takeIf { it.isNotEmpty() }?.let { com.torrentviewer.core.fusionBadgesFor(hit.release, it) }
+            }
+            val compactChips = remember(hit.release, hit.size, hit.addon, chipsMode.badgesPlain, fusion) {
+                val base = if (fusion == null && chipsMode.badgesPlain) {
+                    com.torrentviewer.core.streamChips(hit.release).filterNot {
+                        it.kind == com.torrentviewer.core.ChipKind.SUBS && it.label.equals("ESub", ignoreCase = true)
+                    }
+                } else emptyList()
+                buildList {
+                    addAll(base)
+                    bytes(hit.size).takeIf { hit.size > 0 }?.let {
+                        add(com.torrentviewer.core.StreamChip(it, com.torrentviewer.core.ChipKind.SOURCE))
+                    }
+                    hit.addon.ifEmpty { null }?.let {
+                        add(com.torrentviewer.core.StreamChip(it, com.torrentviewer.core.ChipKind.EXTRA))
+                    }
+                }
+            }
             Column(cardMod.padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp)) {
                 Box(Modifier.fillMaxWidth().padding(end = 10.dp)) { titleContent() }
-                Row(Modifier.fillMaxWidth().padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                    metaContent(Modifier.weight(1f))
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                        if (fusion != null && fusion.isNotEmpty()) {
+                            FusionBadgeRow(fusion, Modifier.weight(1f, fill = false).padding(end = 6.dp))
+                        }
+                        if (compactChips.isNotEmpty()) {
+                            QualityChips(compactChips, true, Modifier.fillMaxWidth(), scrolling = scrolling)
+                        }
+                    }
                     if (!hit.direct || hit.external || mbps >= HEAVY_MBPS) {
                         Row(
-                            Modifier.padding(start = 8.dp),
+                            Modifier.padding(start = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             if (!hit.direct || hit.external) Text(
                                 when { hit.external -> "Opens app"; instant -> "Instant"; else -> "${hit.seeders} seed${if (hit.seeders == 1) "" else "s"}" },
-                                style = Type.meta.copy(color = if (hit.external) Ink.muted else if (instant) Ink.good else tint, fontWeight = FontWeight.Bold, fontSize = 12.sp),
+                                style = Type.meta.copy(color = if (hit.external) Ink.muted else if (instant) Ink.good else tint, fontWeight = FontWeight.Bold, fontSize = 11.sp),
                                 maxLines = 1,
                             )
-                            if (instant) Text("TorBox", style = Type.meta.copy(fontSize = 11.sp, color = Ink.faint), maxLines = 1)
-                            if (mbps >= HEAVY_MBPS) Text("${mbps.toInt()} Mb/s", style = Type.meta.copy(fontSize = 11.sp, color = if (mbps >= TOO_HEAVY_MBPS) Ink.danger else Ink.warn), maxLines = 1)
+                            if (instant) Text("TorBox", style = Type.meta.copy(fontSize = 10.sp, color = Ink.faint), maxLines = 1)
+                            if (mbps >= HEAVY_MBPS) Text("${mbps.toInt()} Mb/s", style = Type.meta.copy(fontSize = 10.sp, color = if (mbps >= TOO_HEAVY_MBPS) Ink.danger else Ink.warn), maxLines = 1)
                         }
                     }
-                    if (onDownload != null && canSave(hit)) Tap(onDownload, Modifier.padding(start = 2.dp), CircleShape) { Lc(R.drawable.ic_download, Modifier.padding(6.dp), tint = Ink.accent, size = 19.dp) }
+                    if (mirrors.isNotEmpty()) {
+                        Tap({ expanded = !expanded }, Modifier.padding(start = 2.dp), CircleShape) {
+                            Lc(
+                                if (expanded) L.drawable.lucide_ic_chevron_up else L.drawable.lucide_ic_chevron_down,
+                                Modifier.padding(5.dp),
+                                tint = Ink.muted,
+                                size = 18.dp,
+                            )
+                        }
+                    }
+                    if (onDownload != null && canSave(hit)) Tap(onDownload, Modifier.padding(start = 0.dp), CircleShape) { Lc(R.drawable.ic_download, Modifier.padding(6.dp), tint = Ink.accent, size = 19.dp) }
                     if (onMore != null) Tap(onMore, Modifier.padding(start = 0.dp), CircleShape) { Lc(L.drawable.lucide_ic_ellipsis_vertical, Modifier.padding(6.dp), tint = Ink.muted, size = 19.dp) }
                 }
-                badgesContent()
+                if (expanded && mirrors.isNotEmpty()) {
+                    Column(Modifier.fillMaxWidth().padding(top = 8.dp, end = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        mirrors.forEach { m ->
+                            val mMeta = listOfNotNull(
+                                bytes(m.size).takeIf { m.size > 0 },
+                                m.addon.ifEmpty { null },
+                            ).joinToString("  |  ")
+                            Tap({ onMirrorPlay?.invoke(m) }, Modifier.fillMaxWidth(), RoundedCornerShape(4.dp)) { mPressed ->
+                                Row(
+                                    Modifier.fillMaxWidth()
+                                        .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
+                                        .background(if (mPressed) Ink.surface2 else Ink.text.copy(alpha = 0.04f), RoundedCornerShape(4.dp)),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Box(Modifier.width(2.5.dp).fillMaxHeight().background(Ink.muted.copy(alpha = 0.55f), RoundedCornerShape(2.dp)))
+                                    Column(Modifier.weight(1f).padding(start = 10.dp, top = 6.dp, bottom = 6.dp)) {
+                                        Text(
+                                            m.name,
+                                            style = Type.meta.copy(color = Ink.text, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        if (mMeta.isNotEmpty()) Text(
+                                            mMeta,
+                                            style = Type.meta.copy(color = Ink.faint, fontSize = 11.sp),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    if (onMirrorDownload != null && canSave(m)) {
+                                        Tap({ onMirrorDownload(m) }, shape = CircleShape) {
+                                            Lc(R.drawable.ic_download, Modifier.padding(6.dp), tint = Ink.accent, size = 17.dp)
+                                        }
+                                    }
+                                    if (onMirrorMore != null) {
+                                        Tap({ onMirrorMore(m) }, shape = CircleShape) {
+                                            Lc(L.drawable.lucide_ic_ellipsis_vertical, Modifier.padding(6.dp), tint = Ink.muted, size = 17.dp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         } else Row(
             cardMod.padding(start = 14.dp, end = 0.dp, top = 11.dp, bottom = 11.dp),
@@ -1747,4 +1958,47 @@ private object SourcesCache {
     fun forget(imdb: String, epId: String?) {
         runCatching { com.torrentviewer.core.Kv.cache(key(imdb, epId), "[]") }
     }
+}
+
+private object ReviewScores {
+    private const val PREFIX = "reviews-v1:"
+    fun get(title: Title): Map<String, String> = runCatching {
+        val key = "$PREFIX${title.imdb}"
+        com.torrentviewer.core.Kv.cached(key)?.let { raw ->
+            val o = org.json.JSONObject(raw)
+            return buildMap {
+                o.optString("rt").takeIf { it.isNotBlank() }?.let { put("Rotten Tomatoes", it) }
+                o.optString("mc").takeIf { it.isNotBlank() }?.let { put("Metacritic", it) }
+                o.optString("imdb").takeIf { it.isNotBlank() }?.let { put("IMDb", it) }
+            }
+        }
+        val type = if (title.isSeries) "show" else "movie"
+        val conn = (java.net.URL("https://api.mdblist.com/imdb/$type/${title.imdb}").openConnection() as java.net.HttpURLConnection).apply {
+            connectTimeout = 5000
+            readTimeout = 5000
+            setRequestProperty("Accept", "application/json")
+        }
+        val body = try {
+            if (conn.responseCode !in 200..299) return emptyMap()
+            conn.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
+        if (body.isBlank()) return emptyMap()
+        val ratings = org.json.JSONObject(body).optJSONArray("ratings") ?: return emptyMap()
+        val saved = org.json.JSONObject()
+        val out = mutableMapOf<String, String>()
+        for (i in 0 until ratings.length()) {
+            val r = ratings.optJSONObject(i) ?: continue
+            val src = r.optString("source").lowercase()
+            val value = r.opt("value")?.toString()?.takeIf { it.isNotBlank() && it != "null" && it != "0" } ?: continue
+            when {
+                src == "tomatoes" -> { out["Rotten Tomatoes"] = "$value%"; saved.put("rt", "$value%") }
+                src == "metacritic" -> { out["Metacritic"] = value; saved.put("mc", value) }
+                src == "imdb" -> { out["IMDb"] = value; saved.put("imdb", value) }
+            }
+        }
+        if (out.isNotEmpty()) com.torrentviewer.core.Kv.cache(key, saved.toString())
+        out
+    }.getOrDefault(emptyMap())
 }

@@ -113,6 +113,13 @@ object CsPlugins {
 
     fun failure(p: PluginData): String? = PluginManager.failures[File(p.filePath).absolutePath]
 
+    /** Installed plugin behind a registered provider name, if found. */
+    fun pluginForProvider(providerName: String): PluginData? {
+        val file = providers().firstOrNull { it.name == providerName }?.sourcePlugin ?: return null
+        val abs = File(file).absolutePath
+        return CsStore.installed().firstOrNull { File(it.filePath).absolutePath == abs || it.filePath == file }
+    }
+
     /** A running plugin's own settings screen (StreamPlay's accounts and sources…), or null when it has none. */
     fun settingsOf(p: PluginData): ((android.content.Context) -> Unit)? =
         (synchronized(PluginManager.plugins) { PluginManager.plugins[File(p.filePath).absolutePath] } as? com.lagradost.cloudstream3.plugins.Plugin)?.openSettings

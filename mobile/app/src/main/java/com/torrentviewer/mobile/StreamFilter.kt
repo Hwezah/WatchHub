@@ -34,6 +34,17 @@ import com.torrentviewer.core.StreamOnly
 import com.torrentviewer.core.Type
 import com.torrentviewer.core.grain
 import com.torrentviewer.core.usedSource
+import com.torrentviewer.core.usedSources
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
+import kotlinx.coroutines.launch
 
 /** The squircle the filter pill and its chosen rows wear: softer than a full round, the radius the app's cards use. */
 private val SQUIRCLE = RoundedCornerShape(14.dp)
@@ -67,27 +78,39 @@ fun applyStreamSource() {
 @Composable
 fun SourceFilterPill(modifier: Modifier = Modifier, onClick: () -> Unit) {
     val settings by SettingsStore.value.collectAsState()
-    // The pick only counts while the source it names is still installed, so the pill never claims a source that is gone.
-    val picked = usedSource(streamSourceNames(), settings.streamSource)
-    val on = picked != null
+    // The pick only counts while the sources it names are still installed.
+    val picked = usedSources(streamSourceNames(), settings.streamSource)
+    val multi = picked.size > 1
     Tap(onClick, modifier, SQUIRCLE) { pressed ->
-        Row(
-            // Opaque, not the quiet translucent pill fill: it floats over the releases, and rows showing through it
-            // would make it unreadable. A shade apart from the sheet's own face, so it reads as sitting on top.
-            Modifier.background(if (on) Ink.pick else if (pressed) Ink.stroke else Ink.surface2).grain()
-                // A notch taller than a season pill (the owner's ask): 36 dp, so the words have air above and below.
-                .height(36.dp).padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        val fg = Ink.muted
+        Column(
+            Modifier.width(IntrinsicSize.Max)
+                .background(if (pressed) Ink.stroke else Ink.surface2).grain()
+                .padding(horizontal = 12.dp, vertical = if (multi) 6.dp else 9.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
         ) {
-            val fg = if (on) Ink.onPick else Ink.muted
-            Lc(L.drawable.lucide_ic_sliders_horizontal, tint = fg, size = 15.dp)
-            Text(
-                picked ?: ALL_SOURCES,
-                Modifier.padding(start = 7.dp).widthIn(max = 130.dp),
-                style = Type.meta.copy(color = fg, fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Lc(L.drawable.lucide_ic_sliders_horizontal, tint = fg, size = 15.dp)
+                Text(
+                    picked.firstOrNull() ?: ALL_SOURCES,
+                    Modifier.padding(start = 7.dp).widthIn(max = 130.dp),
+                    style = Type.meta.copy(color = fg, fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (multi) {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 3.dp),
+                    horizontalArrangement = Arrangement.SpaceAround,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    repeat(3) {
+                        Box(Modifier.size(3.dp).background(fg.copy(alpha = 0.78f), CircleShape))
+                    }
+                }
+            }
         }
     }
 }
@@ -102,27 +125,145 @@ fun SourceFilterPill(modifier: Modifier = Modifier, onClick: () -> Unit) {
 @Composable
 fun StreamSourceSheet(onDismiss: () -> Unit, onPicked: () -> Unit) {
     val settings by SettingsStore.value.collectAsState()
-    val names = streamSourceNames()
-    val picked = usedSource(names, settings.streamSource)
-    fun pick(name: String) {
-        SettingsStore.save(settings.copy(streamSource = name))
+    val addons by Addons.list.collectAsState()
+    val names = remember(addons, com.torrentviewer.mobile.cs.CsPlugins.providers().size) { streamSourceNames() }
+    val picked = usedSources(names, settings.streamSource)
+    val scope = rememberCoroutineScope()
+    var showAdd by remember { mutableStateOf(false) }
+    var link by remember { mutableStateOf("") }
+    var adding by remember { mutableStateOf(false) }
+    var addNote by remember { mutableStateOf<String?>(null) }
+    var addOk by remember { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(showAdd) { if (showAdd) runCatching { focus.requestFocus() } }
+    fun setPicked(next: List<String>) {
+        SettingsStore.save(settings.copy(streamSource = next.joinToString("|")))
         applyStreamSource()
-        onDismiss()
         onPicked()
+    }
+    fun toggle(name: String) {
+        val next = when {
+            name in picked -> picked - name
+            picked.size < 3 -> picked + name
+            else -> picked
+        }
+        setPicked(next)
+    }
+    fun submitAdd() {
+        val raw = link.trim()
+        if (adding || raw.isEmpty()) {
+            addNote = "Paste a Stremio or CloudStream manifest link first"
+            addOk = false
+            return
+        }
+        adding = true
+        addNote = null
+        scope.launch {
+            val isStremio = raw.startsWith("stremio://", ignoreCase = true) || raw.contains("manifest.json", ignoreCase = true)
+            val result = if (isStremio) {
+                runCatching { "Added ${Addons.add(raw).name}" }
+            } else {
+                runCatching { "Added ${com.torrentviewer.mobile.cs.CsPlugins.addRepo(raw).name} (CloudStream repo)" }
+                    .recoverCatching { "Added ${Addons.add(raw).name}" }
+            }
+            result.onSuccess {
+                link = ""
+                addOk = true
+                addNote = it
+            }.onFailure {
+                addOk = false
+                addNote = it.message ?: "Couldn't add that manifest"
+            }
+            adding = false
+        }
     }
     // The light/dark flip rides here now, at the far right of the heading: it used to be a dot on the tab bar, and
     // this sheet is within reach of nearly every page (the owner's ask).
     BottomSheet("Stream sources", onDismiss, trailing = { ThemeSwitch() }, rail = Ink.accent) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 10.dp)) {
+        Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 10.dp)) {
             Text(
-                "Where this list's sources come from. Your catalogues, Home and search are not affected.",
+                "Pick up to 3 sources for this list. Your catalogues, Home and search are not affected.",
                 Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                 style = Type.meta.copy(color = Ink.faint, fontSize = 12.sp),
             )
-            SourceLine(ALL_SOURCES, picked == null, "Every addon and plugin, asked together") { pick("") }
-            names.forEach { name -> SourceLine(name, name == picked) { pick(name) } }
+            SourceLine(ALL_SOURCES, picked.isEmpty(), "Every addon and plugin, asked together") {
+                setPicked(emptyList())
+                onDismiss()
+            }
+            names.forEach { name ->
+                val plugin = remember(name) { com.torrentviewer.mobile.cs.CsPlugins.pluginForProvider(name) }
+                val hasSetup = plugin != null && com.torrentviewer.mobile.cs.CsPlugins.settingsOf(plugin) != null
+                SourceLine(
+                    name,
+                    name in picked,
+                    trailing = {
+                        if (hasSetup && plugin != null) {
+                            Tap(
+                                {
+                                    com.torrentviewer.mobile.cs.CsPlugins.openSettings(plugin)?.let { err ->
+                                        addOk = false
+                                        addNote = err
+                                    }
+                                },
+                                shape = CircleShape,
+                            ) {
+                                Lc(L.drawable.lucide_ic_settings, Modifier.padding(6.dp), tint = Ink.muted, size = 18.dp)
+                            }
+                        }
+                    },
+                ) { toggle(name) }
+            }
             // Nothing to choose between: say why rather than show one lonely row above an empty space.
             if (names.isEmpty()) EmptyNote(Addons.NONE_YET, Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+            Tap({ showAdd = !showAdd }, Modifier.fillMaxWidth(), RoundedCornerShape(5.dp)) {
+                Row(
+                    Modifier.padding(horizontal = 20.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.width(26.dp), contentAlignment = Alignment.CenterStart) {
+                        Lc(L.drawable.lucide_ic_plus, tint = Ink.muted, size = 18.dp)
+                    }
+                    Text(
+                        "Add addon manifest / repo",
+                        style = Type.body.copy(color = Ink.muted, fontWeight = FontWeight.SemiBold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (showAdd) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 8.dp)) {
+                    Field(
+                        link,
+                        { link = it.trim() },
+                        "https://…/manifest.json or repo .json",
+                        Modifier.fillMaxWidth(),
+                        leading = L.drawable.lucide_ic_link,
+                        onSubmit = ::submitAdd,
+                        focus = focus,
+                        trailing = {
+                            if (adding) Spinner(size = 18.dp)
+                            else if (link.isNotEmpty()) Tap({ link = "" }, shape = CircleShape) {
+                                Lc(L.drawable.lucide_ic_x, Modifier.padding(4.dp), tint = Ink.muted, size = 20.dp)
+                            }
+                        },
+                    )
+                    Button(
+                        if (adding) "Adding…" else "Add addon",
+                        ::submitAdd,
+                        Modifier.padding(top = 8.dp).fillMaxWidth(),
+                        icon = L.drawable.lucide_ic_plus,
+                        primary = true,
+                    )
+                }
+            }
+            addNote?.let { msg ->
+                Text(
+                    msg,
+                    Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                    style = Type.meta.copy(color = if (addOk) Ink.download else Ink.muted, fontSize = 12.sp),
+                )
+            }
         }
     }
 }
@@ -155,14 +296,14 @@ fun ThemeSwitch() {
 
 /** One source in the sheet: its name, a tick when it is the one being asked. */
 @Composable
-private fun SourceLine(name: String, on: Boolean, hint: String? = null, onClick: () -> Unit) {
+private fun SourceLine(name: String, on: Boolean, hint: String? = null, trailing: @Composable () -> Unit = {}, onClick: () -> Unit) {
     Tap(onClick, Modifier.fillMaxWidth(), RoundedCornerShape(5.dp)) {
-        Row(Modifier.padding(horizontal = 20.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 20.dp, end = 14.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
             // The tick's room is held whether or not it shows, so the names line up down the sheet.
             Box(Modifier.width(26.dp), contentAlignment = Alignment.CenterStart) {
                 if (on) Lc(L.drawable.lucide_ic_check, tint = Ink.pick, size = 18.dp)
             }
-            Column(Modifier.fillMaxWidth()) {
+            Column(Modifier.weight(1f)) {
                 Text(
                     name,
                     style = Type.body.copy(color = if (on) Ink.text else Ink.muted, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold),
@@ -171,6 +312,7 @@ private fun SourceLine(name: String, on: Boolean, hint: String? = null, onClick:
                 )
                 hint?.let { Text(it, style = Type.meta.copy(color = Ink.faint, fontSize = 12.sp)) }
             }
+            trailing()
         }
     }
 }

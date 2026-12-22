@@ -587,6 +587,7 @@ private fun TitleRow(state: LazyListState, titles: List<Title>, onOpen: (Title) 
  */
 @Composable
 private fun Hero(pager: PagerState, slides: List<com.torrentviewer.core.HeroSlide>, onOpen: (Title) -> Unit, onOrder: (com.torrentviewer.core.WatchOrder) -> Unit) {
+    val heroScope = androidx.compose.runtime.rememberCoroutineScope()
     val count = slides.size
     // Moves on by itself, and waits again after every swipe. One slide (carousel off) never advances.
     LaunchedEffect(pager.settledPage, count) {
@@ -656,11 +657,11 @@ private fun Hero(pager: PagerState, slides: List<com.torrentviewer.core.HeroSlid
                             }
                             // The carousel's dots on the poster, under the logo (the owner's choice). Off on a portrait
                             // phone, where they read as clutter and the swipe is plain enough without them (the owner's ask).
-                            if (count > 1 && !isPortraitPhone()) Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                repeat(count) { i ->
-                                    Box(Modifier.size(if (i == pager.currentPage) 16.dp else 6.dp, 4.dp).clip(CircleShape).background(if (i == pager.currentPage) Color.White else Color.White.copy(alpha = 0.45f)))
-                                }
-                            }
+                            if (count > 1) HeroTwoDots(
+                                onNext = { heroScope.launch { pager.animateScrollToPage((pager.currentPage + 1) % count) } },
+                                modifier = Modifier.padding(top = 8.dp),
+                                onDark = true,
+                            )
                         }
                         // The play on the poster, in the accent (the owner's choice), as a title's page does it.
                         if (isPortraitPhone()) Tap(openTarget, Modifier.align(Alignment.Center), shape = CircleShape) { Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Color.White, size = 112.dp) }
@@ -686,10 +687,23 @@ private fun Hero(pager: PagerState, slides: List<com.torrentviewer.core.HeroSlid
         }
         // The clean layout carries its dots on the poster (above); the fade and wide ones keep them at the foot — but
         // not on a portrait phone, where the owner asked for no dots in the header.
-        if (count > 1 && (wide || HeaderEdge.fade) && !isPortraitPhone()) Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            repeat(count) { i ->
-                Box(Modifier.size(if (i == pager.currentPage) 16.dp else 6.dp, 4.dp).clip(CircleShape).background(if (i == pager.currentPage) Ink.text else Ink.faint))
-            }
+        if (count > 1 && (wide || HeaderEdge.fade)) HeroTwoDots(
+            onNext = { heroScope.launch { pager.animateScrollToPage((pager.currentPage + 1) % count) } },
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp),
+        )
+    }
+}
+
+
+/** Default 2-dot pagination for the Home Hero: a longer active pill on the left, a tappable next dot on the right. */
+@Composable
+private fun HeroTwoDots(onNext: () -> Unit, modifier: Modifier = Modifier, onDark: Boolean = false) {
+    val activeColor = if (onDark) Color.White else Ink.text
+    val idleColor = if (onDark) Color.White.copy(alpha = 0.45f) else Ink.text.copy(alpha = 0.42f)
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.padding(vertical = 8.dp).width(24.dp).height(8.dp).clip(CircleShape).background(activeColor))
+        Tap(onNext, shape = CircleShape) {
+            Box(Modifier.padding(horizontal = 6.dp, vertical = 8.dp).size(8.dp).clip(CircleShape).background(idleColor))
         }
     }
 }
@@ -712,6 +726,7 @@ private fun HeroStack(slides: List<com.torrentviewer.core.HeroSlide>, onOpen: (T
     val depth = minOf(3, count - 1)
     val peek = 12.dp
     val cardH = height - peek * depth
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
     Box(Modifier.fillMaxWidth().height(height).statusBarsPadding()) {
         // The cards behind, deepest first so the front lands on top: each pushed down a notch and drawn a touch narrower,
         // so the next one peeks below the front (the owner's choice: a swipe reveals the card below).
@@ -732,6 +747,11 @@ private fun HeroStack(slides: List<com.torrentviewer.core.HeroSlide>, onOpen: (T
             slides[cur], Modifier.align(Alignment.TopCenter).fillMaxWidth().height(cardH), onOpen, onOrder,
             onStep = { d -> if (count > 1) idx = ((cur + d) % count + count) % count },
         )
+    }
+    if (count > 1) HeroTwoDots(
+        onNext = { idx = (cur + 1) % count },
+        modifier = Modifier.padding(top = 6.dp),
+    )
     }
 }
 
@@ -792,6 +812,7 @@ private fun HeroCard(slide: com.torrentviewer.core.HeroSlide, modifier: Modifier
  */
 @Composable
 private fun HeroCover(slides: List<com.torrentviewer.core.HeroSlide>, onOpen: (Title) -> Unit, onOrder: (com.torrentviewer.core.WatchOrder) -> Unit) {
+    val heroScope = androidx.compose.runtime.rememberCoroutineScope()
     val count = slides.size
     if (count == 0) return
     val loop = count > 1
@@ -850,17 +871,10 @@ private fun HeroCover(slides: List<com.torrentviewer.core.HeroSlide>, onOpen: (T
     }
         // Dots under the carousel, one per slide (the loop's page read modulo the slides), the current one filled.
         val active = ((pager.currentPage % count) + count) % count
-        if (loop) {
-            Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                repeat(count) { i ->
-                    val on = i == active
-                    // The one you're on is a white capsule rather than a bigger dot (the owner's ask): 18dp long against
-                    // the others' 6dp circles, so the place in the deck reads at a glance.
-                    if (on) Box(Modifier.width(18.dp).height(6.dp).clip(CircleShape).background(Color.White))
-                    else Box(Modifier.size(6.dp).clip(CircleShape).background(Ink.faint))
-                }
-            }
-        }
+        if (loop) HeroTwoDots(
+            onNext = { heroScope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
+            modifier = Modifier.padding(top = 8.dp),
+        )
         // The centred card's synopsis, under the carousel (below the art, not on it — the owner's ask). A crossfade swaps
         // it as the centre changes, so the text follows whichever card you've landed on.
         androidx.compose.animation.Crossfade(slides[active], label = "heroSynopsis") { s -> HeroSynopsis(s) }

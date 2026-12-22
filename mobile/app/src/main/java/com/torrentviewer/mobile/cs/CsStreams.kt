@@ -130,7 +130,7 @@ object CsStreams {
         // The sources list's filter pill: with one source picked, only that one is run — and if the pick is an
         // addon's name rather than a provider's, no provider is run at all, which is what picking an addon means.
         val only = com.torrentviewer.core.StreamOnly.name
-        val providers = CsPlugins.providers().filter { serves(it, series) && (only == null || it.name == only) }
+        val providers = CsPlugins.providers().filter { serves(it, series) && com.torrentviewer.core.StreamOnly.allows(it.name) }
         if (providers.isEmpty()) return emptyList()
         val absolute = ep?.let { absoluteNumber(title.episodes, it.season, it.episode) }
         val found = mutableListOf<Hit>()
