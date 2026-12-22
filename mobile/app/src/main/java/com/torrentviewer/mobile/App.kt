@@ -133,7 +133,7 @@ import com.composables.icons.lucide.R as L
  * yet ([ComingSoon]); each gets its own plan with the owner before it does anything.
  */
 enum class Tab(val label: String, @DrawableRes val icon: Int) {
-    HOME("Home", L.drawable.lucide_ic_house),
+    HOME("Home", R.drawable.ic_home_tiktok),
     SEARCH("Search", L.drawable.lucide_ic_search),
     YOUTUBE("YouTube", L.drawable.lucide_ic_youtube),
     BROWSER("Browser", L.drawable.lucide_ic_globe),
@@ -657,7 +657,7 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
                 NavRail(tab, me, choose, onProfile = { switching = true }, combineWeb = settings.navCombineWeb)
                 Box(Modifier.weight(1f).fillMaxHeight()) { host(body) }
             }
-        } else if (settings.navStyle == "pill" || settings.navStyle == "capsule") {
+        } else if (settings.navStyle == "pill" || settings.navStyle == "capsule" || settings.navStyle == "split") {
             // The pages run to the bottom edge; the pill floats over them. It slides away while the page is scrolled
             // down — so the last items are never under it — and back the moment it's scrolled up (or a tab changes).
             var pillShown by remember { mutableStateOf(true) }
@@ -749,7 +749,7 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
                 // Gradient: no bar of its own — the page runs under plain icons, and a black scrim rising from the bottom
                 // of the content makes them pop (the owner's choice). The other looks are the framed floating pill.
                 if (NavGlass.gradient) GradientBar(tab, choose, allTabs = settings.navAllTabs, combineWeb = combineWeb)
-                else PillBar(tab, choose, haze = haze.takeIf { glass }, allTabs = settings.navAllTabs, combineWeb = combineWeb, capsule = settings.navStyle == "capsule")
+                else PillBar(tab, choose, haze = haze.takeIf { glass }, allTabs = settings.navAllTabs, combineWeb = combineWeb, capsule = settings.navStyle == "capsule" || settings.navStyle == "split", split = settings.navStyle == "split")
             }
                 // A Tube video dropped down keeps playing here, above the bar; a tap opens it again in Tube.
                 if (TubeSession.playing.isEmpty()) TubeMiniPlayer(onOpen = { tab = Tab.YOUTUBE; TubeSession.expand() })
@@ -1027,20 +1027,39 @@ private fun GradientBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Mod
  * The tabs floating over the page, as a music app's nav: a wide rounded panel, two rows of four icons, the chosen one
  * on a capsule of the accent. One flat colour a little lighter than the page's cards, with the grain over it, no rim.
  */
+private fun Modifier.evenShadow(cornerDp: Float?, dark: Boolean): Modifier =
+    androidx.compose.ui.draw.drawBehind {
+        val baseRadius = if (cornerDp == null) size.height / 2f else cornerDp.dp.toPx()
+        val layers = if (dark) {
+            listOf(10f to 0.05f, 7f to 0.06f, 4f to 0.08f, 2f to 0.10f)
+        } else {
+            listOf(10f to 0.025f, 7f to 0.025f, 4f to 0.03f, 2f to 0.035f)
+        }
+        for ((spreadDp, alpha) in layers) {
+            val sp = spreadDp.dp.toPx()
+            drawRoundRect(
+                color = Color.Black.copy(alpha = alpha),
+                topLeft = androidx.compose.ui.geometry.Offset(-sp, -sp),
+                size = androidx.compose.ui.geometry.Size(size.width + sp * 2f, size.height + sp * 2f),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(baseRadius + sp, baseRadius + sp),
+            )
+        }
+    }
+
 @Composable
-private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifier, haze: dev.chrisbanes.haze.HazeState? = null, allTabs: Boolean, combineWeb: Boolean, capsule: Boolean = false) {
+private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifier, haze: dev.chrisbanes.haze.HazeState? = null, allTabs: Boolean, combineWeb: Boolean, capsule: Boolean = false, split: Boolean = false) {
     // Dark: near pitch black, a breath above the page's own black, its parts toned down to match (the owner's choice:
     // dark, muted, nothing that clashes with the pages behind). Light: as it was.
     val face = if (Ink.isDark) NAV_DARK else Ink.surface2
     // A very faint edge in the colour of the line between its rows (the owner's choice).
     val edge = Ink.text.copy(alpha = if (Ink.isDark) 0.05f else 0.08f)
     // The compact six in one squircle row is the default; "Show every tab" brings back the two-row panel below.
-    if (!allTabs) return PillBarCompact(tab, onTab, modifier, haze, face, edge, combineWeb, capsule)
+    if (!allTabs) return PillBarCompact(tab, onTab, modifier, haze, face, edge, combineWeb, capsule, split)
     Column(
         // Just wider than the pages' content (16 dp in), clear of the screen's edges (the owner's choice).
         modifier.measuredBy().navigationBarsPadding().padding(start = 10.dp, end = 10.dp, bottom = 10.dp).fillMaxWidth()
             // A soft shadow, not a border, lifts it off the page in the light theme.
-            .then(if (Ink.isDark) Modifier else Modifier.shadow(10.dp, RoundedCornerShape(20.dp), ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f)))
+            .evenShadow(20f, Ink.isDark)
             .clip(RoundedCornerShape(20.dp))
             // Dark: a shade lighter than the page. Light: a tint — near-white on the paper page, edged faintly —
             // so the bar stands apart in both (the owner's choice: light plays with tints as dark with shades).
@@ -1106,14 +1125,78 @@ private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifie
  * shape), with roomier padding. The light/dark dot rides the top-right corner of the Settings (gear) tab, like a badge.
  */
 @Composable
-private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, haze: dev.chrisbanes.haze.HazeState?, face: Color, edge: Color, combineWeb: Boolean, capsule: Boolean = false) {
+private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, haze: dev.chrisbanes.haze.HazeState?, face: Color, edge: Color, combineWeb: Boolean, capsule: Boolean = false, split: Boolean = false) {
+    if (split) {
+        val barHeight = 72.dp
+        val bgMod: Modifier = when {
+            NavGlass.glass && haze != null -> Modifier.hazeEffect(
+                haze,
+                dev.chrisbanes.haze.HazeStyle(
+                    backgroundColor = Ink.bg, tint = dev.chrisbanes.haze.HazeTint(face.copy(alpha = if (Ink.isDark) 0.82f else 0.55f)),
+                    blurRadius = 26.dp, noiseFactor = 0.06f, fallbackTint = dev.chrisbanes.haze.HazeTint(face.copy(alpha = if (Ink.isDark) 0.97f else 0.92f)),
+                ),
+            )
+            else -> Modifier.background(face).grain()
+        }
+        val mainTabs = navTabs(false, combineWeb).filter { it != Tab.SEARCH }
+        val searchOn = tab == Tab.SEARCH
+        Row(
+            modifier.measuredBy().navigationBarsPadding().padding(start = 10.dp, end = 10.dp, bottom = 12.dp).fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                Modifier.weight(1f).height(barHeight).evenShadow(null, Ink.isDark).clip(RoundedCornerShape(50)).then(bgMod).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                mainTabs.forEach { t ->
+                    val on = t == tab
+                    val shared = combineWeb && (t == Tab.YOUTUBE || t == Tab.BROWSER)
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        Tap(
+                            { onTab(t) }, shape = RoundedCornerShape(15.dp),
+                            onLongClick = if (shared) ({ val next = NavWebSlot.other; NavWebSlot.swap(); onTab(next) }) else null,
+                            longClickLabel = if (shared) "Switch to ${NavWebSlot.other.label}" else null,
+                        ) {
+                            Box(
+                                Modifier.clip(RoundedCornerShape(13.dp)).background(if (on) NavActive.fill else Color.Transparent)
+                                    .then(if (on && NavActive.style != "Accent") Modifier.grain() else Modifier)
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                contentAlignment = Alignment.Center,
+                            ) { Lc(t.icon, tint = if (on) NavActive.tint else Ink.muted, size = if (t == Tab.YOUTUBE) 26.dp else 23.dp) }
+                        }
+                    }
+                }
+            }
+            Box(Modifier.size(barHeight).evenShadow(null, Ink.isDark)) {
+                Tap(
+                    { onTab(Tab.SEARCH) },
+                    Modifier.fillMaxSize(),
+                    shape = CircleShape,
+                ) {
+                    Box(
+                        Modifier.fillMaxSize().then(bgMod),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            Modifier.clip(CircleShape).background(if (searchOn) NavActive.fill else Color.Transparent)
+                                .then(if (searchOn && NavActive.style != "Accent") Modifier.grain() else Modifier)
+                                .padding(12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) { Lc(Tab.SEARCH.icon, tint = if (searchOn) NavActive.tint else Ink.muted, size = 24.dp) }
+                    }
+                }
+            }
+        }
+        return
+    }
     // Soft squircle by default, or a full stretched capsule when chosen in Settings → Appearance.
     val shape = if (capsule) RoundedCornerShape(50) else RoundedCornerShape(26.dp)
     val sidePad = if (capsule) 10.dp else 12.dp
     Box(
         // Clear of the screen's edges, stretched slightly wider in capsule mode to match the other nav variants.
         modifier.measuredBy().navigationBarsPadding().padding(start = sidePad, end = sidePad, bottom = 12.dp).fillMaxWidth()
-            .then(if (Ink.isDark) Modifier else Modifier.shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f)))
+            .evenShadow(if (capsule) null else 26f, Ink.isDark)
             .clip(shape)
             .then(
                 when {

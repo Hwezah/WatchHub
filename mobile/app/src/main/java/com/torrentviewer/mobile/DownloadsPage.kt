@@ -224,9 +224,14 @@ fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, header: (@Composable ()
         // A show's episodes fold under one card; the most recently finished show first.
         val shows = if (!savedShown) emptyList() else finished.groupBy { it.imdb ?: it.label.substringBefore(" · ") }.values.sortedByDescending { g -> g.maxOf { it.at } }
         items(shows, key = { "done-" + it.first().path }) { group ->
+            val dlContext = LocalContext.current
             val play: (Finished) -> Unit = { f ->
-                val from = f.imdb?.let { Title(it, f.kind ?: "movie", f.label.substringBefore(" · "), poster = f.poster) }
-                watch.playFile(f.path, f.label, from, f.poster)
+                if (f.imdb != null || isMediaFile(f.file.name) || fileExt(f.file.name).isEmpty()) {
+                    val from = f.imdb?.let { Title(it, f.kind ?: "movie", f.label.substringBefore(" · "), poster = f.poster) }
+                    watch.playFile(f.path, f.label, from, f.poster)
+                } else {
+                    openExternalFile(dlContext, f.file)
+                }
             }
             if (group.size == 1) {
                 val f = group[0]
@@ -333,6 +338,56 @@ private val DL_CARD = RoundedCornerShape(14.dp)
 
 
 
+private fun fileExt(name: String): String {
+    val clean = name.substringBefore('?').substringBefore('#')
+    val dot = clean.lastIndexOf('.')
+    return if (dot >= 0 && dot < clean.length - 1) clean.substring(dot + 1).lowercase() else ""
+}
+
+private val VIDEO_EXTS = setOf("mp4", "mkv", "webm", "avi", "mov", "m4v", "ts", "flv", "3gp", "wmv")
+private val AUDIO_EXTS = setOf("mp3", "m4a", "flac", "wav", "ogg", "opus", "aac", "wma")
+private val IMAGE_EXTS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "svg", "heic")
+private val APK_EXTS = setOf("apk", "apks", "xapk")
+
+private fun isMediaFile(name: String): Boolean {
+    val ext = fileExt(name)
+    return ext in VIDEO_EXTS || ext in AUDIO_EXTS
+}
+
+private fun downloadIconOf(name: String, fallbackUri: String = "", pack: Boolean = false): Int {
+    if (pack) return L.drawable.lucide_ic_layers
+    val ext = fileExt(name).ifEmpty { fileExt(fallbackUri) }
+    return when {
+        ext in APK_EXTS -> R.drawable.ic_android_apk
+        ext in VIDEO_EXTS -> L.drawable.lucide_ic_film
+        ext in AUDIO_EXTS -> L.drawable.lucide_ic_music
+        ext in IMAGE_EXTS -> L.drawable.lucide_ic_image
+        ext.isEmpty() -> L.drawable.lucide_ic_film
+        else -> L.drawable.lucide_ic_file_text
+    }
+}
+
+private fun mimeTypeOf(file: java.io.File): String {
+    val ext = file.extension.lowercase()
+    if (ext in APK_EXTS) return "application/vnd.android.package-archive"
+    return android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
+}
+
+private fun openExternalFile(context: android.content.Context, file: java.io.File) {
+    runCatching {
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+        val type = mimeTypeOf(file)
+        val view = android.content.Intent(android.content.Intent.ACTION_VIEW)
+            .setDataAndType(uri, type)
+            .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(android.content.Intent.createChooser(view, file.name).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.onFailure {
+        val label = file.extension.uppercase().ifBlank { "this file" }
+        android.widget.Toast.makeText(context, "No app here opens $label.", android.widget.Toast.LENGTH_SHORT).show()
+    }
+}
+
 /** A download card's badge in place of a poster: a film strip (or the batch layers for a pack) in the accent. */
 @Composable
 private fun FilmBadge(icon: Int = L.drawable.lucide_ic_film) {
@@ -351,14 +406,16 @@ private fun FinishedRow(f: Finished, name: String, poster: Boolean, onPlay: () -
             (if (card) Modifier.frosted(DL_CARD, CARD_FACE).padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp) else Modifier),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (card) FilmBadge()
+            val badgeIcon = if (f.imdb != null) L.drawable.lucide_ic_film else downloadIconOf(f.file.name)
+            if (card) FilmBadge(badgeIcon)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(name, Modifier.basicMarquee(), style = Type.label.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
                 Text("${bytes(f.size)}  ·  ${ago(f.at)}", Modifier.padding(top = 2.dp), style = Type.meta.copy(fontSize = 12.sp))
             }
             // A film's or an episode's story (not YouTube's or the Browser's files): its ⓘ, before Play.
             if (onStory != null) Tap(onStory, shape = CircleShape) { Lc(L.drawable.lucide_ic_info, Modifier.padding(8.dp), tint = Ink.muted, size = 20.dp) }
-            Lc(L.drawable.lucide_ic_play, Modifier.padding(start = 4.dp), tint = Ink.text, size = 20.dp)
+            val canPlay = f.imdb != null || isMediaFile(f.file.name) || fileExt(f.file.name).isEmpty()
+            Lc(if (canPlay) L.drawable.lucide_ic_play else L.drawable.lucide_ic_external_link, Modifier.padding(start = 4.dp), tint = Ink.text, size = 20.dp)
             // Its every choice (share, open elsewhere, properties, delete) behind one ⋮, as a running download has — only
             // where a caller wired it ([onOptions]); otherwise the plain delete below is all the row offers.
             if (onOptions != null) Tap(onOptions, shape = CircleShape) { Lc(L.drawable.lucide_ic_ellipsis_vertical, Modifier.padding(8.dp), tint = Ink.muted, size = 20.dp) }
@@ -378,7 +435,8 @@ fun FinishedOptionsSheet(f: Finished, onPlay: () -> Unit, onDelete: () -> Unit, 
     if (props) return FinishedPropertiesSheet(f, onDismiss)
     fun say(text: String) = android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()
     val options = buildList {
-        add(Option("play", "Play", icon = L.drawable.lucide_ic_play))
+        val canPlay = f.imdb != null || isMediaFile(f.file.name) || fileExt(f.file.name).isEmpty()
+        add(Option("play", if (canPlay) "Play" else "Open", icon = if (canPlay) L.drawable.lucide_ic_play else L.drawable.lucide_ic_external_link))
         add(Option("open", "Open in another app", "VLC, MX Player, a gallery…", icon = L.drawable.lucide_ic_external_link))
         add(Option("share", "Share file", icon = L.drawable.lucide_ic_share_2))
         add(Option("props", "Properties", "Name, size, folder, when", icon = L.drawable.lucide_ic_info))
@@ -387,12 +445,7 @@ fun FinishedOptionsSheet(f: Finished, onPlay: () -> Unit, onDelete: () -> Unit, 
     Sheet(f.label, options, null, onPick = { pick ->
         when (pick) {
             "play" -> onPlay()
-            "open" -> runCatching {
-                val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.files", f.file)
-                val type = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.file.extension.lowercase()) ?: "video/*"
-                val view = android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(uri, type).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                context.startActivity(android.content.Intent.createChooser(view, f.file.name).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-            }.onFailure { say("No app here opens ${f.file.extension.uppercase().ifBlank { "this file" }}.") }
+            "open" -> openExternalFile(context, f.file)
             "share" -> shareFile(context, f.file, f.label)
             "props" -> { props = true; return@Sheet }
             "delete" -> onDelete()
@@ -529,7 +582,7 @@ private fun ActiveRow(row: LiveDownload, onPause: () -> Unit, onResume: () -> Un
     ) {
         Row(Modifier.onSizeChanged { headPx = it.height }, verticalAlignment = Alignment.CenterVertically) {
             // A pack (several files) gets the batch layers in place of the film strip (the owner's choice).
-            FilmBadge(if (pack) L.drawable.lucide_ic_layers else L.drawable.lucide_ic_film)
+            FilmBadge(if (row.job.imdb != null && !pack) L.drawable.lucide_ic_film else downloadIconOf(row.job.label, row.job.uri, pack))
             // Beside the badge, centred on it (the owner's choice): the name and how it's going.
             Column(Modifier.weight(1f).padding(start = 12.dp, end = 12.dp)) {
                 // One line; a name too long for it scrolls slowly across (the owner's choice), a short one stays still.

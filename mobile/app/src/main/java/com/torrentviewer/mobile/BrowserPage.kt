@@ -181,16 +181,16 @@ fun BrowserScreen() {
                 Row(
                     // One flat bar across the top — no float, no rounding, no side or top margin (the owner's ask); the
                     // address has no box, only its green cursor. The load line sits flush under it, as the updater's does.
-                    Modifier.fillMaxWidth().height(58.dp)
-                        .frosted(RoundedCornerShape(0.dp)).padding(start = 10.dp, end = 4.dp),
+                    Modifier.fillMaxWidth().padding(start = EDGE, end = EDGE, top = 10.dp, bottom = 8.dp)
+                        .height(52.dp).frosted(RoundedCornerShape(50)).padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     // Tabs: a squircle with how many are open.
                     Tap({ tabsOpen = true }, Modifier.size(42.dp), RoundedCornerShape(8.dp)) {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             // Incognito: the mask in place of the count, so it's plain which kind of tab this is.
-                            if (Browser.tab.incognito) Lc(L.drawable.lucide_ic_venetian_mask, tint = Ink.accent, size = 26.dp)
-                            else Box(Modifier.size(28.dp).border(1.6.dp, Ink.text, RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
+                            if (Browser.tab.incognito) Lc(L.drawable.lucide_ic_venetian_mask, tint = Ink.accent, size = 28.dp)
+                            else Box(Modifier.size(30.dp).border(1.6.dp, Ink.text, RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
                                 Text("${Browser.tabs.size}", style = Type.meta.copy(color = Ink.text, fontWeight = FontWeight.Bold))
                             }
                         }
@@ -208,11 +208,11 @@ fun BrowserScreen() {
                         },
                     )
                     // The clear X, bigger in every box (the owner's choice).
-                    if (input.isNotEmpty()) BarIcon(L.drawable.lucide_ic_x, 24.dp) { input = "" }
+                    if (input.isNotEmpty()) BarIcon(L.drawable.lucide_ic_x, 26.dp) { input = "" }
                     // What this page has that can be downloaded, with a count.
                     Tap({ picking = true }, Modifier.size(width = 44.dp, height = 46.dp), CircleShape) {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Lc(R.drawable.ic_download, tint = if (Browser.found.isNotEmpty() || site) Ink.download else Ink.text, size = 22.dp)
+                            Lc(R.drawable.ic_download, tint = if (Browser.found.isNotEmpty() || site) Ink.download else Ink.text, size = 24.dp)
                             if (Browser.found.isNotEmpty()) Box(
                                 Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 2.dp).size(17.dp).clip(CircleShape).background(Ink.download),
                                 contentAlignment = Alignment.Center,
@@ -220,12 +220,12 @@ fun BrowserScreen() {
                         }
                     }
                     Tap({ menu = true }, Modifier.size(width = 32.dp, height = 46.dp), CircleShape) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Lc(L.drawable.lucide_ic_ellipsis_vertical, tint = Ink.text, size = 22.dp) }
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Lc(L.drawable.lucide_ic_ellipsis_vertical, tint = Ink.text, size = 24.dp) }
                     }
                 }
                 // A thin loading strip flush under the bar: the page's progress in the accent on a faint white track, so
                 // there's always a clear sign a page is still coming (the owner's ask). A sliver stays until it's done.
-                if (Browser.loading) Box(Modifier.fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = 0.14f))) {
+                if (Browser.loading) Box(Modifier.fillMaxWidth().padding(horizontal = EDGE + 14.dp).height(3.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.14f))) {
                     Box(Modifier.fillMaxWidth((Browser.progress / 100f).coerceIn(0.04f, 1f)).height(3.dp).background(Ink.accent))
                 }
                 // A jump to another site was stopped: say where, with a way through.

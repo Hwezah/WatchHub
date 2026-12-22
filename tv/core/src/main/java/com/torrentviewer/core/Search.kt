@@ -584,7 +584,7 @@ object StreamOnly {
  * good, with nothing on screen to say why.
  */
 fun usedSources(available: List<String>, picked: String?): List<String> =
-    picked?.split('|')?.map { it.trim() }?.filter { it.isNotEmpty() && it in available }?.distinct()?.take(3).orEmpty()
+    picked?.split('|')?.map { it.trim() }?.filter { it.isNotEmpty() && it in available }?.distinct().orEmpty()
 
 fun usedSource(available: List<String>, picked: String?): String? =
     usedSources(available, picked).takeIf { it.isNotEmpty() }?.joinToString("|")

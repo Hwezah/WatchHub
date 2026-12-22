@@ -475,12 +475,15 @@ fun Field(
         Ink.isAmoled -> Ink.text.copy(alpha = if (focused) 0.05f else 0.03f)
         else -> Ink.text.copy(alpha = if (focused) 0.08f else 0.05f)
     }
+    val isSearch = leading == L.drawable.lucide_ic_search
+    val boxShape = if (isSearch) RoundedCornerShape(50) else PILL
+    val hPad = if (isSearch) 18.dp else 14.dp
     Row(
-        (if (bare) modifier.height(height) else modifier.height(height).clip(PILL).background(fieldBg)).padding(horizontal = 14.dp),
+        (if (bare) modifier.height(height) else modifier.height(height).clip(boxShape).background(fieldBg)).padding(horizontal = hPad),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         leading?.let {
-            Lc(it, tint = if (focused) Ink.text else Ink.faint, size = 20.dp)
+            Lc(it, tint = if (focused) Ink.text else Ink.faint, size = if (isSearch) 22.dp else 20.dp)
             Spacer(Modifier.width(12.dp))
         }
         // A PIN sits in the middle of its box, placeholder and dots alike.
@@ -1510,7 +1513,7 @@ fun BackTitle(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, 
  * reach them (the owner couldn't tap the foot of the downloads list), so it takes the overlay's full clearance.
  */
 val NAV_CLEARANCE: androidx.compose.ui.unit.Dp
-    @Composable get() { val s = com.torrentviewer.core.SettingsStore.value.collectAsState().value; return if (s.navStyle == "pill" || s.navStyle == "capsule" || NavGlass.gradient) 130.dp else 36.dp }
+    @Composable get() { val s = com.torrentviewer.core.SettingsStore.value.collectAsState().value; return if (s.navStyle == "pill" || s.navStyle == "capsule" || s.navStyle == "split" || NavGlass.gradient) 130.dp else 36.dp }
 
 /**
  * How tall the tab bar actually is, system bars included, reported by whichever bar is drawing ([measuredBy]).

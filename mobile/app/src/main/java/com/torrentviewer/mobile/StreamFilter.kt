@@ -102,15 +102,20 @@ fun SourceFilterPill(modifier: Modifier = Modifier, onClick: () -> Unit) {
             horizontalArrangement = Arrangement.Center,
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 repeat(barCount) { i ->
-                    Box(Modifier.width(2.5.dp).height(16.dp).background(barColors[i]))
+                    Box(Modifier.width(1.8.dp).height(15.dp).background(barColors[i]))
                 }
             }
+            val label = when {
+                picked.isEmpty() -> ALL_SOURCES
+                picked.size == 1 -> picked.first()
+                else -> "${picked.size} Sources"
+            }
             Text(
-                picked.firstOrNull() ?: ALL_SOURCES,
+                label,
                 Modifier.padding(start = 8.dp).widthIn(max = 130.dp),
                 style = Type.meta.copy(color = fg, fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
                 maxLines = 1,
@@ -147,11 +152,7 @@ fun StreamSourceSheet(onDismiss: () -> Unit, onPicked: () -> Unit) {
         onPicked()
     }
     fun toggle(name: String) {
-        val next = when {
-            name in picked -> picked - name
-            picked.size < 3 -> picked + name
-            else -> picked
-        }
+        val next = if (name in picked) picked - name else picked + name
         setPicked(next)
     }
     fun submitAdd() {
@@ -187,7 +188,7 @@ fun StreamSourceSheet(onDismiss: () -> Unit, onPicked: () -> Unit) {
     BottomSheet("Stream sources", onDismiss, trailing = { ThemeSwitch() }, rail = Ink.accent) {
         Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 10.dp)) {
             Text(
-                "Pick up to 3 sources for this list. Your catalogues, Home and search are not affected.",
+                "Pick any number of sources for this list. Your catalogues, Home and search are not affected.",
                 Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                 style = Type.meta.copy(color = Ink.faint, fontSize = 12.sp),
             )

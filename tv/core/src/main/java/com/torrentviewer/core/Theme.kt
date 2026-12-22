@@ -263,12 +263,12 @@ fun Artwork(url: String?, name: String, modifier: Modifier = Modifier, scale: Co
 /** The IMDb rating on a poster: on art, so white on a dark plate in either theme. */
 @Composable
 fun ImdbMark(rating: String, modifier: Modifier = Modifier) {
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp)
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(50)
     // Wrapped: some parents hand their children their own size as a minimum, and the plate would cover the poster.
-    Row(modifier.wrapContentSize(Alignment.BottomStart).background(Color.Black.copy(alpha = 0.72f), shape).padding(end = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.wrapContentSize(Alignment.BottomStart).background(Color.Black.copy(alpha = 0.72f), shape).padding(end = 7.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
             "IMDb",
-            Modifier.background(Ink.imdb, shape).padding(horizontal = 4.dp, vertical = 1.dp),
+            Modifier.background(Ink.imdb, shape).padding(horizontal = 6.dp, vertical = 1.dp),
             style = Type.meta.copy(color = Color.Black, fontSize = 9.sp, fontWeight = FontWeight.Black),
         )
         Text(rating, Modifier.padding(start = 4.dp), style = Type.meta.copy(color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold))
@@ -331,7 +331,7 @@ fun ImdbBadge(rating: String, onDark: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             "IMDb",
-            Modifier.clip(RoundedCornerShape(2.dp)).background(Ink.imdb).padding(horizontal = 5.dp, vertical = 1.dp),
+            Modifier.clip(RoundedCornerShape(50)).background(Ink.imdb).padding(horizontal = 8.dp, vertical = 2.dp),
             style = Type.overline.copy(color = Color.Black, fontWeight = FontWeight.Black, letterSpacing = 0.sp, fontSize = 11.sp),
         )
         Spacer(Modifier.width(6.dp))

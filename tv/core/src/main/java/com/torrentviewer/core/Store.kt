@@ -394,7 +394,7 @@ object SettingsStore {
         wholeFile = o.optBoolean("streamWholeFile", false),
         themeMode = o.optString("themeMode").takeIf { it == "light" || it == "dark" || it == "amoled" } ?: "system",
         autoSkipIntro = o.optBoolean("autoSkipIntro", false),
-        navStyle = o.optString("navStyle").takeIf { it == "pill" || it == "capsule" } ?: "bar",
+        navStyle = o.optString("navStyle").takeIf { it == "pill" || it == "capsule" || it == "split" } ?: "bar",
         navLabels = o.optBoolean("navLabels", true),
         navAllTabs = o.optBoolean("navAllTabs", false),
         navCombineWeb = o.optBoolean("navCombineWeb", false),
@@ -457,11 +457,14 @@ object Secrets {
     private lateinit var prefs: SharedPreferences
     private val _subdl = MutableStateFlow("")
     val subdl: StateFlow<String> = _subdl
+    private val _mdblist = MutableStateFlow("")
+    val mdblist: StateFlow<String> = _mdblist
 
     fun init(context: Context) {
         if (::prefs.isInitialized) return
         prefs = context.getSharedPreferences("watchly-secrets", Context.MODE_PRIVATE)
         _subdl.value = read("subdl").orEmpty()
+        _mdblist.value = read("mdblist").orEmpty()
     }
 
     /** Blank forgets it. */
@@ -469,6 +472,13 @@ object Secrets {
         val k = key.trim()
         write("subdl", k.ifEmpty { null })
         _subdl.value = k
+    }
+
+    /** Blank forgets it. */
+    fun setMdblist(key: String) {
+        val k = key.trim()
+        write("mdblist", k.ifEmpty { null })
+        _mdblist.value = k
     }
 
     /** Anything else kept the same way — Stremio's tokens, one entry per profile. Null forgets it. */

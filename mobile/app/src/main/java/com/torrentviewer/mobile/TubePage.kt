@@ -282,18 +282,18 @@ private fun TubeHeader(typed: String, onTyped: (String) -> Unit, onSubmit: () ->
     // One container for the whole bar, barely rounded; the input has no box of its own, only its green cursor.
     Row(
         Modifier.fillMaxWidth().statusBarsPadding().padding(start = EDGE, end = EDGE, top = 10.dp, bottom = 12.dp)
-            .height(58.dp).frosted(RoundedCornerShape(14.dp)).padding(horizontal = 4.dp),
+            .height(52.dp).frosted(RoundedCornerShape(50)).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Tap(onSubmit, shape = CircleShape) { Lc(R.drawable.ic_search_thin, Modifier.padding(8.dp), tint = Ink.text, size = 28.dp) }
+        Tap(onSubmit, shape = CircleShape) { Lc(R.drawable.ic_search_thin, Modifier.padding(8.dp), tint = Ink.text, size = 30.dp) }
         BareInput(typed, onTyped, "Search YouTube", Modifier.weight(1f).padding(horizontal = 6.dp), onSubmit = onSubmit)
-        if (typed.isNotEmpty()) Tap({ onTyped("") }, shape = CircleShape) { Lc(L.drawable.lucide_ic_x, Modifier.padding(6.dp), tint = Ink.muted, size = 24.dp) }
+        if (typed.isNotEmpty()) Tap({ onTyped("") }, shape = CircleShape) { Lc(L.drawable.lucide_ic_x, Modifier.padding(6.dp), tint = Ink.muted, size = 26.dp) }
         // Signed in: the account's picture; else the thin sign-in mark. Either opens You.
         val account by YouTubeAccount.account.collectAsState()
         val photo = account?.photo
         Tap(onLogin, shape = CircleShape) {
-            if (photo != null) Box(Modifier.padding(8.dp).size(30.dp).clip(CircleShape)) { Artwork(photo, account?.name ?: "", Modifier.fillMaxSize()) }
-            else Lc(R.drawable.ic_user_thin, Modifier.padding(8.dp), tint = Ink.text, size = 28.dp)
+            if (photo != null) Box(Modifier.padding(8.dp).size(32.dp).clip(CircleShape)) { Artwork(photo, account?.name ?: "", Modifier.fillMaxSize()) }
+            else Lc(R.drawable.ic_user_thin, Modifier.padding(8.dp), tint = Ink.text, size = 30.dp)
         }
     }
 }

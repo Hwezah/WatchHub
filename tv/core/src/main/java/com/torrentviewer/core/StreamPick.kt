@@ -100,7 +100,7 @@ fun sameFile(a: Hit, b: Hit): Boolean = a.direct && b.direct && a.quality == b.q
 fun foldCopies(hits: List<Hit>, rank: (Hit) -> Int = { 0 }): List<Pair<Hit, List<Hit>>> {
     val groups = mutableListOf<MutableList<Hit>>()
     for (h in hits) {
-        val into = groups.firstOrNull { g -> sameFile(g.first(), h) }
+        val into = groups.firstOrNull { g -> g.first().addon.trim().equals(h.addon.trim(), ignoreCase = true) && sameFile(g.first(), h) }
         if (into != null) into += h else groups += mutableListOf(h)
     }
     return groups.map { g -> (g.maxByOrNull { rank(it) }?.takeIf { rank(it) > rank(g.first()) } ?: g.first()) to g.toList() }

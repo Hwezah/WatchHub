@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -616,13 +617,8 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         // 0.80 — not the full 2:3 of a poster, which would eat the page). The background stays the fallback
                         // for a title whose addon carries no poster.
                         Box(Modifier.fillMaxWidth().aspectRatio(0.80f).onGloballyPositioned { heroPx = it.size.height }) {
-                            (title.poster ?: art)?.let { Artwork(it, title.title, Modifier.fillMaxSize(), fill = false) }
-                            // No title logo over a poster: a poster has the name printed on it already, so the logo
-                            // landed on top of the poster's own lettering and the name read twice, in two faces at two
-                            // sizes (the owner caught it on Carrie, Breaking Bad, East of Eden and Game of Thrones).
-                            // The wide backdrop we fall back to is usually clean art with no words, so there the mark
-                            // still earns its place — without it that hero would carry no name at all.
-                            if (title.poster == null) TitleMark(title, Modifier.align(Alignment.BottomCenter).padding(horizontal = EDGE, vertical = 16.dp).widthIn(max = 280.dp), maxHeight = 72.dp, style = Type.display, centred = true)
+                            art?.let { Artwork(it, title.title, Modifier.fillMaxSize(), fill = false) }
+                            TitleMark(title, Modifier.align(Alignment.BottomCenter).padding(horizontal = EDGE, vertical = 16.dp).widthIn(max = 280.dp), maxHeight = 84.dp, style = Type.display.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), centred = true)
                             if (heroPlay) Tap(heroPlayAction, Modifier.align(Alignment.Center), shape = CircleShape) { Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Color.White, size = 112.dp) }
                         }
                         // The facts and certificate on the page, under the picture's edge, not over the picture (the owner's choice).
@@ -1749,9 +1745,9 @@ fun Source(
                     }
                 }
             }
-            Column(cardMod.padding(end = 4.dp, top = 10.dp, bottom = 10.dp)) {
+            Column(cardMod.padding(end = 4.dp, top = 10.dp, bottom = 5.dp)) {
                 Box(Modifier.fillMaxWidth().padding(start = 14.dp, end = 10.dp)) { titleContent() }
-                Row(Modifier.fillMaxWidth().padding(start = 14.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(start = 14.dp, top = 1.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                         if (fusion != null && fusion.isNotEmpty()) {
                             FusionBadgeRow(fusion, Modifier.weight(1f, fill = false).padding(end = 6.dp))
@@ -1768,7 +1764,7 @@ fun Source(
                         ) {
                             if (!hit.direct || hit.external) Text(
                                 when { hit.external -> "Opens app"; instant -> "Instant"; else -> "${hit.seeders} seed${if (hit.seeders == 1) "" else "s"}" },
-                                style = Type.meta.copy(color = if (hit.external) Ink.muted else if (instant) Ink.good else tint, fontWeight = FontWeight.Bold, fontSize = 11.sp),
+                                style = Type.meta.copy(color = if (hit.external) Ink.muted else if (instant) Ink.good else tint, fontWeight = FontWeight.Normal, fontSize = 11.sp),
                                 maxLines = 1,
                             )
                             if (instant) Text("TorBox", style = Type.meta.copy(fontSize = 10.sp, color = Ink.faint), maxLines = 1)
@@ -1778,10 +1774,10 @@ fun Source(
                     if (mirrors.isNotEmpty()) {
                         Tap({ expanded = !expanded }, Modifier.padding(start = 2.dp), CircleShape) {
                             Lc(
-                                if (expanded) L.drawable.lucide_ic_chevron_up else L.drawable.lucide_ic_chevron_down,
-                                Modifier.padding(2.dp),
+                                if (expanded) R.drawable.ic_chevron_up_thin else R.drawable.ic_chevron_down_thin,
+                                Modifier.padding(4.dp),
                                 tint = Ink.muted,
-                                size = 30.dp,
+                                size = 25.dp,
                             )
                         }
                     }
@@ -1793,10 +1789,32 @@ fun Source(
                     Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         mirrors.forEachIndexed { idx, m ->
                             val pipeColor = pipeColors[idx % pipeColors.size]
-                            val mMeta = listOfNotNull(
-                                bytes(m.size).takeIf { m.size > 0 },
-                                m.addon.ifEmpty { null },
-                            ).joinToString("  |  ")
+                            val mFusion = remember(m.release, fusionPacks) {
+                                fusionPacks.filter { it.enabled }.takeIf { it.isNotEmpty() }?.let { com.torrentviewer.core.fusionBadgesFor(m.release, it) }
+                            }
+                            val mChips = remember(m.release, m.size, m.addon, chipsMode.badgesPlain, mFusion) {
+                                val base = if (mFusion == null && chipsMode.badgesPlain) {
+                                    com.torrentviewer.core.streamChips(m.release).filterNot {
+                                        it.kind == com.torrentviewer.core.ChipKind.SUBS && it.label.equals("ESub", ignoreCase = true)
+                                    }
+                                } else emptyList()
+                                buildList {
+                                    addAll(base)
+                                    bytes(m.size).takeIf { m.size > 0 }?.let {
+                                        add(com.torrentviewer.core.StreamChip(it, com.torrentviewer.core.ChipKind.SOURCE))
+                                    }
+                                    m.addon.ifEmpty { null }?.let {
+                                        add(com.torrentviewer.core.StreamChip(it, com.torrentviewer.core.ChipKind.EXTRA))
+                                    }
+                                }
+                            }
+                            val mInstant = !m.direct && torbox.isNotEmpty() && m.id.lowercase() in cached
+                            val mTint = when (health(m.seeders)) {
+                                Health.FAST, Health.GOOD -> Ink.good
+                                Health.WEAK -> Ink.warn
+                                Health.DEAD -> Ink.danger
+                            }
+                            val mMbps = if (runtimeSeconds > 0 && m.size > 0 && (m.scope == Scope.EPISODE || m.perFileSize)) m.size * 8 / runtimeSeconds / 1_000_000 else 0.0
                             Tap({ onMirrorPlay?.invoke(m) }, Modifier.fillMaxWidth(), androidx.compose.ui.graphics.RectangleShape) { mPressed ->
                                 Row(
                                     Modifier.fillMaxWidth()
@@ -1805,28 +1823,42 @@ fun Source(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Box(Modifier.width(3.dp).fillMaxHeight().background(pipeColor))
-                                    Column(Modifier.weight(1f).padding(start = 11.dp, top = 6.dp, bottom = 6.dp)) {
-                                        Text(
-                                            m.name,
-                                            style = Type.meta.copy(color = Ink.text, fontSize = 12.sp, fontWeight = FontWeight.Medium),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        if (mMeta.isNotEmpty()) Text(
-                                            mMeta,
-                                            style = Type.meta.copy(color = Ink.faint, fontSize = 11.sp),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    if (onMirrorDownload != null && canSave(m)) {
-                                        Tap({ onMirrorDownload(m) }, shape = CircleShape) {
-                                            Lc(R.drawable.ic_download, Modifier.padding(6.dp), tint = Ink.accent, size = 17.dp)
+                                    Column(Modifier.weight(1f).padding(top = 6.dp, bottom = 4.dp)) {
+                                        Box(Modifier.fillMaxWidth().padding(start = 11.dp, end = 10.dp)) {
+                                            Text(
+                                                m.name,
+                                                if (scrolling) Modifier else Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 2000, spacing = androidx.compose.foundation.MarqueeSpacing(28.dp), velocity = 40.dp),
+                                                style = Type.label.copy(fontSize = 14.sp, color = Ink.text),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
                                         }
-                                    }
-                                    if (onMirrorMore != null) {
-                                        Tap({ onMirrorMore(m) }, shape = CircleShape) {
-                                            Lc(L.drawable.lucide_ic_ellipsis_vertical, Modifier.padding(6.dp), tint = Ink.muted, size = 17.dp)
+                                        Row(Modifier.fillMaxWidth().padding(start = 11.dp, top = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                                                if (mFusion != null && mFusion.isNotEmpty()) {
+                                                    FusionBadgeRow(mFusion, Modifier.weight(1f, fill = false).padding(end = 6.dp))
+                                                }
+                                                if (mChips.isNotEmpty()) {
+                                                    QualityChips(mChips, true, Modifier.fillMaxWidth(), scrolling = scrolling)
+                                                }
+                                            }
+                                            if (!m.direct || m.external || mMbps >= HEAVY_MBPS) {
+                                                Row(
+                                                    Modifier.padding(start = 6.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                                ) {
+                                                    if (!m.direct || m.external) Text(
+                                                        when { m.external -> "Opens app"; mInstant -> "Instant"; else -> "${m.seeders} seed${if (m.seeders == 1) "" else "s"}" },
+                                                        style = Type.meta.copy(color = if (m.external) Ink.muted else if (mInstant) Ink.good else mTint, fontWeight = FontWeight.Normal, fontSize = 11.sp),
+                                                        maxLines = 1,
+                                                    )
+                                                    if (mInstant) Text("TorBox", style = Type.meta.copy(fontSize = 10.sp, color = Ink.faint), maxLines = 1)
+                                                    if (mMbps >= HEAVY_MBPS) Text("${mMbps.toInt()} Mb/s", style = Type.meta.copy(fontSize = 10.sp, color = if (mMbps >= TOO_HEAVY_MBPS) Ink.danger else Ink.warn), maxLines = 1)
+                                                }
+                                            }
+                                            if (onMirrorDownload != null && canSave(m)) Tap({ onMirrorDownload(m) }, Modifier.padding(start = 0.dp), CircleShape) { Lc(R.drawable.ic_download, Modifier.padding(6.dp), tint = Ink.accent, size = 19.dp) }
+                                            if (onMirrorMore != null) Tap({ onMirrorMore(m) }, Modifier.padding(start = 0.dp), CircleShape) { Lc(L.drawable.lucide_ic_ellipsis_vertical, Modifier.padding(6.dp), tint = Ink.muted, size = 19.dp) }
                                         }
                                     }
                                 }
@@ -1884,7 +1916,7 @@ private fun QualityChips(chips: List<com.torrentviewer.core.StreamChip>, plain: 
         com.torrentviewer.core.ChipKind.EXTRA -> Ink.faint
     }
     Row(
-        if (scrolling) modifier
+        if (scrolling) modifier.clipToBounds()
         else modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 2000, spacing = androidx.compose.foundation.MarqueeSpacing(28.dp), velocity = 40.dp),
         horizontalArrangement = Arrangement.spacedBy(if (plain) 0.dp else 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1893,13 +1925,16 @@ private fun QualityChips(chips: List<com.torrentviewer.core.StreamChip>, plain: 
             val tint = tintOf(chip.kind)
             if (plain) {
                 // Plain: the same labels, their colour kept, but no plate — separated by pipes like the default tags.
-                if (i > 0) Text("  |  ", style = Type.meta.copy(fontSize = 10.sp, color = Ink.faint, fontWeight = FontWeight.Bold))
-                Text(chip.label, style = Type.meta.copy(fontSize = 11.sp, color = tint, fontWeight = FontWeight.Bold))
+                if (i > 0) Text("  |  ", maxLines = 1, softWrap = false, style = Type.meta.copy(fontSize = 10.sp, color = Ink.faint, fontWeight = FontWeight.Normal))
+                Text(chip.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, style = Type.meta.copy(fontSize = 11.sp, color = tint, fontWeight = FontWeight.Normal))
             } else {
                 Text(
                     chip.label,
                     Modifier.clip(RoundedCornerShape(3.dp)).background(tint.copy(alpha = 0.14f)).padding(horizontal = 6.dp, vertical = 1.dp),
-                    style = Type.meta.copy(fontSize = 10.sp, color = tint, fontWeight = FontWeight.Bold),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    style = Type.meta.copy(fontSize = 10.sp, color = tint, fontWeight = FontWeight.Normal),
                 )
             }
         }
@@ -2015,44 +2050,107 @@ private object SourcesCache {
 }
 
 private object ReviewScores {
-    private const val PREFIX = "reviews-v1:"
-    fun get(title: Title): Map<String, String> = runCatching {
-        val key = "$PREFIX${title.imdb}"
-        com.torrentviewer.core.Kv.cached(key)?.let { raw ->
-            val o = org.json.JSONObject(raw)
-            return buildMap {
-                o.optString("rt").takeIf { it.isNotBlank() }?.let { put("Rotten Tomatoes", it) }
-                o.optString("mc").takeIf { it.isNotBlank() }?.let { put("Metacritic", it) }
-                o.optString("imdb").takeIf { it.isNotBlank() }?.let { put("IMDb", it) }
-            }
-        }
-        val type = if (title.isSeries) "show" else "movie"
-        val conn = (java.net.URL("https://api.mdblist.com/imdb/$type/${title.imdb}").openConnection() as java.net.HttpURLConnection).apply {
+    private const val PREFIX = "reviews-v2:"
+    private const val UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"
+
+    private fun fetchText(url: String, accept: String = "text/html,application/xhtml+xml"): String? = runCatching {
+        val conn = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+            instanceFollowRedirects = true
             connectTimeout = 5000
-            readTimeout = 5000
-            setRequestProperty("Accept", "application/json")
+            readTimeout = 6000
+            setRequestProperty("User-Agent", UA)
+            setRequestProperty("Accept", accept)
+            setRequestProperty("Accept-Language", "en-US,en;q=0.9")
         }
-        val body = try {
-            if (conn.responseCode !in 200..299) return emptyMap()
-            conn.inputStream.bufferedReader().use { it.readText() }
+        try {
+            if (conn.responseCode !in 200..299) null
+            else conn.inputStream.bufferedReader().use { it.readText() }
         } finally {
             conn.disconnect()
         }
+    }.getOrNull()
+
+    private fun jsonLdRating(html: String): String? {
+        val match = Regex(""""aggregateRating"\s*:\s*\{[^}]*"ratingValue"\s*:\s*"?([0-9.]+)"?""").find(html)
+        return match?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() && it != "0" }
+    }
+
+    private fun slug(name: String, sep: String): String =
+        name.lowercase().replace(Regex("[^a-z0-9]+"), sep).trim(sep.first())
+
+    private fun fromMdblist(title: Title, apiKey: String): Map<String, String> = runCatching {
+        val type = if (title.isSeries) "show" else "movie"
+        val body = fetchText("https://api.mdblist.com/imdb/$type/${title.imdb}?apikey=${android.net.Uri.encode(apiKey)}", "application/json")
+            ?: return emptyMap()
         if (body.isBlank()) return emptyMap()
         val ratings = org.json.JSONObject(body).optJSONArray("ratings") ?: return emptyMap()
-        val saved = org.json.JSONObject()
         val out = mutableMapOf<String, String>()
         for (i in 0 until ratings.length()) {
             val r = ratings.optJSONObject(i) ?: continue
             val src = r.optString("source").lowercase()
             val value = r.opt("value")?.toString()?.takeIf { it.isNotBlank() && it != "null" && it != "0" } ?: continue
-            when {
-                src == "tomatoes" -> { out["Rotten Tomatoes"] = "$value%"; saved.put("rt", "$value%") }
-                src == "metacritic" -> { out["Metacritic"] = value; saved.put("mc", value) }
-                src == "imdb" -> { out["IMDb"] = value; saved.put("imdb", value) }
+            when (src) {
+                "tomatoes" -> out["Rotten Tomatoes"] = "$value%"
+                "metacritic" -> out["Metacritic"] = value
+                "imdb" -> out["IMDb"] = value
+                "letterboxd" -> out["Letterboxd"] = value
             }
         }
-        if (out.isNotEmpty()) com.torrentviewer.core.Kv.cache(key, saved.toString())
+        out
+    }.getOrDefault(emptyMap())
+
+    private fun fromPublicPages(title: Title): Map<String, String> {
+        val out = mutableMapOf<String, String>()
+        // Rotten Tomatoes JSON-LD
+        val rtKind = if (title.isSeries) "tv" else "m"
+        val rtSlug = slug(title.title, "_")
+        if (rtSlug.isNotEmpty()) {
+            fetchText("https://www.rottentomatoes.com/$rtKind/$rtSlug")?.let { html ->
+                jsonLdRating(html)?.let { out["Rotten Tomatoes"] = "$it%" }
+            }
+        }
+        // Metacritic JSON-LD
+        val mcKind = if (title.isSeries) "tv" else "movie"
+        val mcSlug = slug(title.title, "-")
+        if (mcSlug.isNotEmpty()) {
+            fetchText("https://www.metacritic.com/$mcKind/$mcSlug/")?.let { html ->
+                jsonLdRating(html)?.let { out["Metacritic"] = it }
+            }
+        }
+        // Letterboxd (films only) via IMDb ID redirect
+        if (!title.isSeries) {
+            fetchText("https://letterboxd.com/imdb/${title.imdb}")?.let { html ->
+                val rating = jsonLdRating(html)
+                    ?: Regex("""twitter:data2"\s+content="([0-9.]+)\s+out\s+of\s+5""").find(html)?.groupValues?.getOrNull(1)
+                rating?.takeIf { it.isNotBlank() && it != "0" }?.let { out["Letterboxd"] = it }
+            }
+        }
+        return out
+    }
+
+    fun get(title: Title): Map<String, String> = runCatching {
+        val key = "$PREFIX${title.imdb}"
+        com.torrentviewer.core.Kv.cached(key)?.let { raw ->
+            val o = org.json.JSONObject(raw)
+            val cached = buildMap {
+                o.optString("rt").takeIf { it.isNotBlank() }?.let { put("Rotten Tomatoes", it) }
+                o.optString("mc").takeIf { it.isNotBlank() }?.let { put("Metacritic", it) }
+                o.optString("lb").takeIf { it.isNotBlank() }?.let { put("Letterboxd", it) }
+                o.optString("imdb").takeIf { it.isNotBlank() }?.let { put("IMDb", it) }
+            }
+            if (cached.isNotEmpty()) return cached
+        }
+        val apiKey = com.torrentviewer.core.Secrets.mdblist.value.trim()
+        val out = (if (apiKey.isNotEmpty()) fromMdblist(title, apiKey) else emptyMap())
+            .ifEmpty { fromPublicPages(title) }
+        if (out.isNotEmpty()) {
+            val saved = org.json.JSONObject()
+            out["Rotten Tomatoes"]?.let { saved.put("rt", it) }
+            out["Metacritic"]?.let { saved.put("mc", it) }
+            out["Letterboxd"]?.let { saved.put("lb", it) }
+            out["IMDb"]?.let { saved.put("imdb", it) }
+            com.torrentviewer.core.Kv.cache(key, saved.toString())
+        }
         out
     }.getOrDefault(emptyMap())
 }

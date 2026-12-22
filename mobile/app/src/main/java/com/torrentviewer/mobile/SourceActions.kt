@@ -437,7 +437,7 @@ fun DownloadChoice(
             }
             if (scopes.size > 1) {
                 Text("How much", Modifier.padding(bottom = 2.dp), style = Type.overline.copy(color = Ink.faint))
-                BarChoices(scopes, scopeAt, Modifier.padding(bottom = 12.dp)) { onScope(it) }
+                BarChoices(scopes, scopeAt, Modifier.padding(bottom = 12.dp), alwaysSpread = true) { onScope(it) }
             }
             // What comes next first, then this sheet closes. The other way round, a caller that lives inside the
             // thing being dismissed — a list's batch flow is one composable from the choice to the files — was taken

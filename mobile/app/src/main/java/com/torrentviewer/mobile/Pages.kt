@@ -369,6 +369,7 @@ fun SearchScreen(watch: Watch, onOpen: (Title) -> Unit) {
                     "Movies, shows, anime",
                     Modifier.fillMaxWidth(),
                     leading = L.drawable.lucide_ic_search,
+                    height = 50.dp,
                     onSubmit = { recents = Searches.remember(query) },
                     trailing = {
                         when {
@@ -804,6 +805,8 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
     /** "audio" or "subs" while that language list is up. */
     var picking by remember { mutableStateOf<String?>(null) }
     val subdl by Secrets.subdl.collectAsState()
+    val mdblist by Secrets.mdblist.collectAsState()
+    var mdblistInput by remember { mutableStateOf("") }
     /** A SubDL key being typed or pasted, until Save. */
     var key by remember { mutableStateOf("") }
     val torbox by TorBox.key.collectAsState()
@@ -844,7 +847,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
                 Box(Modifier.weight(1f)) { Heading("Settings") }
                 SettingsPipes("main", Modifier.statusBarsPadding().padding(end = 6.dp, top = 8.dp))
             }
-            Field(query, { query = it }, "Search settings", Modifier.fillMaxWidth().padding(bottom = 12.dp), leading = L.drawable.lucide_ic_search)
+            Field(query, { query = it }, "Search settings", Modifier.fillMaxWidth().padding(bottom = 12.dp), leading = L.drawable.lucide_ic_search, height = 50.dp)
             SettingsList(
                 listOfNotNull(
                     // Stays here until it is installed, "Not now" or not: the card is the one that goes away.
@@ -1182,6 +1185,32 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
                 Button("Remove key", {
                     Secrets.setSubdl("")
                     watch.notes.tryEmit("SubDL key removed")
+                })
+            }
+        }
+
+        Section(
+            "MDBList key (Reviews)",
+            if (mdblist.isNotEmpty()) "Saved, encrypted on this phone — Reviews pulls Rotten Tomatoes, Metacritic & Letterboxd from MDBList."
+            else "Optional free key from mdblist.com for reliable Rotten Tomatoes, Metacritic & Letterboxd scores. Without one, WatchHub tries public page metadata.",
+            info = "MDBList aggregates IMDb, Rotten Tomatoes, Metacritic, and Letterboxd ratings from one free API key. Stored encrypted on this phone.",
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Field(mdblistInput, { mdblistInput = it.trim() }, if (mdblist.isNotEmpty()) "••••••••••••" else "Your MDBList API key", Modifier.weight(1f), secret = true, height = 44.dp)
+                Spacer(Modifier.width(10.dp))
+                Button("Save", {
+                    if (mdblistInput.isEmpty()) watch.notes.tryEmit("Paste your MDBList key first")
+                    else {
+                        Secrets.setMdblist(mdblistInput)
+                        mdblistInput = ""
+                        watch.notes.tryEmit("MDBList key saved")
+                    }
+                }, icon = L.drawable.lucide_ic_lock_keyhole)
+            }
+            if (mdblist.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.End) {
+                Button("Remove key", {
+                    Secrets.setMdblist("")
+                    watch.notes.tryEmit("MDBList key removed")
                 })
             }
         }
@@ -1726,17 +1755,23 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
             set(settings.copy(monoPills = it))
         }
 
-        ToggleSection("Floating tab bar", "A pill that hides as you scroll; off for a bar along the bottom.", settings.navStyle == "pill" || settings.navStyle == "capsule",
+        ToggleSection("Floating tab bar", "A pill that hides as you scroll; off for a bar along the bottom.", settings.navStyle == "pill" || settings.navStyle == "capsule" || settings.navStyle == "split",
             info = "On, the tabs sit in a floating pill that tucks away as you scroll down a page and slides back when you scroll up, leaving " +
                 "more room for content. Off, the tabs stay in a fixed bar along the bottom edge the whole time.",
         ) {
             set(settings.copy(navStyle = if (it) "pill" else "bar"))
         }
-        if ((settings.navStyle == "pill" || settings.navStyle == "capsule") && !settings.navAllTabs) ToggleSection(
-            "Rounded pill nav", "Full rounded capsule shape stretched to match the other nav widths.", settings.navStyle == "capsule",
+        if ((settings.navStyle == "pill" || settings.navStyle == "capsule" || settings.navStyle == "split") && !settings.navAllTabs) ToggleSection(
+            "Rounded pill nav", "Full rounded capsule shape stretched to match the other nav widths.", settings.navStyle == "capsule" || settings.navStyle == "split",
             info = "Switches the single-row floating nav from the soft squircle to a fully rounded capsule pill while keeping all your existing colors.",
         ) {
             set(settings.copy(navStyle = if (it) "capsule" else "pill"))
+        }
+        if ((settings.navStyle == "capsule" || settings.navStyle == "split") && !settings.navAllTabs) ToggleSection(
+            "Split pill nav", "Splits Search into its own round button beside the rounded nav bar.", settings.navStyle == "split",
+            info = "Keeps the other tabs in a rounded capsule pill on the left and gives Search its own matching round pill on the right, spanning the same total width.",
+        ) {
+            set(settings.copy(navStyle = if (it) "split" else "capsule"))
         }
 
         ToggleSection("Show every tab", "On: all eight tabs in two rows, as before. Off: six in one row — Files moves into the Library heading, Addons into Settings.", settings.navAllTabs,
@@ -2229,7 +2264,7 @@ private fun SettingsList(groups: List<List<Entry>>, query: String) {
             group.forEach { e ->
                 Tap(e.onClick, Modifier.fillMaxWidth(), RoundedCornerShape(8.dp)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(38.dp).clip(RoundedCornerShape(6.dp)).background(Ink.text.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(38.dp).clip(CircleShape).background(Ink.text.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {
                             Lc(e.icon, tint = e.tint ?: Ink.text, size = 18.dp)
                         }
                         Column(Modifier.padding(start = 14.dp)) {
