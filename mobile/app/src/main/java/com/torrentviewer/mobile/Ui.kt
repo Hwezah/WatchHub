@@ -470,8 +470,13 @@ fun Field(
     var focused by remember { mutableStateOf(false) }
     // Very faint (the owner's choice): enough to show where the typing goes, not a frame.
     val ring by animateColorAsState(if (focused) Ink.text.copy(alpha = 0.16f) else Color.Transparent, Motion.effects(), label = "ring")
+    val fieldBg = when {
+        !Ink.isDark -> if (focused) Ink.text.copy(alpha = 0.08f) else QUIET_FILL
+        Ink.isAmoled -> Ink.text.copy(alpha = if (focused) 0.05f else 0.03f)
+        else -> Ink.text.copy(alpha = if (focused) 0.08f else 0.05f)
+    }
     Row(
-        (if (bare) modifier.height(height) else modifier.height(height).clip(PILL).background(if (focused) Ink.text.copy(alpha = 0.12f) else QUIET_FILL)).padding(horizontal = 14.dp),
+        (if (bare) modifier.height(height) else modifier.height(height).clip(PILL).background(fieldBg)).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         leading?.let {
