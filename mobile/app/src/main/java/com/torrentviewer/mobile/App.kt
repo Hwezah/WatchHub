@@ -84,6 +84,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
@@ -1028,7 +1029,7 @@ private fun GradientBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Mod
  * on a capsule of the accent. One flat colour a little lighter than the page's cards, with the grain over it, no rim.
  */
 private fun Modifier.evenShadow(cornerDp: Float?, dark: Boolean): Modifier =
-    androidx.compose.ui.draw.drawBehind {
+    this.drawBehind {
         val baseRadius = if (cornerDp == null) size.height / 2f else cornerDp.dp.toPx()
         val layers = if (dark) {
             listOf(10f to 0.05f, 7f to 0.06f, 4f to 0.08f, 2f to 0.10f)
