@@ -93,6 +93,10 @@ object Ink {
         // One green throughout the app (the owner's choice): the downloads' dark green, not a bright one beside it.
         Color(0xFFFFFFFF), Color(0xFFB3B3B3), Color(0xFF7A7A7A), Color(0xFF1E9E52), Color(0xFFFFB340), Color(0xFF781317),
     )
+    private val AMOLED = Palette(
+        Color(0xFF000000), Color(0xFF080808), Color(0xFF121212), Color(0xFF1E1E1E),
+        Color(0xFFFFFFFF), Color(0xFFCCCCCC), Color(0xFF888888), Color(0xFF1E9E52), Color(0xFFFFB340), Color(0xFF781317),
+    )
     private val LIGHT = Palette(
         // A warm paper page, as the Grabber app's light theme (the owner's choice: less white); cards and sheets white on it.
         Color(0xFFEAE5DF), Color(0xFFFFFFFF), Color(0xFFE0D9D2), Color(0xFFDDD5CE),
@@ -100,9 +104,10 @@ object Ink {
     )
     private var p by mutableStateOf(DARK)
 
-    val isDark get() = p === DARK
-    fun use(dark: Boolean) {
-        p = if (dark) DARK else LIGHT
+    val isDark get() = p === DARK || p === AMOLED
+    val isAmoled get() = p === AMOLED
+    fun use(dark: Boolean, amoled: Boolean = false) {
+        p = if (!dark) LIGHT else if (amoled) AMOLED else DARK
     }
 
     val bg get() = p.bg

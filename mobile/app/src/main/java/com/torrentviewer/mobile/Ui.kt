@@ -546,7 +546,7 @@ fun <T> Sheet(
                                 // The chosen row: a small accent dot, not a tick (the owner's choice).
                                 Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { if (on) Box(Modifier.size(8.dp).clip(CircleShape).background(Ink.accent)) }
                             }
-                            Spacer(Modifier.width(12.dp))
+                            Spacer(Modifier.width(8.dp))
                             option.tag?.let {
                                 Text(
                                     it,
@@ -590,7 +590,7 @@ fun SheetAction(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { if (icon != null) Lc(icon, tint = tint ?: Ink.muted, size = 20.dp) }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Text(label, style = Type.label.copy(color = tint ?: Ink.text, fontWeight = FontWeight.Medium), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 hint?.let { Text(it, style = Type.meta.copy(color = Ink.faint), maxLines = 2, overflow = TextOverflow.Ellipsis) }
@@ -620,7 +620,7 @@ fun SheetToggle(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { if (icon != null) Lc(icon, tint = Ink.muted, size = 20.dp) }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             Text(label, style = Type.label.copy(color = Ink.text, fontWeight = FontWeight.Medium), maxLines = 2, overflow = TextOverflow.Ellipsis)
             hint?.let { Text(it, style = Type.meta.copy(color = Ink.faint), maxLines = 2, overflow = TextOverflow.Ellipsis) }
@@ -1004,11 +1004,22 @@ val PosterGrid = object : androidx.compose.foundation.lazy.grid.GridCells {
 fun Toggle(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     // Smaller again, as the Immersive app's (the owner's choice): 34 × 20, a 14 dp thumb.
     val travel by androidx.compose.animation.core.animateDpAsState(if (checked) 14.dp else 0.dp, tween(160), label = "toggle")
-    // A white thumb, on and off, in both themes (the owner's choice); off, the track a touch darker so it still shows.
-    val track by animateColorAsState(if (checked) Ink.accent else Ink.text.copy(alpha = if (Ink.isDark) 0.18f else 0.24f), tween(160), label = "track")
+    // When the chosen accent/button colour is white (or very bright), use a black track with a white knob and subtle outline so it stays clearly distinct.
+    val accentLuma = 0.299f * Ink.accent.red + 0.587f * Ink.accent.green + 0.114f * Ink.accent.blue
+    val whiteAccent = checked && accentLuma > 0.7f
+    val track by animateColorAsState(
+        when {
+            whiteAccent -> Color.Black
+            checked -> Ink.accent
+            else -> Ink.text.copy(alpha = if (Ink.isDark) 0.18f else 0.24f)
+        },
+        tween(160),
+        label = "track",
+    )
     val thumb by animateColorAsState(Color.White, tween(160), label = "thumb")
     Box(
         modifier.size(width = 34.dp, height = 20.dp).clip(RoundedCornerShape(50)).background(track)
+            .then(if (whiteAccent) Modifier.border(1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(50)) else Modifier)
             .toggleable(checked, remember { MutableInteractionSource() }, indication = null, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onChange)
             .padding(3.dp),
     ) {

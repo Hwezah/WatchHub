@@ -114,7 +114,8 @@ class MainActivity : AppCompatActivity() {
         Ink.greenSpinner = true
         // The page before the first frame, so a light theme never opens on a flash of dark.
         val systemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        applyTheme(darkFor(SettingsStore.value.value.themeMode, systemDark))
+        val tm = SettingsStore.value.value.themeMode
+        applyTheme(darkFor(tm, systemDark), tm == "amoled")
         incoming.value = intent?.let(::uriFrom)
         // Known before the first frame, so an upright phone doesn't open with the wider margins.
         resources.configuration.let { Room.tight = it.orientation == Configuration.ORIENTATION_PORTRAIT && it.smallestScreenWidthDp < 600 }

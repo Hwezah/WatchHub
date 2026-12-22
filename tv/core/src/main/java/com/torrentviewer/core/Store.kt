@@ -392,7 +392,7 @@ object SettingsStore {
         playbackRate = o.optDouble("playbackRate", 1.0).toFloat().takeIf { it in 0.25f..4f } ?: 1f,
         playerScale = o.optString("playerScale", "Best fit").ifBlank { "Best fit" },
         wholeFile = o.optBoolean("streamWholeFile", false),
-        themeMode = o.optString("themeMode").takeIf { it == "light" || it == "dark" } ?: "system",
+        themeMode = o.optString("themeMode").takeIf { it == "light" || it == "dark" || it == "amoled" } ?: "system",
         autoSkipIntro = o.optBoolean("autoSkipIntro", false),
         navStyle = o.optString("navStyle").takeIf { it == "pill" } ?: "bar",
         navLabels = o.optBoolean("navLabels", true),

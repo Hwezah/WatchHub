@@ -119,7 +119,11 @@ data class Title(
 }
 
 /** A Stremio video's own score, under whichever key the addon used; null when it carries none. */
-fun episodeRatingOf(v: JSONObject): String? = v.str("rating") ?: v.str("imdbRating") ?: v.str("imdb_rating")
+fun episodeRatingOf(v: JSONObject): String? {
+    val raw = v.str("rating") ?: v.str("imdbRating") ?: v.str("imdb_rating") ?: return null
+    val n = raw.trim().toDoubleOrNull() ?: return raw.trim().takeIf { it.isNotEmpty() }
+    return if (n > 0.0) raw.trim() else null
+}
 
 /** A Stremio video's own running time, under whichever key the addon used; null when it carries none. */
 fun episodeRuntimeOf(v: JSONObject): String? = v.str("runtime") ?: v.str("duration")
@@ -148,6 +152,7 @@ fun episodeTimeLabel(episodeRuntime: String?, wide: Boolean = false): String? {
 /** An episode's score as the compact "R:8.4" the row shows; one decimal, null when there is no score. */
 fun episodeScoreLabel(rating: String?): String? {
     val n = rating?.trim()?.toDoubleOrNull() ?: return rating?.trim()?.takeIf { it.isNotEmpty() }?.let { "R:$it" }
+    if (n <= 0.0) return null
     return "R:" + String.format(java.util.Locale.US, "%.1f", n)
 }
 

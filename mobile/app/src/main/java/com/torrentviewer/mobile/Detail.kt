@@ -480,9 +480,8 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
     // A film has one thing to look for: look once the title is known to be one — not before, as a series a catalogue
     // listed as a film then showed a list of releases first and its episodes (with their pictures) only after.
     // A series with no episode list anywhere is searched as a whole, as a film is.
-    LaunchedEffect(title.imdb, title.kind, lang, episodesChecked) {
-        if (episodesChecked && (!title.isSeries || title.episodes.isEmpty())) findSources(null)
-    }
+    // Sources are loaded on demand via the "Load!" button (or restored immediately from SourcesCache).
+    // No automatic network fetch on open.
     // Once the whole-title search is in: a "film" whose releases are a series' becomes that series, and a
     // series with no episode list gets one from what its releases name — so either has episodes and a season download.
     LaunchedEffect(busy, title.imdb, title.kind) {
@@ -1176,15 +1175,29 @@ private fun LazyListScope.sources(
                 // An accent asterisk before the word, as the mirrors list marks its links (the owner's choice).
                 Lc(L.drawable.lucide_ic_asterisk, Modifier.padding(end = 2.dp), tint = Ink.accent, size = 22.dp)
                 Text("Sources", Modifier.weight(1f), style = Type.title.copy(fontWeight = FontWeight.Bold))
-                if (onReload != null && hits != null) Tap(onReload, shape = RoundedCornerShape(4.dp)) {
-                    Row(Modifier.padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        ReloadArrow(busy, Ink.download, 18.dp)
-                        Text("  Reload!", style = Type.label.copy(color = Ink.download, fontWeight = FontWeight.SemiBold))
+                if (onLoad != null || onReload != null) {
+                    val action: (() -> Unit)? = when {
+                        busy -> null
+                        hits == null -> onLoad
+                        else -> onReload
                     }
-                } else if (onLoad != null && hits == null && !busy && title.isSeries) Tap(onLoad, shape = RoundedCornerShape(4.dp)) {
-                    Row(Modifier.padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        ReloadArrow(false, Ink.download, 18.dp)
-                        Text("  Load!", style = Type.label.copy(color = Ink.download, fontWeight = FontWeight.SemiBold))
+                    val labelText = when {
+                        busy -> "  Loading!"
+                        hits == null -> "  Load!"
+                        else -> "  Reload!"
+                    }
+                    if (action != null) {
+                        Tap(action, shape = RoundedCornerShape(4.dp)) {
+                            Row(Modifier.padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                ReloadArrow(busy, Ink.download, 18.dp)
+                                Text(labelText, style = Type.label.copy(color = Ink.download, fontWeight = FontWeight.SemiBold))
+                            }
+                        }
+                    } else if (busy) {
+                        Row(Modifier.padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            ReloadArrow(true, Ink.download, 18.dp)
+                            Text(labelText, style = Type.label.copy(color = Ink.download, fontWeight = FontWeight.SemiBold))
+                        }
                     }
                 }
             }
@@ -1244,6 +1257,16 @@ private fun LazyListScope.sources(
                     } else {
                         EmptyNote("Choose an episode to see what is available.")
                     }
+                }
+                hits == null && episode == null && !title.isSeries && !busy -> Box(
+                    Modifier.fillMaxWidth().padding(vertical = 20.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "Tap the Load! text up above to load Sources here.",
+                        style = Type.body.copy(color = Ink.muted),
+                        textAlign = TextAlign.Center,
+                    )
                 }
             }
             // What Leave out took away, and a tap to show it for this title.
@@ -1464,106 +1487,108 @@ fun Source(hit: Hit, modifier: Modifier = Modifier, runtimeSeconds: Double = 0.0
         Health.DEAD -> Ink.danger
     }
     Tap(onClick, modifier.fillMaxWidth(), RoundedCornerShape(5.dp), onLongClick = onMore) { pressed ->
-        Row(
-            // Frosted, near the page's own colour, as the download cards are (the owner's choice). The release that is
-            // playing right now carries a faint green wash, so it's clear which link is active in the list.
-            (when {
-                pressed -> Modifier.background(Ink.surface2)
-                active -> Modifier.background(Ink.good.copy(alpha = 0.14f), RoundedCornerShape(5.dp))
-                else -> Modifier.frosted(RoundedCornerShape(5.dp), CARD_FACE)
-            }).padding(start = 14.dp, end = 0.dp, top = 11.dp, bottom = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // No resolution tag: the pills above already sort the rows by it.
-            Column(Modifier.weight(1f)) {
-                // The whole release name, on one line that scrolls through it — the codec and group at the end are what tell releases apart.
-                // A short gap (28 dp) before it comes round again, not a third of the row.
-                // The name scrolls through itself at rest; while the list is being scrolled it holds still (an ellipsis),
-                // so a whole screen of rows isn't animating their names mid-scroll — the lag the owner felt.
-                val scrolling = LocalRowsScrolling.current
-                Text(
-                    hit.name,
-                    if (scrolling) Modifier else Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 2000, spacing = androidx.compose.foundation.MarqueeSpacing(28.dp), velocity = 40.dp),
-                    style = Type.label.copy(fontSize = 14.sp, color = if (active) Ink.good else Ink.text),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val isSingleFile = hit.fileIdx != null || com.torrentviewer.core.parseEpisode(hit.name) != null
-                val showCompleteIcon = hit.scope == Scope.COMPLETE && !isSingleFile
-                val scopeText = when {
-                    showCompleteIcon -> null
-                    isSingleFile && hit.kind == "tv" -> Scope.EPISODE.label
-                    hit.kind == "tv" || hit.scope != Scope.EPISODE -> hit.scope.label
-                    else -> null
-                }
-                val restMeta = listOfNotNull(
-                    scopeText,
-                    bytes(hit.size).takeIf { hit.size > 0 },
-                    hit.addon.ifEmpty { null },
-                    // The same file from other sites or servers, folded into this row (the owner's choice).
-                    "$copies copies".takeIf { copies > 1 },
-                ).joinToString("  ·  ")
-                Row(
-                    Modifier.padding(top = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (showCompleteIcon) {
-                        Lc(L.drawable.lucide_ic_layers, Modifier.padding(end = 5.dp), tint = Ink.faint, size = 13.dp)
-                        if (restMeta.isNotEmpty()) {
-                            Text("·  ", style = Type.meta.copy(color = Ink.faint, fontSize = 12.sp))
-                        }
-                    }
-                    if (restMeta.isNotEmpty()) {
-                        Text(restMeta, style = Type.meta.copy(color = Ink.faint, fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                // The quality the release names beyond its resolution (the pills above already sort by that), on the last
-                // line of the row (the owner's choice). Looks, by Settings → Appearance → Quality badges: the default is
-                // Dolby Vision / HDR / HEVC as plain orange text, pipe-separated, on one line that scrolls if it overflows
-                // (and holds still while the list is being scrolled, as the name does). "Community" shows the fuller set —
-                // resolution, HDR/DV, codec, audio and source — as coloured chips, or, with "Plain badges" on, the same set
-                // as plain pipe-separated text with no backgrounds.
-                val chipsMode by com.torrentviewer.core.SettingsStore.value.collectAsState()
-                if (chipsMode.qualityChips) {
-                    // With a Fusion badge pack on (Settings → Appearance → Fusion badge URLs), its pre-styled pictures
-                    // replace the built-in chips here. fusion is null only when no pack is enabled — then the chips show;
-                    // a non-null but empty list means the row matched no badge, so it shows nothing.
-                    val fusionPacks by com.torrentviewer.core.FusionStore.packs.collectAsState()
-                    val fusion = remember(hit.release, fusionPacks) {
-                        fusionPacks.filter { it.enabled }.takeIf { it.isNotEmpty() }?.let { com.torrentviewer.core.fusionBadgesFor(hit.release, it) }
-                    }
-                    if (fusion != null) {
-                        if (fusion.isNotEmpty()) FusionBadgeRow(fusion, Modifier.padding(top = 4.dp))
-                    } else {
-                        val chips = remember(hit.release) { com.torrentviewer.core.streamChips(hit.release) }
-                        if (chips.isNotEmpty()) QualityChips(chips, chipsMode.badgesPlain, Modifier.padding(top = 4.dp), scrolling = scrolling)
-                    }
-                } else {
-                    val qualityTags = remember(hit.release) { com.torrentviewer.core.streamTags(hit.release) }
-                    if (qualityTags.isNotEmpty()) Text(
-                        qualityTags.joinToString("  |  "),
-                        if (scrolling) Modifier.padding(top = 3.dp)
-                        else Modifier.padding(top = 3.dp).basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 2000, spacing = androidx.compose.foundation.MarqueeSpacing(28.dp), velocity = 40.dp),
-                        style = Type.meta.copy(fontSize = 11.sp, color = Ink.warn, fontWeight = FontWeight.Bold),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+        val scrolling = LocalRowsScrolling.current
+        val isSingleFile = hit.fileIdx != null || com.torrentviewer.core.parseEpisode(hit.name) != null
+        val showCompleteIcon = hit.scope == Scope.COMPLETE && !isSingleFile
+        val scopeText = when {
+            showCompleteIcon -> null
+            isSingleFile && hit.kind == "tv" -> Scope.EPISODE.label
+            hit.kind == "tv" || hit.scope != Scope.EPISODE -> hit.scope.label
+            else -> null
+        }
+        val restMeta = listOfNotNull(
+            scopeText,
+            bytes(hit.size).takeIf { hit.size > 0 },
+            hit.addon.ifEmpty { null },
+            "$copies copies".takeIf { copies > 1 },
+        ).joinToString("  ·  ")
+        val chipsMode by com.torrentviewer.core.SettingsStore.value.collectAsState()
+        val badgesContent: (@Composable () -> Unit) = {
+            val fusionPacks by com.torrentviewer.core.FusionStore.packs.collectAsState()
+            val fusion = remember(hit.release, fusionPacks) {
+                fusionPacks.filter { it.enabled }.takeIf { it.isNotEmpty() }?.let { com.torrentviewer.core.fusionBadgesFor(hit.release, it) }
+            }
+            when {
+                fusion != null -> if (fusion.isNotEmpty()) FusionBadgeRow(fusion, Modifier.padding(top = 4.dp))
+                chipsMode.badgesPlain -> {
+                    val chips = remember(hit.release) { com.torrentviewer.core.streamChips(hit.release) }
+                    if (chips.isNotEmpty()) QualityChips(chips, true, Modifier.padding(top = 4.dp), scrolling = scrolling)
                 }
             }
+        }
+        val titleContent: @Composable () -> Unit = {
+            Text(
+                hit.name,
+                if (scrolling) Modifier else Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 2000, spacing = androidx.compose.foundation.MarqueeSpacing(28.dp), velocity = 40.dp),
+                style = Type.label.copy(fontSize = 14.sp, color = if (active) Ink.good else Ink.text),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        val metaContent: @Composable (Modifier) -> Unit = { mod ->
+            Row(mod, verticalAlignment = Alignment.CenterVertically) {
+                if (showCompleteIcon) {
+                    Lc(L.drawable.lucide_ic_layers, Modifier.padding(end = 5.dp), tint = Ink.faint, size = 13.dp)
+                    if (restMeta.isNotEmpty()) {
+                        Text("·  ", style = Type.meta.copy(color = Ink.faint, fontSize = 12.sp))
+                    }
+                }
+                if (restMeta.isNotEmpty()) {
+                    Text(restMeta, style = Type.meta.copy(color = Ink.faint, fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        val cardMod = Modifier.fillMaxWidth().then(when {
+            pressed -> Modifier.background(Ink.surface2)
+            active -> Modifier.background(Ink.good.copy(alpha = 0.14f), RoundedCornerShape(5.dp))
+            else -> Modifier.frosted(RoundedCornerShape(5.dp), CARD_FACE)
+        })
+        if (isPortraitPhone()) {
+            // Mobile portrait: 1 column, 3 rows (or 2 rows when badges are off/empty):
+            // 1. Title full width, 2. Meta + seeds + download + options, 3. Badges
+            Column(cardMod.padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp)) {
+                Box(Modifier.fillMaxWidth().padding(end = 10.dp)) { titleContent() }
+                Row(Modifier.fillMaxWidth().padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    metaContent(Modifier.weight(1f))
+                    if (!hit.direct || hit.external || mbps >= HEAVY_MBPS) {
+                        Row(
+                            Modifier.padding(start = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (!hit.direct || hit.external) Text(
+                                when { hit.external -> "Opens app"; instant -> "Instant"; else -> "${hit.seeders} seed${if (hit.seeders == 1) "" else "s"}" },
+                                style = Type.meta.copy(color = if (hit.external) Ink.muted else if (instant) Ink.good else tint, fontWeight = FontWeight.Bold, fontSize = 12.sp),
+                                maxLines = 1,
+                            )
+                            if (instant) Text("TorBox", style = Type.meta.copy(fontSize = 11.sp, color = Ink.faint), maxLines = 1)
+                            if (mbps >= HEAVY_MBPS) Text("${mbps.toInt()} Mb/s", style = Type.meta.copy(fontSize = 11.sp, color = if (mbps >= TOO_HEAVY_MBPS) Ink.danger else Ink.warn), maxLines = 1)
+                        }
+                    }
+                    if (onDownload != null && canSave(hit)) Tap(onDownload, Modifier.padding(start = 2.dp), CircleShape) { Lc(R.drawable.ic_download, Modifier.padding(6.dp), tint = Ink.accent, size = 19.dp) }
+                    if (onMore != null) Tap(onMore, Modifier.padding(start = 0.dp), CircleShape) { Lc(L.drawable.lucide_ic_ellipsis_vertical, Modifier.padding(6.dp), tint = Ink.muted, size = 19.dp) }
+                }
+                badgesContent()
+            }
+        } else Row(
+            cardMod.padding(start = 14.dp, end = 0.dp, top = 11.dp, bottom = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                titleContent()
+                metaContent(Modifier.padding(top = 2.dp))
+                badgesContent()
+            }
             Spacer(Modifier.width(10.dp))
-            // A direct link says nothing here: only what tells sources apart (a torrent's health, TorBox, another app).
             if (!hit.direct || hit.external || mbps >= HEAVY_MBPS) Column(horizontalAlignment = Alignment.End) {
                 if (!hit.direct || hit.external) Text(
-                    // A torrent: its seed count itself, coloured by how healthy that is — no "Weak" or "No seeds".
                     when { hit.external -> "Opens app"; instant -> "Instant"; else -> "${hit.seeders} seed${if (hit.seeders == 1) "" else "s"}" },
                     style = Type.meta.copy(color = if (hit.external) Ink.muted else if (instant) Ink.good else tint, fontWeight = FontWeight.Bold),
                 )
                 if (instant) Text("TorBox", style = Type.meta.copy(fontSize = 11.sp, color = Ink.faint))
                 if (mbps >= HEAVY_MBPS) Text("Needs ${mbps.toInt()} Mb/s", style = Type.meta.copy(fontSize = 11.sp, color = if (mbps >= TOO_HEAVY_MBPS) Ink.danger else Ink.warn))
             }
-            // Torrents, files and HLS playlists download; a DASH manifest or another app's link doesn't.
             if (onDownload != null && canSave(hit)) Tap(onDownload, Modifier.padding(start = 4.dp), CircleShape) { Lc(R.drawable.ic_download, Modifier.padding(8.dp), tint = Ink.accent, size = 20.dp) }
-            // Everything else that can be done with it: play elsewhere, mirrors, copy, download (also a long-press).
             if (onMore != null) Tap(onMore, Modifier.padding(start = 2.dp), CircleShape) { Lc(L.drawable.lucide_ic_ellipsis_vertical, Modifier.padding(8.dp), tint = Ink.muted, size = 20.dp) }
         }
     }

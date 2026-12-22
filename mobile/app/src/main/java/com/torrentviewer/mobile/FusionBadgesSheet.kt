@@ -164,7 +164,13 @@ private fun FusionPackCard(pack: FusionPack, onPreview: () -> Unit, watch: Watch
                     Lc(L.drawable.lucide_ic_trash_2, Modifier.padding(6.dp), tint = Ink.danger, size = 18.dp)
                 }
             }
-            Toggle(pack.enabled, { FusionStore.setEnabled(pack.url, it) })
+            Toggle(pack.enabled, { on ->
+                if (on) {
+                    val cur = com.torrentviewer.core.SettingsStore.value.value
+                    if (cur.badgesPlain) com.torrentviewer.core.SettingsStore.save(cur.copy(badgesPlain = false))
+                }
+                FusionStore.setEnabled(pack.url, on)
+            })
         }
     }
 }

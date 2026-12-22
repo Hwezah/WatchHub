@@ -1246,7 +1246,7 @@ private fun MenuRow(icon: Int, label: String, hint: String? = null, tint: Color 
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Lc(icon, tint = tint, size = 22.dp)
-            Column(Modifier.padding(start = 18.dp)) {
+            Column(Modifier.padding(start = 10.dp)) {
                 Text(label, style = Type.label.copy(fontWeight = FontWeight.Medium, color = if (tint == Ink.danger) Ink.danger else Ink.text))
                 hint?.let { Text(it, style = Type.meta.copy(color = Ink.faint, fontSize = 12.sp)) }
             }

@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -1695,11 +1696,16 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
         ) {
             set(settings.copy(themeMode = if (it) "system" else if (Ink.isDark) "dark" else "light"))
         }
-        if (settings.themeMode != "system") ToggleSection("Dark theme", "Near-black pages; off for warm paper.", settings.themeMode == "dark",
+        if (settings.themeMode != "system") ToggleSection("Dark theme", "Near-black pages; off for warm paper.", settings.themeMode == "dark" || settings.themeMode == "amoled",
             info = "Pins the app to its dark look (near-black pages) when on, or its light look (warm paper) when off. This only shows while " +
                 "\"Follow the phone's theme\" is off; with that on, the phone decides instead.",
         ) {
             set(settings.copy(themeMode = if (it) "dark" else "light"))
+        }
+        if (settings.themeMode == "dark" || settings.themeMode == "amoled") ToggleSection("Pitch black (AMOLED)", "True black (#000000) pages for OLED screens.", settings.themeMode == "amoled",
+            info = "Uses true pitch-black pages with darker cards for maximum contrast and OLED battery savings.",
+        ) {
+            set(settings.copy(themeMode = if (it) "amoled" else "dark"))
         }
 
         ToggleSection("Plain surfaces", "The same colours throughout, without the frosted grain over cards, sheets, buttons and the tab bar.", settings.plainSurfaces,
@@ -1806,25 +1812,21 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
         ) {
             HeaderEdge.choose(it)
         }
-        ToggleSection("Community quality badges", "Source rows show the fuller coloured chip set — resolution, HDR/DV, codec, audio, source.", settings.qualityChips,
-            info = "Off (the default), each source row shows just the extra quality it names — Dolby Vision, HDR, HEVC — as plain orange text. " +
-                "On, the row shows the fuller set of coloured chips, as Nuvio does: the resolution, dynamic range (DV/HDR/HDR10+), codec " +
-                "(HEVC/AV1/x264), the main audio (Atmos/TrueHD/DTS/DDP) and the source (REMUX/BluRay/WEB/HDTV), each read from the release name.",
-        ) {
-            set(settings.copy(qualityChips = it))
+        ToggleSection(
+            "In App badges", "Plain coloured text badges separated by pipes. Turns off Fusion badges when enabled.", settings.badgesPlain,
+            info = "Shows built-in quality labels (resolution, HDR/DV, codec, audio, source) as plain coloured text separated by pipes. " +
+                "Turning this on automatically disables active Fusion badge packs so only one badge style shows at a time.",
+        ) { on ->
+            if (on) {
+                com.torrentviewer.core.FusionStore.packs.value.filter { it.enabled }.forEach {
+                    com.torrentviewer.core.FusionStore.setEnabled(it.url, false)
+                }
+            }
+            set(settings.copy(badgesPlain = on, qualityChips = on))
         }
-        // Only meaningful with the chip set on: strip the plates and show the same labels as plain pipe-separated text.
-        if (settings.qualityChips) ToggleSection(
-            "Plain badges", "Drop the chip backgrounds — the same labels as plain text, their colours kept, separated by pipes.", settings.badgesPlain,
-            info = "With Community quality badges on, this removes the little coloured plates behind each badge. The same labels " +
-                "(resolution, HDR/DV, codec, audio, source) still show, keeping their colours, laid out as plain pipe-separated text.",
-        ) {
-            set(settings.copy(badgesPlain = it))
-        }
-        // Community "Fusion" badge packs (Nuvio's format): while one is on, its pre-styled pictures replace the chips
-        // above on source rows. Only meaningful with the chip set on, so it sits under it. The sheet is hoisted to the
-        // screen's top level (as the other sheets are) so it overlays the whole screen rather than the scrolled panel.
-        if (settings.qualityChips) Section(
+        // Community "Fusion" badge packs (Nuvio's format): while one is on, its pre-styled pictures show on source rows
+        // and In App badges turn off automatically.
+        Section(
             "Fusion badge URLs",
             "Import Nuvio-style badge packs; while one is on, their pictures replace the chips above on source rows.",
             info = "Community badge packs in Nuvio's \"Fusion\" format: each is a JSON file of pre-styled picture badges " +

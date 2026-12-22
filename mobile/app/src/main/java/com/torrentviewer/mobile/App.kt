@@ -282,13 +282,13 @@ private fun startProfile(list: List<Profile>): Profile? {
 
 fun darkFor(mode: String, systemDark: Boolean) = when (mode) {
     "light" -> false
-    "dark" -> true
+    "dark", "amoled" -> true
     else -> systemDark
 }
 
 /** The page's palette, and status and navigation bar icons that read on it. */
-fun ComponentActivity.applyTheme(dark: Boolean) {
-    Ink.use(dark)
+fun ComponentActivity.applyTheme(dark: Boolean, amoled: Boolean = false) {
+    Ink.use(dark, amoled)
     val bars = if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT) else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
     enableEdgeToEdge(bars, bars)
 }
@@ -303,6 +303,7 @@ fun App(watch: Watch, incoming: MutableState<Uri?>) {
     androidx.compose.runtime.SideEffect { Room.tight = tight }
     val settings by SettingsStore.value.collectAsState()
     val dark = darkFor(settings.themeMode, isSystemInDarkTheme())
+    val amoled = settings.themeMode == "amoled" 
     // The shade picked in Settings → Appearance, live: everything reading Ink.accent redraws with it.
     androidx.compose.runtime.SideEffect { Ink.accent = androidx.compose.ui.graphics.Color(com.torrentviewer.core.accentShade(settings.accent)) }
     // Settings → Appearance → Plain surfaces: the grain off everywhere, live.
@@ -311,7 +312,7 @@ fun App(watch: Watch, incoming: MutableState<Uri?>) {
     androidx.compose.runtime.SideEffect { Ink.mono = settings.monoPills }
     val activity = LocalActivity.current as? ComponentActivity
     // Live, for the setting and the system's own switch; the player keeps its dark while it is up.
-    LaunchedEffect(dark) { if (watch.phase != Phase.PLAYING) activity?.applyTheme(dark) }
+    LaunchedEffect(dark, amoled) { if (watch.phase != Phase.PLAYING) activity?.applyTheme(dark, amoled) }
     val scheme = if (dark) darkColorScheme(primary = Ink.accent, background = Ink.bg, surface = Ink.surface) else lightColorScheme(primary = Ink.accent, background = Ink.bg, surface = Ink.surface)
     MaterialTheme(colorScheme = scheme) {
         Box(Modifier.fillMaxSize().background(Ink.bg).grain()) {
