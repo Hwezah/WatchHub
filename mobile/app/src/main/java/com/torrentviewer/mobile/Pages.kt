@@ -401,7 +401,7 @@ fun SearchScreen(watch: Watch, onOpen: (Title) -> Unit) {
                 // Not bunched to the left: each wrapped row stretches its chips to fill the full width,
                 // so the recents read as a justified mosaic (the owner's choice) rather than a ragged column.
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    recents.forEach { r -> Chip(r, false, onClick = { query = r }, modifier = Modifier.weight(1f), icon = L.drawable.lucide_ic_history) }
+                    recents.forEach { r -> Chip(r, false, onClick = { query = r }, icon = L.drawable.lucide_ic_history) }
                 }
             }
         }

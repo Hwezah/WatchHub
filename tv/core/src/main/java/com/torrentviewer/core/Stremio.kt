@@ -34,7 +34,7 @@ fun epOfVideo(videoId: String?): Ep? {
 }
 
 /** How far in counts as watched: an episode's end credits — an anime's ending song — aren't worth waiting for. */
-const val WATCHED_AT = 0.8
+const val WATCHED_AT = 0.75
 
 /**
  * What this device has watched through ([WATCHED_AT], as [Watch] marks it), by id. An episode

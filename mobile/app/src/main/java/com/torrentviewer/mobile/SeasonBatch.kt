@@ -657,7 +657,12 @@ fun BatchSheet(title: Title, seasons: List<Int>, say: (String) -> Unit, onDismis
             // stack meant scrolling through seasons you weren't looking at to reach the buttons (the owner's ask).
             // Only what is shown changes: the plan, the counts and the download still cover every season, including
             // the tabs you never open, so an episode ticked off in season 5 stays ticked off.
-            if (showPlan && whole) SeasonTabs(seasons, planSeason, Modifier.padding(top = 12.dp, bottom = 4.dp)) { planSeason = it }
+            if (showPlan && whole) Text(
+                "Only Season 1 is pre-marked — tick the seasons or episodes you want.",
+                Modifier.padding(top = 10.dp),
+                style = Type.meta.copy(color = Ink.warn, fontSize = 12.sp),
+            )
+            if (showPlan && whole) SeasonTabs(seasons, planSeason, Modifier.padding(top = 8.dp, bottom = 4.dp)) { planSeason = it }
             val shown = if (whole) plan.filter { it.first.season == planSeason } else plan
             // A whole season in or out in one tap, which is what a batch is for: with nothing searched for until
             // Start, leaving a season out is how you keep it from costing anything.

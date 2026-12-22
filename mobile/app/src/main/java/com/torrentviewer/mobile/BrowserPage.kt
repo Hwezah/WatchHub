@@ -2,6 +2,7 @@ package com.torrentviewer.mobile
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -31,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -119,18 +121,23 @@ fun BrowserScreen() {
                     },
                 )
                 // The clear X, bigger in every box (the owner's choice).
-                if (input.isNotEmpty()) BarIcon(L.drawable.lucide_ic_x, 26.dp) { input = "" }
+                if (input.isNotEmpty()) Tap({ input = "" }, Modifier.size(width = 32.dp, height = 46.dp), CircleShape) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Lc(L.drawable.lucide_ic_x, tint = Ink.text, size = 24.dp) }
+                }
                 // What this page has that can be downloaded, with a count.
-                Tap({ picking = true }, Modifier.size(width = 44.dp, height = 46.dp), CircleShape) {
+                Tap({ picking = true }, Modifier.size(width = 34.dp, height = 46.dp), CircleShape) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Lc(R.drawable.ic_download, tint = if (Browser.found.isNotEmpty() || site) Ink.download else Ink.text, size = 24.dp)
+                        val liveDls by Downloads.live.collectAsState()
+                        val isDownloading = liveDls.any { !it.job.paused && (it.state == DlState.DOWNLOADING || it.state == DlState.RESOLVING) }
+                        val baseTint = if (Browser.found.isNotEmpty() || site) Ink.download else Ink.text
+                        AnimatedDownloadIcon(downloading = isDownloading, arrowTint = baseTint, bowlTint = if (isDownloading) Ink.download else baseTint)
                         if (Browser.found.isNotEmpty()) Box(
-                            Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 2.dp).size(17.dp).clip(CircleShape).background(Ink.download),
+                            Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 0.dp).size(17.dp).clip(CircleShape).background(Ink.download),
                             contentAlignment = Alignment.Center,
                         ) { Text("${Browser.found.size.coerceAtMost(99)}", style = Type.meta.copy(fontSize = 10.sp, color = Color.White, fontWeight = FontWeight.Bold)) }
                     }
                 }
-                Tap({ menu = true }, Modifier.size(width = 32.dp, height = 46.dp), CircleShape) {
+                Tap({ menu = true }, Modifier.size(width = 28.dp, height = 46.dp), CircleShape) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Lc(L.drawable.lucide_ic_ellipsis_vertical, tint = Ink.text, size = 24.dp) }
                 }
             }
@@ -308,33 +315,72 @@ fun BrowserScreen() {
         }
     }
 
-    if (picking) BottomSheet("On This Page", { picking = false }) {
+    if (picking) BottomSheet("Downloads", { picking = false }) {
+        val liveDls by Downloads.live.collectAsState()
+        val foundList = Browser.found.toList()
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
-            if (Browser.url.isNotBlank()) {
-                Button("Grab This Page's Video", { picking = false; Browser.offerPage() }, Modifier.fillMaxWidth(), icon = R.drawable.ic_download, fill = Ink.download)
-                Spacer(Modifier.height(10.dp))
+            if (foundList.isEmpty() && liveDls.isEmpty()) {
+                EmptyNote("Nothing downloading or loaded on this page yet.")
             }
-            if (Browser.found.isEmpty()) EmptyNote("Nothing loaded yet. Start the video playing and it will show up here.")
-            Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
-                Browser.found.toList().forEach { s ->
-                    Tap({ picking = false; Browser.offer(s) }, Modifier.fillMaxWidth(), RoundedCornerShape(6.dp)) {
-                        Row(Modifier.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                            // A bare icon in green, no disc behind it (the owner's choice).
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                if (foundList.isNotEmpty()) {
+                    Text("On this page", Modifier.padding(top = 2.dp, bottom = 4.dp), style = Type.overline.copy(color = Ink.faint))
+                    foundList.forEach { s ->
+                        Tap({ picking = false; Browser.offer(s) }, Modifier.fillMaxWidth(), RoundedCornerShape(6.dp)) {
+                            Row(Modifier.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                                    Lc(
+                                        when {
+                                            "Stream" in s.kind || "HLS" in s.kind || s.kind == "Video" -> L.drawable.lucide_ic_film
+                                            s.kind == "Audio" -> L.drawable.lucide_ic_music
+                                            s.kind == "Torrent" -> L.drawable.lucide_ic_magnet
+                                            else -> L.drawable.lucide_ic_file_text
+                                        },
+                                        tint = Ink.download, size = 24.dp,
+                                    )
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(s.kind, style = Type.label.copy(fontWeight = FontWeight.SemiBold))
+                                    Text(s.detail.ifBlank { s.url.substringBefore('?').substringAfterLast('/').ifBlank { s.url } }, style = Type.meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (liveDls.isNotEmpty()) {
+                    Text("Active downloads", Modifier.padding(top = if (foundList.isNotEmpty()) 12.dp else 2.dp, bottom = 4.dp), style = Type.overline.copy(color = Ink.faint))
+                    liveDls.forEach { d ->
+                        val active = !d.job.paused && (d.state == DlState.DOWNLOADING || d.state == DlState.RESOLVING)
+                        val lower = d.job.label.lowercase()
+                        val iconRes = when {
+                            lower.endsWith(".apk") || lower.endsWith(".apks") || lower.endsWith(".xapk") -> R.drawable.ic_android_apk
+                            lower.endsWith(".mp3") || lower.endsWith(".m4a") || lower.endsWith(".flac") || lower.endsWith(".wav") -> L.drawable.lucide_ic_music
+                            lower.endsWith(".mp4") || lower.endsWith(".mkv") || lower.endsWith(".webm") || lower.endsWith(".avi") -> L.drawable.lucide_ic_film
+                            else -> L.drawable.lucide_ic_file_text
+                        }
+                        val pct = (d.ratio * 100f).toInt().coerceIn(0, 100)
+                        val meta = buildString {
+                            append("$pct%  ·  ${d.state.label}")
+                            if (active && d.speed > 0) append("  ·  ${com.torrentviewer.core.bytes(d.speed.toLong())}/s")
+                        }
+                        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                                Lc(
-                                    when {
-                                        "Stream" in s.kind || "HLS" in s.kind || s.kind == "Video" -> L.drawable.lucide_ic_film
-                                        s.kind == "Audio" -> L.drawable.lucide_ic_music
-                                        s.kind == "Torrent" -> L.drawable.lucide_ic_magnet
-                                        else -> L.drawable.lucide_ic_file_text
-                                    },
-                                    tint = Ink.download, size = 24.dp,
-                                )
+                                Lc(iconRes, tint = if (active) Ink.download else Ink.muted, size = if (iconRes == R.drawable.ic_android_apk) 26.dp else 22.dp)
                             }
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(s.kind, style = Type.label.copy(fontWeight = FontWeight.SemiBold))
-                                Text(s.detail.ifBlank { s.url.substringBefore('?').substringAfterLast('/').ifBlank { s.url } }, style = Type.meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(d.job.label, style = Type.label.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(meta, style = Type.meta.copy(color = if (active) Ink.download else Ink.faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Tap(
+                                { if (d.job.paused) Downloads.resume(d.job.uri) else Downloads.pause(d.job.uri) },
+                                Modifier.size(38.dp),
+                                CircleShape,
+                            ) {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Lc(if (d.job.paused) L.drawable.lucide_ic_play else L.drawable.lucide_ic_pause, tint = Ink.text, size = 18.dp)
+                                }
                             }
                         }
                     }
@@ -399,5 +445,59 @@ private fun PlaceRow(p: Place, onOpen: () -> Unit, onRemove: (() -> Unit)?) {
             }
             if (onRemove != null) BarIcon(L.drawable.lucide_ic_x, onClick = onRemove)
         }
+    }
+}
+
+
+/**
+ * Matches `ic_download.xml` (24x24 viewport, stroke 2.0 round caps) with two separately tinted parts:
+ * while something is actively downloading, the bowl turns download green and the arrow gently drops
+ * down into it; once finished, both smoothly settle back to the default tint and position.
+ */
+@Composable
+private fun AnimatedDownloadIcon(downloading: Boolean, arrowTint: Color, bowlTint: Color, size: androidx.compose.ui.unit.Dp = 24.dp) {
+    val bowlColor by androidx.compose.animation.animateColorAsState(bowlTint, androidx.compose.animation.core.tween(280), label = "dlBowl")
+    val arrowColor by androidx.compose.animation.animateColorAsState(arrowTint, androidx.compose.animation.core.tween(280), label = "dlArrow")
+    val bounce = if (downloading) {
+        val inf = androidx.compose.animation.core.rememberInfiniteTransition(label = "dlBounce")
+        inf.animateFloat(
+            initialValue = 0f,
+            targetValue = 2.0f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                animation = androidx.compose.animation.core.tween(650, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+            ),
+            label = "dlArrowY",
+        ).value
+    } else 0f
+    androidx.compose.foundation.Canvas(Modifier.size(size)) {
+        val sx = this.size.width / 24f
+        val sy = this.size.height / 24f
+        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(
+            width = 2.0f * sx,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+            join = androidx.compose.ui.graphics.StrokeJoin.Round,
+        )
+        val dy = bounce * sy
+        // Arrow shaft + head (M12,0.5 L12,13 and M6,8.5 L12,14.5 L18,8.5)
+        drawLine(
+            color = arrowColor,
+            start = androidx.compose.ui.geometry.Offset(12f * sx, 0.5f * sy + dy),
+            end = androidx.compose.ui.geometry.Offset(12f * sx, 13f * sy + dy),
+            strokeWidth = 2.0f * sx,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+        )
+        val head = androidx.compose.ui.graphics.Path().apply {
+            moveTo(6f * sx, 8.5f * sy + dy)
+            lineTo(12f * sx, 14.5f * sy + dy)
+            lineTo(18f * sx, 8.5f * sy + dy)
+        }
+        drawPath(head, color = arrowColor, style = stroke)
+        // Bowl below (M4,17 Q12,23 20,17)
+        val bowl = androidx.compose.ui.graphics.Path().apply {
+            moveTo(4f * sx, 17f * sy)
+            quadraticBezierTo(12f * sx, 23f * sy, 20f * sx, 17f * sy)
+        }
+        drawPath(bowl, color = bowlColor, style = stroke)
     }
 }

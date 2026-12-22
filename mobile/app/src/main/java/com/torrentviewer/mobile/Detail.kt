@@ -518,7 +518,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
      */
     // What's downloaded: Play opens a saved copy of the film or an episode rather than streaming it — at once, no data used.
     val savedFiles by Downloads.finished.collectAsState()
-    val savedEps = remember(savedFiles, title.imdb) { Downloads.savedEpisodes(title.imdb) }
+    val savedEps = remember(savedFiles, title.imdb) { Downloads.savedEpisodes(title.imdb) + com.torrentviewer.core.WatchCoverage.externalEpisodes(title.imdb) }
     val savedFilm = remember(savedFiles, title.imdb, title.isSeries) { if (title.isSeries) null else Downloads.copyOf(title.imdb, null) }
 
     /** [f] played from where the title was left (whichever copy played it), or from the start. */
@@ -799,7 +799,19 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                             // The same accent asterisk as Sources' heading, close to its word.
                             // A notch bigger asterisk, and the words a notch under full white (the owner's choice).
                             Lc(L.drawable.lucide_ic_asterisk, Modifier.offset(x = (-4).dp).padding(end = 0.dp), tint = Ink.accent, size = 25.dp)
-                            Text("Episodes", Modifier.weight(1f), style = Type.title.copy(fontWeight = FontWeight.Bold, color = Ink.text.copy(alpha = 0.85f)))
+                            Column(Modifier.weight(1f)) {
+                                Text("Episodes", style = Type.title.copy(fontWeight = FontWeight.Bold, color = Ink.text.copy(alpha = 0.85f)))
+                                val lastDl = remember(savedFiles, savedEps, title.imdb) {
+                                    listOfNotNull(
+                                        com.torrentviewer.core.WatchCoverage.lastDownloaded(title.imdb),
+                                        savedEps.maxWithOrNull(compareBy({ it.season }, { it.episode })),
+                                    ).maxWithOrNull(compareBy({ it.season }, { it.episode }))
+                                }
+                                if (lastDl != null) Text(
+                                    "Last downloaded: S%02dE%02d".format(lastDl.season, lastDl.episode),
+                                    style = Type.meta.copy(color = Ink.download, fontSize = 11.sp),
+                                )
+                            }
                             season?.let { s ->
                                 // The whole season, episode by episode, with filters over what was found.
                                 Tap({ askSeason = s }, shape = RoundedCornerShape(4.dp)) {
@@ -987,7 +999,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
         val everywhere = seasons.sumOf(airedIn)
         // The scope is a choice inside this sheet, not a second sheet or a hidden long-press: it can queue dozens of
         // files, so it should be a thing you see and pick, next to the downloader you're picking anyway.
-        val scopes = if (seasons.size > 1) listOf("Season $s · $here", "All seasons · $everywhere") else emptyList()
+        val scopes = if (seasons.size > 1) listOf("Season $s · $here", "All seasons ${seasons.size} · $everywhere") else emptyList()
         val picked = if (batchAll && seasons.size > 1) seasons else listOf(s)
         DownloadChoice(
             if (batchAll && seasons.size > 1) "All ${seasons.size} seasons · $everywhere episodes, each your preferred ${preferred()} or the nearest found"

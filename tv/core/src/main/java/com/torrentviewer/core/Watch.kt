@@ -336,6 +336,36 @@ class Watch(val engine: TorrentStream) {
     }
 
     /**
+     * Play a video opened from outside WatchHub ("Open with WatchHub" / default Android video player)
+     * directly from its `content://` or `file://` URI, keeping full anti-skip 3/4 watch tracking.
+     */
+    fun playExternalUri(uriString: String, displayName: String, from: Title? = null, size: Long = 0L) = AppScope.launch {
+        gen++
+        source = null
+        val stored = StoredFile(0, displayName, size, true, false, uriString)
+        val target = History.put(
+            Item(
+                uri = uriString, title = displayName, at = System.currentTimeMillis(), torrentName = displayName,
+                files = listOf(stored), lastFileIndex = 0, imdb = from?.imdb, kind = from?.kind,
+                poster = from?.poster, backdrop = from?.backdrop, titleName = displayName,
+            ),
+        )
+        title = from
+        item = target
+        target.imdb?.let { id -> launch { Meta.title(id, target.kind ?: "movie")?.let { if (item?.uri == target.uri) title = it } } }
+        val local = TorrentMeta(displayName, listOf(TorrentFile(0, uriString, displayName, size, true, false)))
+        meta = local
+        playingIndex = 0
+        runCatching { carried(uriString, local, 0) }
+        via = null
+        torboxIndexed = false
+        engine.progress.value = null
+        engine.ready.value = Ready(uriString, displayName, emptyList())
+        playId++
+        phase = Phase.PLAYING
+    }
+
+    /**
      * A link that plays as it is — an addon's debrid stream, a file on the viewer's own server:
      * one file, no torrent, so the engine only has to let go of whatever it was streaming.
      */
@@ -548,9 +578,14 @@ class Watch(val engine: TorrentStream) {
     fun savePosition(seconds: Double) {
         val at = item ?: return
         val duration = History.find(at.uri)?.durations?.get(playingIndex) ?: 0.0
+        // Record continuous playback segments so skipping/scrubbing straight to the end never marks Watched.
+        val covered = if (duration > 0.0) {
+            val ep = if (at.kind == "movie") null else playingEp(at)
+            WatchCoverage.record(at, ep, seconds, duration)
+        } else 0.0
         // Nothing on disk to measure when it streams from a link.
         History.setPosition(at.uri, playingIndex, seconds, if (via != null || source == null) -1.0 else playheadRatio(engine.readRatio(), aheadSeconds, duration))
-        markWatched(at, seconds)
+        markWatched(at, seconds, covered)
     }
 
     /** How far past the picture the player has read, as it last said. */
@@ -586,10 +621,11 @@ class Watch(val engine: TorrentStream) {
     private var marked = -1
 
     /** [WATCHED_AT] in is watched: the credits are not worth waiting for. */
-    private fun markWatched(at: Item, seconds: Double) {
+    private fun markWatched(at: Item, seconds: Double, covered: Double = 0.0) {
         if (marked == playId) return
         val of = History.find(at.uri)?.durations?.get(playingIndex) ?: return
-        if (of <= 0 || seconds / of < WATCHED_AT) return
+        // Require genuinely watched coverage >= WATCHED_AT (75%), preventing seek/skip false positives.
+        if (of <= 0 || covered < WATCHED_AT) return
         marked = playId
         val ep = if (at.kind == "movie") null else playingEp(at) ?: return
         Stremio.watched(at, ep?.season, ep?.episode)
@@ -607,6 +643,7 @@ class Watch(val engine: TorrentStream) {
     fun exit() {
         fallbacks = emptyList()
         pauseOnStremio()
+        WatchCoverage.resetSession()
         gen++
         phase = Phase.IDLE
         item = null

@@ -500,7 +500,7 @@ private fun ShowGroup(episodes: List<Finished>, onPlay: (Finished) -> Unit, onSt
                     Text(first.label.substringBefore(" · "), Modifier.basicMarquee(), style = Type.label.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
                     Text("${episodes.size} episodes  ·  ${bytes(episodes.sumOf { it.size })}", Modifier.padding(top = 2.dp), style = Type.meta.copy(fontSize = 12.sp))
                 }
-                Lc(if (open) R.drawable.ic_chevron_up_thin else R.drawable.ic_chevron_down_thin, Modifier.padding(8.dp), tint = Ink.muted, size = 28.dp)
+                Lc(if (open) R.drawable.ic_chevron_up_thin else R.drawable.ic_chevron_down_thin, Modifier.padding(8.dp), tint = Ink.muted, size = 30.dp)
             }
         }
         if (open) Column(Modifier.padding(top = 8.dp)) {
@@ -517,7 +517,7 @@ private fun ShowGroup(episodes: List<Finished>, onPlay: (Finished) -> Unit, onSt
                             Row(Modifier.padding(vertical = 6.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(sLabel, Modifier.weight(1f), style = Type.label.copy(color = Ink.accent, fontWeight = FontWeight.SemiBold))
                                 Text("${list.size} ep  ·  ${bytes(list.sumOf { it.size })}", style = Type.meta.copy(color = Ink.faint, fontSize = 11.sp))
-                                Lc(if (sOpen) R.drawable.ic_chevron_up_thin else R.drawable.ic_chevron_down_thin, Modifier.padding(start = 6.dp), tint = Ink.muted, size = 20.dp)
+                                Lc(if (sOpen) R.drawable.ic_chevron_up_thin else R.drawable.ic_chevron_down_thin, Modifier.padding(start = 6.dp), tint = Ink.muted, size = 30.dp)
                             }
                         }
                         if (sOpen) list.forEach { f -> FinishedRow(f, f.label.substringAfter(" · "), poster = false, { onPlay(f) }, { onDelete(f) }, onStory = storyOf(f, onStory), onOptions = { onOptions(f) }) }
@@ -735,7 +735,7 @@ private fun SeasonGroup(
                         Modifier.padding(end = 6.dp),
                         style = Type.meta.copy(fontSize = 12.sp, color = if (chosen.isNotEmpty() && saved == chosen.size) Ink.good else Ink.faint),
                     )
-                    Lc(if (expanded) R.drawable.ic_chevron_up_thin else R.drawable.ic_chevron_down_thin, tint = Ink.muted, size = 26.dp)
+                    Lc(if (expanded) R.drawable.ic_chevron_up_thin else R.drawable.ic_chevron_down_thin, tint = Ink.muted, size = 30.dp)
                 }
             }
         }
@@ -855,7 +855,7 @@ private fun ActiveFolderGroup(
                     Text(title, Modifier.basicMarquee(), style = Type.label.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
                     Text("${rows.size} episodes  ·  $statusText", Modifier.padding(top = 2.dp), style = Type.meta.copy(fontSize = 12.sp, color = Ink.muted))
                 }
-                Lc(if (open) R.drawable.ic_chevron_up_thin else R.drawable.ic_chevron_down_thin, Modifier.padding(8.dp), tint = Ink.muted, size = 26.dp)
+                Lc(if (open) R.drawable.ic_chevron_up_thin else R.drawable.ic_chevron_down_thin, Modifier.padding(8.dp), tint = Ink.muted, size = 30.dp)
             }
         }
         if (open) {

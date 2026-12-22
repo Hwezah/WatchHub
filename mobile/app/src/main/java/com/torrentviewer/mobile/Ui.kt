@@ -1023,7 +1023,7 @@ fun Toggle(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = M
         when {
             whiteAccent -> Color.Black
             checked -> Ink.accent
-            else -> Ink.text.copy(alpha = if (Ink.isDark) 0.18f else 0.24f)
+            else -> if (Ink.isDark) Ink.text.copy(alpha = 0.18f) else Color.Black
         },
         tween(160),
         label = "track",

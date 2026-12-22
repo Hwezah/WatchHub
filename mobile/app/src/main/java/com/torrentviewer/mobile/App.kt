@@ -435,6 +435,10 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
             sendAll = uri.getQueryParameter("all") == "1"
             return@LaunchedEffect
         }
+        if (LocalWatchTracker.isVideoUri(context, uri)) {
+            LocalWatchTracker.openExternalVideo(context, watch, uri)
+            return@LaunchedEffect
+        }
         if (!isTorrentSource(raw)) {
             // A web page shared to WatchHub (Instagram, TikTok, a browser): a site yt-dlp knows gets its grab sheet
             // straight away; any other page opens in the Browser, where its video is grabbed and a login can be made.
@@ -1058,13 +1062,18 @@ private fun Modifier.evenShadow(cornerDp: Float?, dark: Boolean): Modifier =
 private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifier, haze: dev.chrisbanes.haze.HazeState? = null, allTabs: Boolean, combineWeb: Boolean, capsule: Boolean = false, split: Boolean = false) {
     // Dark: near pitch black, a breath above the page's own black, its parts toned down to match (the owner's choice:
     // dark, muted, nothing that clashes with the pages behind). Light: as it was.
-    val swapDark = Ink.isDark && NavActive.style != "Accent"
+    val swap = NavActive.style != "Accent"
     val face = when {
-        swapDark -> NavActive.fill.compositeOver(NAV_DARK)
+        swap && Ink.isDark -> Color(0xFF171717)
+        swap && !Ink.isDark -> NavActive.fill.compositeOver(Ink.surface2)
         Ink.isDark -> NAV_DARK
         else -> Ink.surface2
     }
-    val activeFill = if (swapDark) NAV_DARK else NavActive.fill
+    val activeFill = when {
+        swap && Ink.isDark -> NAV_DARK
+        swap && !Ink.isDark -> Ink.surface2
+        else -> NavActive.fill
+    }
     // A very faint edge in the colour of the line between its rows (the owner's choice).
     val edge = Ink.text.copy(alpha = if (Ink.isDark) 0.05f else 0.08f)
     // The compact six in one squircle row is the default; "Show every tab" brings back the two-row panel below.
@@ -1141,7 +1150,7 @@ private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifie
 @Composable
 private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, haze: dev.chrisbanes.haze.HazeState?, face: Color, activeFill: Color, edge: Color, combineWeb: Boolean, capsule: Boolean = false, split: Boolean = false) {
     if (split) {
-        val barHeight = 72.dp
+        val barHeight = 66.dp
         val bgMod: Modifier = when {
             NavGlass.glass && haze != null -> Modifier.hazeEffect(
                 haze,
@@ -1175,7 +1184,7 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
                             Box(
                                 Modifier.clip(RoundedCornerShape(50)).background(if (on) activeFill else Color.Transparent)
                                     .then(if (on && NavActive.style != "Accent") Modifier.grain() else Modifier)
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
                                 contentAlignment = Alignment.Center,
                             ) { Lc(t.icon, tint = if (on) NavActive.tint else Ink.muted, size = when (t) { Tab.YOUTUBE -> 28.dp; Tab.HOME -> 27.dp; else -> 25.dp }) }
                         }
@@ -1220,7 +1229,7 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
                 },
             )
             // Same generous height; slightly wider horizontal padding in capsule mode.
-            .padding(horizontal = if (capsule) 16.dp else 12.dp, vertical = if (capsule) 18.dp else 12.dp),
+            .padding(horizontal = if (capsule) 16.dp else 12.dp, vertical = if (capsule) 14.dp else 12.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             navTabs(false, combineWeb).forEach { t ->
@@ -1241,7 +1250,7 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
                                 // The chosen tab's filled indicator, rounded to match the bar shape.
                                 Modifier.clip(activeShape).background(if (on) activeFill else Color.Transparent)
                                     .then(if (on && NavActive.style != "Accent") Modifier.grain() else Modifier)
-                                    .padding(horizontal = if (capsule) 14.dp else 12.dp, vertical = if (capsule) 10.dp else 9.dp),
+                                    .padding(horizontal = if (capsule) 14.dp else 12.dp, vertical = if (capsule) 8.dp else 9.dp),
                                 contentAlignment = Alignment.Center,
                             ) { Lc(t.icon, tint = if (on) NavActive.tint else Ink.muted, size = when (t) { Tab.YOUTUBE -> 28.dp; Tab.HOME -> 27.dp; else -> 25.dp }) }
                         }
