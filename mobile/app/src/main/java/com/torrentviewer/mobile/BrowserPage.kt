@@ -56,7 +56,9 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.viewinterop.AndroidView
 import com.torrentviewer.core.Ink
 import com.torrentviewer.core.Lc
+import com.torrentviewer.core.Spinner
 import com.torrentviewer.core.Type
+import com.torrentviewer.core.Watch
 import com.torrentviewer.core.grain
 import com.composables.icons.lucide.R as L
 
