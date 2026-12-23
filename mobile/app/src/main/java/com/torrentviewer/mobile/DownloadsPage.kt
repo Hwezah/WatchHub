@@ -346,8 +346,12 @@ fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, showHeader: Boolean = t
         FinishedOptionsSheet(
             f,
             onPlay = {
-                val from = f.imdb?.let { Title(it, f.kind ?: "movie", f.label.substringBefore(" · "), poster = f.poster) }
-                watch.playFile(f.path, f.label, from, f.poster)
+                if (canPlayFinished(f)) {
+                    val from = f.imdb?.let { Title(it, f.kind ?: "movie", f.label.substringBefore(" · "), poster = f.poster) }
+                    watch.playFile(f.path, f.label, from, f.poster)
+                } else {
+                    openExternalFile(context, f.file, f.label)
+                }
             },
             onDelete = { deleting = f },
             onDismiss = { finishedOptions = null },
@@ -451,32 +455,22 @@ private fun FilmBadge(icon: Int = L.drawable.lucide_ic_film) {
     }
 }
 
-/** Punchy neon-green circular progress ring (no percentage text inside), replacing stripes on active downloads. */
+/** Crisp neon-green circular progress ring (no percentage text or glow halo), replacing stripes on active downloads. */
 @Composable
-private fun ProgressRing(ratio: Float, failed: Boolean = false, resolving: Boolean = false, size: Dp = 36.dp) {
+private fun ProgressRing(ratio: Float, failed: Boolean = false, resolving: Boolean = false, size: Dp = 28.dp) {
     val clamped = ratio.coerceIn(0f, 1f)
     val sweep = when {
         clamped > 0f -> 360f * clamped
         resolving -> 45f
         else -> 0f
     }
-    val trackColor = Ink.text.copy(alpha = 0.10f)
-    val glowColor = if (failed) Ink.danger.copy(alpha = 0.24f) else Color(0xFF1CFF97).copy(alpha = 0.26f)
-    val brush = if (failed) {
-        androidx.compose.ui.graphics.SolidColor(Ink.danger)
-    } else {
-        androidx.compose.ui.graphics.Brush.sweepGradient(
-            0f to Color(0xFF009A5E),
-            0.5f to Color(0xFF00E676),
-            1f to Color(0xFF2EFFA4),
-        )
-    }
+    val trackColor = Ink.text.copy(alpha = 0.11f)
+    val arcColor = if (failed) Ink.danger else Color(0xFF00F07A)
     Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
         androidx.compose.foundation.Canvas(Modifier.size(size)) {
-            val strokePx = 4.6.dp.toPx()
-            val glowPx = 9.0.dp.toPx()
-            val inset = glowPx / 2f
-            val arcSize = androidx.compose.ui.geometry.Size(this.size.width - glowPx, this.size.height - glowPx)
+            val strokePx = 3.0.dp.toPx()
+            val inset = strokePx / 2f
+            val arcSize = androidx.compose.ui.geometry.Size(this.size.width - strokePx, this.size.height - strokePx)
             val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
             // Background track
             drawArc(
@@ -489,19 +483,9 @@ private fun ProgressRing(ratio: Float, failed: Boolean = false, resolving: Boole
                 style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokePx, cap = androidx.compose.ui.graphics.StrokeCap.Round),
             )
             if (sweep > 0f) {
-                // Soft neon outer glow
+                // Crisp punchy green arc (no outer halo layer)
                 drawArc(
-                    color = glowColor,
-                    startAngle = -90f,
-                    sweepAngle = sweep,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = glowPx, cap = androidx.compose.ui.graphics.StrokeCap.Round),
-                )
-                // Crisp punchy ring arc
-                drawArc(
-                    brush = brush,
+                    color = arcColor,
                     startAngle = -90f,
                     sweepAngle = sweep,
                     useCenter = false,
