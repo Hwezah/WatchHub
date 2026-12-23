@@ -46,6 +46,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.torrentviewer.core.Artwork
@@ -729,7 +730,7 @@ private fun ActiveRow(row: LiveDownload, onPause: () -> Unit, onResume: () -> Un
         }
         }
         if (showDivider) Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 16.dp).height(0.5.dp).background(Ink.text.copy(alpha = 0.08f))
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.5.dp).background(Ink.text.copy(alpha = 0.08f))
         )
     }
 }
