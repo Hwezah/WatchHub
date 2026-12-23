@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -79,6 +80,7 @@ import com.torrentviewer.core.Ink
 import com.torrentviewer.core.LANGS
 import com.torrentviewer.core.langName
 import com.torrentviewer.core.grain
+import com.torrentviewer.core.posterGradient
 import com.torrentviewer.core.Lc
 import com.torrentviewer.core.Meta
 import com.torrentviewer.core.NewEpisodes
@@ -877,7 +879,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                     )
                 }
             } else {
-                sources(title, episode, kept, shown, busy, quality, { quality = it }, Modifier.widthIn(max = 720.dp), hiddenFew = hiddenFew, onShowFew = { showFew = true }, hiddenLeft = hiddenLeft, onShowLeft = { showLeft = true }, language = searchLang()?.name, onDownload = { downloadFor = it to null }, onMore = { actions = it to null }, onReload = { reloadSources(episode) }, onLoad = { findSources(episode) }, activeUri = watch.item?.uri, settling = !episodesChecked) { hit -> if (com.torrentviewer.core.downloadOnly(hit)) downloadFor = hit to null else watch.stream(hit, title, among = kept.orEmpty()) }
+                sources(title, episode, kept, shown, busy, quality, { quality = it }, Modifier.widthIn(max = 720.dp), hiddenFew = hiddenFew, onShowFew = { showFew = true }, hiddenLeft = hiddenLeft, onShowLeft = { showLeft = true }, language = searchLang()?.name, onDownload = { downloadFor = it to null }, onMore = { actions = it to null }, onReload = { reloadSources(episode) }, onLoad = { findSources(episode) }, activeUri = watch.item?.uri, joined = settingsNow.joinedSources, settling = !episodesChecked) { hit -> if (com.torrentviewer.core.downloadOnly(hit)) downloadFor = hit to null else watch.stream(hit, title, among = kept.orEmpty()) }
             }
         }
         }
@@ -923,7 +925,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
             val epList = rememberLazyListState()
             androidx.compose.runtime.CompositionLocalProvider(LocalRowsScrolling provides epList.isScrollInProgress) {
             LazyColumn(state = epList) {
-                sources(title, ep, keptShown, shown, busy, quality, { quality = it }, Modifier, heading = false, hiddenFew = hiddenFew, onShowFew = { showFew = true }, hiddenLeft = hiddenLeft, onShowLeft = { showLeft = true }, resNote = resNote, language = searchLang()?.name, onDownload = { hit -> downloadFor = hit to ep }, onMore = { actions = it to ep }, onReload = { reloadSources(ep) }, activeUri = watch.item?.uri) { hit ->
+                sources(title, ep, keptShown, shown, busy, quality, { quality = it }, Modifier, heading = false, hiddenFew = hiddenFew, onShowFew = { showFew = true }, hiddenLeft = hiddenLeft, onShowLeft = { showLeft = true }, resNote = resNote, language = searchLang()?.name, onDownload = { hit -> downloadFor = hit to ep }, onMore = { actions = it to ep }, onReload = { reloadSources(ep) }, activeUri = watch.item?.uri, joined = settingsNow.joinedSources) { hit ->
                     sheet = false
                     if (com.torrentviewer.core.downloadOnly(hit)) downloadFor = hit to ep
                     else watch.stream(hit, title, ep?.let { episodeTag(it.season, it.episode) }, ep, among = kept.orEmpty())
@@ -944,7 +946,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
             val dlList = rememberLazyListState()
             androidx.compose.runtime.CompositionLocalProvider(LocalRowsScrolling provides dlList.isScrollInProgress) {
             LazyColumn(state = dlList) {
-                sources(title, ep, keptShown, shown, busy, quality, { quality = it }, Modifier, heading = false, hiddenFew = hiddenFew, onShowFew = { showFew = true }, hiddenLeft = hiddenLeft, onShowLeft = { showLeft = true }, resNote = resNote, language = searchLang()?.name, activeUri = watch.item?.uri, onDownload = { hit ->
+                sources(title, ep, keptShown, shown, busy, quality, { quality = it }, Modifier, heading = false, hiddenFew = hiddenFew, onShowFew = { showFew = true }, hiddenLeft = hiddenLeft, onShowLeft = { showLeft = true }, resNote = resNote, language = searchLang()?.name, activeUri = watch.item?.uri, joined = settingsNow.joinedSources, onDownload = { hit ->
                     downloadSheet = false
                     keep(hit, ep)
                 }) { hit ->
@@ -1100,9 +1102,23 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                     else "No season $s pack in ${langName(lang)} — change the language and try again, or download the episodes one by one.",
 Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
                 else -> LazyColumn {
-                    items(packs.distinctBy { it.id }.take(MAX_SOURCES), key = { "pack-" + it.id }) { hit ->
+                    val packList = packs.distinctBy { it.id }.take(MAX_SOURCES)
+                    val joined = settingsNow.joinedSources
+                    itemsIndexed(packList, key = { _, it -> "pack-" + it.id }) { idx, hit ->
+                        val shape = when {
+                            !joined || packList.size == 1 -> RoundedCornerShape(5.dp)
+                            idx == 0 -> RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp)
+                            idx == packList.lastIndex -> RoundedCornerShape(bottomStart = 5.dp, bottomEnd = 5.dp)
+                            else -> androidx.compose.ui.graphics.RectangleShape
+                        }
                         // Under the pack's own name, not the one episode file the addon pointed into it.
-                        Source(hit.copy(name = hit.release), Modifier.padding(start = EDGE, end = EDGE, bottom = 8.dp), onDownload = { keepSeason(hit, s) }) { keepSeason(hit, s) }
+                        Source(
+                            hit.copy(name = hit.release),
+                            Modifier.padding(start = EDGE, end = EDGE, bottom = if (joined) 0.dp else 8.dp),
+                            onDownload = { keepSeason(hit, s) },
+                            shape = shape,
+                            showDivider = joined && idx < packList.lastIndex,
+                        ) { keepSeason(hit, s) }
                     }
                 }
             }
@@ -1319,6 +1335,7 @@ private fun LazyListScope.sources(
     resNote: String? = null,
     /** The uri of the release playing right now, so its row shows green as the active one; null when nothing plays. */
     activeUri: String? = null,
+    joined: Boolean = com.torrentviewer.core.SettingsStore.value.value.joinedSources,
     /**
      * The title's own details are still coming in, so the search hasn't begun yet. Opened from a genre row the page
      * is cold — Cinemeta, then TMDB's episode list — and for that second or two this section read "Choose an episode"
@@ -1333,7 +1350,7 @@ private fun LazyListScope.sources(
     val head: @Composable () -> Unit = {
         // In the sheet: the sheet's own face and grain, so the pills and the loader read as part of its heading, not a
         // grey slab over the results (the owner's choice).
-        Column(modifier.then(if (heading) Modifier else Modifier.fillMaxWidth().background(SHEET_FACE).grain()).padding(start = EDGE, end = EDGE, top = if (heading) 26.dp else 4.dp)) {
+        Column(modifier.then(if (heading) Modifier else Modifier.fillMaxWidth().background(SHEET_FACE).posterGradient().grain()).padding(start = EDGE, end = EDGE, top = if (heading) 26.dp else 4.dp)) {
             // The heading, and at its far right a green reload: these links' tokens expire within minutes.
             if (heading) Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 // An accent asterisk before the word, as the mirrors list marks its links (the owner's choice).
@@ -1455,10 +1472,16 @@ private fun LazyListScope.sources(
     // One row per file: the same file from several sites, servers or addons folded together (the owner's choice), the
     // trusted site's copy shown; the others stay in Play mirror and Download mirror.
     val folded = com.torrentviewer.core.foldCopies(shown.take(MAX_SOURCES)) { trustRank(it) }
-    items(folded, key = { "src-" + it.first.id }) { (hit, copies) ->
+    itemsIndexed(folded, key = { _, pair -> "src-" + pair.first.id }) { idx, (hit, copies) ->
+        val shape = when {
+            !joined || folded.size == 1 -> RoundedCornerShape(5.dp)
+            idx == 0 -> RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp)
+            idx == folded.lastIndex -> RoundedCornerShape(bottomStart = 5.dp, bottomEnd = 5.dp)
+            else -> androidx.compose.ui.graphics.RectangleShape
+        }
         Source(
             hit,
-            modifier.padding(start = EDGE, end = EDGE, bottom = 8.dp),
+            modifier.padding(start = EDGE, end = EDGE, bottom = if (joined) 0.dp else 8.dp),
             runtimeSeconds(title.runtime),
             onDownload = { onDownload(hit) },
             onMore = onMore?.let { more -> { more(hit) } },
@@ -1468,6 +1491,8 @@ private fun LazyListScope.sources(
             onMirrorDownload = onDownload,
             onMirrorMore = onMore,
             active = activeUri != null && hit.uri == activeUri,
+            shape = shape,
+            showDivider = joined && idx < folded.lastIndex,
         ) { onPlay(hit) }
     }
 }
@@ -1660,6 +1685,8 @@ fun Source(
     onMirrorDownload: ((Hit) -> Unit)? = null,
     onMirrorMore: ((Hit) -> Unit)? = null,
     active: Boolean = false,
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(5.dp),
+    showDivider: Boolean = false,
     onClick: () -> Unit,
 ) {
     var expanded by remember(hit.id) { mutableStateOf(false) }
@@ -1676,7 +1703,7 @@ fun Source(
         Health.WEAK -> Ink.warn
         Health.DEAD -> Ink.danger
     }
-    Tap(onClick, modifier.fillMaxWidth(), RoundedCornerShape(5.dp), onLongClick = onMore) { pressed ->
+    Tap(onClick, modifier.fillMaxWidth(), shape, onLongClick = onMore) { pressed ->
         val scrolling = LocalRowsScrolling.current
         val isSingleFile = hit.fileIdx != null || com.torrentviewer.core.parseEpisode(hit.name) != null
         val showCompleteIcon = hit.scope == Scope.COMPLETE && !isSingleFile
@@ -1729,9 +1756,9 @@ fun Source(
             }
         }
         val cardMod = Modifier.fillMaxWidth().then(when {
-            pressed -> Modifier.background(Ink.surface2)
-            active -> Modifier.background(Ink.good.copy(alpha = 0.14f), RoundedCornerShape(5.dp))
-            else -> Modifier.frosted(RoundedCornerShape(5.dp), CARD_FACE)
+            pressed -> Modifier.background(Ink.surface2, shape)
+            active -> Modifier.background(Ink.good.copy(alpha = 0.14f), shape)
+            else -> Modifier.frosted(shape, CARD_FACE)
         })
         if (isPortraitPhone()) {
             // Mobile portrait: 2 compact rows.
@@ -1834,7 +1861,7 @@ fun Source(
                                         .background(if (mPressed) Ink.surface2 else Color.Transparent),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Box(Modifier.width(3.dp).fillMaxHeight().background(pipeColor))
+                                    Box(Modifier.width(3.dp).fillMaxHeight().background(Ink.accent))
                                     Column(Modifier.weight(1f).padding(top = 6.dp, bottom = 4.dp)) {
                                         Box(Modifier.fillMaxWidth().padding(start = 11.dp, end = 10.dp)) {
                                             Text(
@@ -1900,6 +1927,9 @@ fun Source(
             if (onDownload != null && canSave(hit)) Tap(onDownload, Modifier.padding(start = 4.dp), CircleShape) { Lc(R.drawable.ic_download, Modifier.padding(8.dp), tint = Ink.accent, size = 20.dp) }
             if (onMore != null) Tap(onMore, Modifier.padding(start = 2.dp), CircleShape) { Lc(L.drawable.lucide_ic_ellipsis_vertical, Modifier.padding(8.dp), tint = Ink.muted, size = 20.dp) }
         }
+        if (showDivider) Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 14.dp).height(0.5.dp).background(Ink.text.copy(alpha = 0.08f))
+        )
     }
 }
 

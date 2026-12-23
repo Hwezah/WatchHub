@@ -113,6 +113,7 @@ import com.torrentviewer.core.Ink
 import com.torrentviewer.core.accentGlow
 import com.torrentviewer.core.glow
 import com.torrentviewer.core.grain
+import com.torrentviewer.core.posterGradient
 import com.torrentviewer.core.Lc
 import com.torrentviewer.core.Motion
 import com.torrentviewer.core.ImdbMark
@@ -709,7 +710,7 @@ fun BottomSheet(
                     .graphicsLayer { translationY = offset }
                     .nestedScroll(pull)
                     // Frosted, as the tab bar: its colour with the app's grain (the owner's choice).
-                    .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)).background(SHEET_FACE).grain()
+                    .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)).background(SHEET_FACE).then(if (LocalSheetGradient.current) Modifier.posterGradient() else Modifier).grain()
                     // Taps on the sheet stay on the sheet.
                     .clickable(remember { MutableInteractionSource() }, indication = null) {}
                     .then(if (NavBar.docked) Modifier else Modifier.navigationBarsPadding()).padding(bottom = if (NavBar.docked) 0.dp else 10.dp),
@@ -1166,6 +1167,8 @@ val QUIET_FILL: Color
     get() = if (Ink.isDark) Ink.text.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.72f)
 
 /** Sheets' face: the tab bar's colour — a shade lighter than the page in the dark theme, a near-white tint in the light. */
+val LocalSheetGradient = androidx.compose.runtime.compositionLocalOf { true }
+
 val SHEET_FACE: Color
     // A shade apart from the tab bar's (the owner's choice: the two must read apart), still frosted.
     get() = if (Ink.isDark) Ink.surface else androidx.compose.ui.graphics.lerp(Ink.bg, Color.White, 0.9f)

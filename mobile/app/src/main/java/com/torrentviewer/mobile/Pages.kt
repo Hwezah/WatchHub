@@ -398,10 +398,58 @@ fun SearchScreen(watch: Watch, onOpen: (Title) -> Unit) {
                     Text("Recent searches", Modifier.weight(1f), style = Type.title.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold))
                     Tap({ recents = Searches.clear() }, shape = PILL) { Text("Clear", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = Type.meta) }
                 }
-                // Not bunched to the left: each wrapped row stretches its chips to fill the full width,
-                // so the recents read as a justified mosaic (the owner's choice) rather than a ragged column.
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    recents.forEach { r -> Chip(r, false, onClick = { query = r }, icon = L.drawable.lucide_ic_history) }
+                // Full-width (100% justified) collage: packs chips into rows by natural width, then expands
+                // every row flush left-to-right so there are no jagged gaps.
+                androidx.compose.ui.layout.Layout(
+                    modifier = Modifier.fillMaxWidth(),
+                    content = {
+                        recents.forEach { r -> Chip(r, false, onClick = { query = r }, icon = L.drawable.lucide_ic_history, wide = true) }
+                    },
+                ) { measurables, constraints ->
+                    val hGap = 8.dp.roundToPx()
+                    val vGap = 8.dp.roundToPx()
+                    val maxW = constraints.maxWidth
+                    data class Entry(val m: androidx.compose.ui.layout.Measurable, val w: Int)
+                    val rows = mutableListOf<MutableList<Entry>>()
+                    var cur = mutableListOf<Entry>()
+                    var curW = 0
+                    for (m in measurables) {
+                        val natW = m.maxIntrinsicWidth(constraints.maxHeight).coerceIn(1, maxW)
+                        val needed = if (cur.isEmpty()) natW else curW + hGap + natW
+                        if (cur.isNotEmpty() && needed > maxW) {
+                            rows.add(cur)
+                            cur = mutableListOf()
+                            curW = 0
+                        }
+                        curW = if (cur.isEmpty()) natW else curW + hGap + natW
+                        cur.add(Entry(m, natW))
+                    }
+                    if (cur.isNotEmpty()) rows.add(cur)
+                    val placedRows = rows.map { row ->
+                        val gapsW = hGap * (row.size - 1)
+                        val sumNat = row.sumOf { it.w }
+                        val extra = (maxW - gapsW - sumNat).coerceAtLeast(0)
+                        val share = extra / row.size
+                        var rem = extra - share * row.size
+                        row.map { e ->
+                            val add = share + if (rem > 0) { rem--; 1 } else 0
+                            e.m.measure(androidx.compose.ui.unit.Constraints.fixedWidth((e.w + add).coerceIn(1, maxW)))
+                        }
+                    }
+                    val totalH = placedRows.sumOf { row -> row.maxOfOrNull { it.height } ?: 0 } +
+                        (placedRows.size - 1).coerceAtLeast(0) * vGap
+                    layout(maxW, totalH) {
+                        var y = 0
+                        for (row in placedRows) {
+                            var x = 0
+                            val rowH = row.maxOfOrNull { it.height } ?: 0
+                            for (p in row) {
+                                p.placeRelative(x, y)
+                                x += p.width + hGap
+                            }
+                            y += rowH + vGap
+                        }
+                    }
                 }
             }
         }
@@ -1731,12 +1779,33 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
             set(settings.copy(bgGradient = if (on) com.torrentviewer.core.BG_GRADIENTS.first() else ""))
         }
         if (settings.bgGradient.isNotEmpty()) Row(
-            Modifier.fillMaxWidth().padding(horizontal = EDGE).padding(bottom = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = EDGE).padding(bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             com.torrentviewer.core.BG_GRADIENTS.forEach { preset ->
-                Chip(preset, settings.bgGradient == preset, onClick = { set(settings.copy(bgGradient = preset)) })
+                val on = settings.bgGradient == preset
+                val swatch = com.torrentviewer.core.bgGradientSwatch(preset) ?: listOf(Ink.accent, Ink.accent)
+                Tap({ set(settings.copy(bgGradient = preset)) }, shape = CircleShape) {
+                    Box(
+                        Modifier.size(38.dp).border(2.dp, if (on) Ink.text else Color.Transparent, CircleShape).padding(4.dp)
+                            .background(androidx.compose.ui.graphics.Brush.linearGradient(swatch), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (on) Lc(
+                            L.drawable.lucide_ic_check,
+                            tint = if (preset == "Tropical" || preset == "Solar") Color(0xFF141414) else Color.White,
+                            size = 16.dp,
+                        )
+                    }
+                }
             }
+        }
+
+        ToggleSection("Joined cards", "Remove gaps between source and download cards so they flow together as one continuous sheet.", settings.joinedSources,
+            info = "When turned on, source and download cards sit flush against each other with a thin hairline divider instead of separate floating blocks.",
+        ) {
+            set(settings.copy(joinedSources = it))
         }
 
         Section("Button Colour", "Play, Watch and the app's other main buttons and highlights: ${settings.accent}.",

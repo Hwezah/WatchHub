@@ -101,6 +101,7 @@ import com.torrentviewer.core.COLOURS
 import com.torrentviewer.core.History
 import com.torrentviewer.core.Ink
 import com.torrentviewer.core.grain
+import com.torrentviewer.core.posterGradient
 import com.torrentviewer.core.Item
 import com.torrentviewer.core.Kv
 import com.torrentviewer.core.Lc
@@ -534,7 +535,7 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
                     val stack = stacks.getOrPut(t) { mutableStateListOf() }
                     val active = t == tab
                     // The Browser's tab without the fade: a web page drawn half-faded (in a layer of its own) flickers.
-                    Layer(shown = active && stack.isEmpty(), z = if (active) 1f else 0f, fade = t != Tab.BROWSER) {
+                    Layer(shown = active && stack.isEmpty(), z = if (active) 1f else 0f, fade = t != Tab.BROWSER, gradient = t != Tab.SETTINGS && t != Tab.BROWSER) {
                         CompositionLocalProvider(LocalShown provides (active && stack.isEmpty())) {
                             holder.SaveableStateProvider(t.name) {
                                 when (t) {
@@ -546,13 +547,13 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
                                     Tab.FILES -> FilesScreen(watch)
                                     Tab.YOUTUBE -> TubeScreen(watch)
                                     // Behind the code too (the owner's choice): however the tab is reached, a link sent to it included.
-                                    Tab.BROWSER -> Box(Modifier.fillMaxSize()) {
+                                    Tab.BROWSER -> androidx.compose.runtime.CompositionLocalProvider(LocalSheetGradient provides false) { Box(Modifier.fillMaxSize()) {
                                         // The page stays where it is under the lock, only covered: taken off the screen and
                                         // put back on unlock, a WebView came back blank (the owner caught it).
                                         BrowserScreen()
                                         // A link Shared in to grab shows through the lock ([FilesLock.shareBypass]); anything else waits for the code.
                                         if (FilesLock.needed() && !FilesLock.shareBypass) LockedPage(Tab.BROWSER, "The Browser")
-                                    }
+                                    } }
                                 }
                             }
                         }
@@ -561,7 +562,7 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
                         val k = t.name + "/" + keyOf(i, page)
                         key(k) {
                             val top = active && i == stack.lastIndex
-                            Layer(shown = top, z = if (active) 2f + i else 0f, opaque = true) {
+                            Layer(shown = top, z = if (active) 2f + i else 0f, opaque = true, gradient = page is Page.Detail || page is Page.Person || page is Page.Catalog || page is Page.Top || page is Page.WatchOrders || page is Page.WatchOrder) {
                                 CompositionLocalProvider(LocalShown provides top) {
                                     holder.SaveableStateProvider(k) {
                                         when (page) {
@@ -1385,7 +1386,7 @@ private fun Modifier.blockTouches() = pointerInput(Unit) {
 
 /** One screen in the stack: drawn and touchable only when [shown], kept composed (and its state with it) when not. */
 @Composable
-private fun Layer(shown: Boolean, z: Float, opaque: Boolean = false, fade: Boolean = true, content: @Composable () -> Unit) {
+private fun Layer(shown: Boolean, z: Float, opaque: Boolean = false, fade: Boolean = true, gradient: Boolean = false, content: @Composable () -> Unit) {
     val faded by androidx.compose.animation.core.animateFloatAsState(if (shown) 1f else 0f, tween(if (shown) 220 else 120), label = "layer")
     // [fade] off: shown or not at once. A WebView inside a layer being faded is drawn off-screen first, and on many
     // phones that comes out as blank frames — the flicker the owner saw opening the Browser on a page.
@@ -1398,7 +1399,7 @@ private fun Layer(shown: Boolean, z: Float, opaque: Boolean = false, fade: Boole
     Box(
         Modifier.fillMaxSize().zIndex(z)
             .then(if (alpha >= 0.999f) Modifier else Modifier.graphicsLayer { this.alpha = alpha })
-            .then(if (opaque) Modifier.background(Ink.bg).grain() else Modifier)
+            .then(if (opaque) Modifier.background(Ink.bg).then(if (gradient) Modifier.posterGradient() else Modifier).grain() else if (gradient) Modifier.posterGradient() else Modifier)
             .then(if (shown) Modifier else Modifier.blockTouches()),
     ) { content() }
 }

@@ -424,47 +424,51 @@ fun Modifier.glow(colors: List<Color>, cx: Float, cy: Float) = drawBehind {
 }
 
 /** Film grain on a surface, under its content: after `.background(…)`. */
-val BG_GRADIENTS = listOf("Sunset", "Ocean", "Aurora", "Berry")
+val BG_GRADIENTS = listOf("Sunset", "Ocean", "Aurora", "Berry", "Tropical", "Neon", "Solar")
 
-/** Returns the 3 ambient gradient colors (top-left, top-right/mid, lower wash) for a preset and theme. */
-fun bgGradientColors(name: String, dark: Boolean): List<Color>? {
-    val (c1, c2, c3) = when (name) {
-        "Sunset" -> Triple(Color(0xFFFF6B4A), Color(0xFFD946EF), Color(0xFFFFB347))
-        "Ocean" -> Triple(Color(0xFF0EA5E9), Color(0xFF6366F1), Color(0xFF14B8A6))
-        "Aurora" -> Triple(Color(0xFF10B981), Color(0xFF3B82F6), Color(0xFFA855F7))
-        "Berry" -> Triple(Color(0xFFEC4899), Color(0xFF8B5CF6), Color(0xFFF43F5E))
-        else -> return null
-    }
-    val a1 = if (dark) 0.24f else 0.16f
-    val a2 = if (dark) 0.18f else 0.12f
-    val a3 = if (dark) 0.10f else 0.08f
-    return listOf(c1.copy(alpha = a1), c2.copy(alpha = a2), c3.copy(alpha = a3))
+/** Returns the full-opacity 3-colour swatch for a gradient preset (used in settings circles). */
+fun bgGradientSwatch(name: String): List<Color>? = when (name) {
+    "Sunset" -> listOf(Color(0xFFFF5E3A), Color(0xFFE040FB), Color(0xFFFFB800))
+    "Ocean" -> listOf(Color(0xFF00B4FF), Color(0xFF5B5CE6), Color(0xFF00E5B8))
+    "Aurora" -> listOf(Color(0xFF00E676), Color(0xFF2979FF), Color(0xFFB388FF))
+    "Berry" -> listOf(Color(0xFFFF2D87), Color(0xFF7C4DFF), Color(0xFFFF5252))
+    "Tropical" -> listOf(Color(0xFF00F5D4), Color(0xFFFF6D00), Color(0xFFFEE440))
+    "Neon" -> listOf(Color(0xFFFF00A8), Color(0xFF00E5FF), Color(0xFF7B2FF7))
+    "Solar" -> listOf(Color(0xFFFF3D00), Color(0xFFFFEA00), Color(0xFFFF1744))
+    else -> null
 }
 
-/** Film grain (and optional Spotify-style colourful gradient on full-screen page backgrounds). */
-fun Modifier.grain() = if (Ink.plain && Ink.bgGradient.isEmpty()) this else drawBehind {
-    val gName = Ink.bgGradient
-    if (gName.isNotEmpty() && size.height > 520.dp.toPx() && size.width > 260.dp.toPx()) {
-        bgGradientColors(gName, Ink.isDark)?.let { cols ->
-            // Multi-stop vertical fade plus two opposing radial colour glows (Spotify-style ambient wash).
-            drawRect(Brush.verticalGradient(listOf(cols[0], cols[1], Color.Transparent), startY = 0f, endY = size.height * 0.72f))
-            drawRect(
-                Brush.radialGradient(
-                    listOf(cols[0], Color.Transparent),
-                    center = androidx.compose.ui.geometry.Offset(size.width * 0.12f, size.height * 0.08f),
-                    radius = size.maxDimension * 0.65f,
-                ),
-            )
-            drawRect(
-                Brush.radialGradient(
-                    listOf(cols[2], Color.Transparent),
-                    center = androidx.compose.ui.geometry.Offset(size.width * 0.92f, size.height * 0.34f),
-                    radius = size.maxDimension * 0.58f,
-                ),
-            )
-        }
+/** Returns the 3 vibrant ambient gradient colors (top-left, mid, lower wash) for a preset and theme. */
+fun bgGradientColors(name: String, dark: Boolean): List<Color>? {
+    val cols = bgGradientSwatch(name) ?: return null
+    val a1 = if (dark) 0.34f else 0.24f
+    val a2 = if (dark) 0.24f else 0.17f
+    val a3 = if (dark) 0.15f else 0.11f
+    return listOf(cols[0].copy(alpha = a1), cols[1].copy(alpha = a2), cols[2].copy(alpha = a3))
+}
+
+/** Film grain on a surface, under its content: after `.background(…)`. */
+fun Modifier.grain() = if (Ink.plain) this else drawBehind { drawRect(grainBrush) }
+
+/** Spotify-style multi-colour ambient gradient for poster-holding pages only (never Settings or sheets). */
+fun Modifier.posterGradient() = if (Ink.bgGradient.isEmpty()) this else drawBehind {
+    bgGradientColors(Ink.bgGradient, Ink.isDark)?.let { cols ->
+        drawRect(Brush.verticalGradient(listOf(cols[0], cols[1], Color.Transparent), startY = 0f, endY = size.height * 0.72f))
+        drawRect(
+            Brush.radialGradient(
+                listOf(cols[0], Color.Transparent),
+                center = androidx.compose.ui.geometry.Offset(size.width * 0.12f, size.height * 0.08f),
+                radius = size.maxDimension * 0.65f,
+            ),
+        )
+        drawRect(
+            Brush.radialGradient(
+                listOf(cols[2], Color.Transparent),
+                center = androidx.compose.ui.geometry.Offset(size.width * 0.92f, size.height * 0.34f),
+                radius = size.maxDimension * 0.58f,
+            ),
+        )
     }
-    if (!Ink.plain) drawRect(grainBrush)
 }
 
 /** [glow]'s colours for the accent: a deep base, the red itself, and a warm light rising in it. */

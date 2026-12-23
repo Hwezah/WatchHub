@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -112,6 +113,7 @@ private fun downloadLinkJob(hit: Hit, from: Title?, episode: Episode?, foundAt: 
 /** What is downloading, and what is kept on this phone to watch without a connection. */
 @Composable
 fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, header: (@Composable () -> Unit)? = null) {
+    val joined = com.torrentviewer.core.SettingsStore.value.collectAsState().value.joinedSources
     val live by Downloads.live.collectAsState()
     val finished by Downloads.finished.collectAsState()
     var cancelling by remember { mutableStateOf<LiveDownload?>(null) }
@@ -166,11 +168,16 @@ fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, header: (@Composable ()
         // (e.g. "Silo: S01") instead of listing every episode flat at the top.
         val visibleLive = live.asReversed().filter { it.job.uri !in held }
         val liveGroups = visibleLive.groupBy { row -> activeGroupKey(row) }.values.toList()
-        items(liveGroups, key = { g -> if (g.size == 1) "live-" + g.first().job.uri else "grp-" + activeGroupKey(g.first()) }) { group ->
+        itemsIndexed(liveGroups, key = { _, g -> if (g.size == 1) "live-" + g.first().job.uri else "grp-" + activeGroupKey(g.first()) }) { idx, group ->
+            val cardShape = joinedCardShape(joined, idx, liveGroups.size)
+            val cardGap = if (joined) 0.dp else 8.dp
+            val cardDiv = joined && idx < liveGroups.lastIndex
             val renderActive: @Composable (LiveDownload) -> Unit = { row ->
                 val running = row.state != DlState.PAUSED && row.state != DlState.FAILED
+                val inFolder = group.size > 1
                 SwipeRow(
-                    backing = DL_CARD, inset = 8.dp,
+                    backing = if (inFolder) DL_CARD else cardShape,
+                    inset = if (inFolder) 8.dp else cardGap,
                     onRight = { if (running) Downloads.pause(row.job.uri) else if (row.state == DlState.FAILED) Downloads.retry(row.job.uri, byHand = true) else Downloads.resume(row.job.uri) },
                     rightIcon = if (running) R.drawable.ic_pause_bars else L.drawable.lucide_ic_play,
                     rightTint = if (running) Ink.warn else Ink.good,
@@ -190,6 +197,9 @@ fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, header: (@Composable ()
                         onWanted = { index, on -> Downloads.setWanted(row.job.uri, index, on) },
                         onOrder = { Downloads.setOrder(row.job.uri, it) },
                         onOptions = { options = row },
+                        shape = if (inFolder) DL_CARD else cardShape,
+                        bottomGap = if (inFolder) 8.dp else cardGap,
+                        showDivider = !inFolder && cardDiv,
                     )
                 }
             }
@@ -201,6 +211,9 @@ fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, header: (@Composable ()
                     title = activeGroupTitle(group.first()),
                     rows = group,
                     renderRow = renderActive,
+                    shape = cardShape,
+                    bottomGap = cardGap,
+                    showDivider = cardDiv,
                 )
             }
         }
@@ -223,7 +236,10 @@ fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, header: (@Composable ()
         }
         // A show's episodes fold under one card; the most recently finished show first.
         val shows = if (!savedShown) emptyList() else finished.groupBy { it.imdb ?: it.label.substringBefore(" · ") }.values.sortedByDescending { g -> g.maxOf { it.at } }
-        items(shows, key = { "done-" + it.first().path }) { group ->
+        itemsIndexed(shows, key = { _, it -> "done-" + it.first().path }) { idx, group ->
+            val cardShape = joinedCardShape(joined, idx, shows.size)
+            val cardGap = if (joined) 0.dp else 8.dp
+            val cardDiv = joined && idx < shows.lastIndex
             val dlContext = LocalContext.current
             val play: (Finished) -> Unit = { f ->
                 if (canPlayFinished(f)) {
@@ -241,11 +257,11 @@ fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, header: (@Composable ()
                     onRight = { play(f) }, rightIcon = if (canPlayFinished(f)) L.drawable.lucide_ic_play else L.drawable.lucide_ic_external_link, rightTint = Ink.good,
                     onLeft = { val e = Downloads.toBin(f); UndoHold.start("Deleted \"${f.label}\"", undo = { Downloads.restoreFromBin(e) }, commit = { Downloads.eraseBin(e) }) },
                     leftIcon = R.drawable.ic_trash_x, leftTint = Ink.danger,
-                    backing = DL_CARD, inset = 8.dp,
+                    backing = cardShape, inset = cardGap,
                 ) {
-                    FinishedRow(f, f.label, poster = true, { play(f) }, { deleting = f }, onStory = storyOf(f) { story = it }, onOptions = { finishedOptions = f })
+                    FinishedRow(f, f.label, poster = true, { play(f) }, { deleting = f }, onStory = storyOf(f) { story = it }, onOptions = { finishedOptions = f }, shape = cardShape, bottomGap = cardGap, showDivider = cardDiv)
                 }
-            } else ShowGroup(group.sortedBy { it.label }, play, onStory = { story = it }, onOptions = { finishedOptions = it }) { deleting = it }
+            } else ShowGroup(group.sortedBy { it.label }, play, onStory = { story = it }, onOptions = { finishedOptions = it }, shape = cardShape, bottomGap = cardGap, showDivider = cardDiv) { deleting = it }
         }
     }
 
@@ -335,6 +351,13 @@ fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, header: (@Composable ()
 /** Every download card's shape: well rounded, as Grabber's list is (the owner's choice). */
 private val DL_CARD = RoundedCornerShape(14.dp)
 
+private fun joinedCardShape(joined: Boolean, index: Int, count: Int): androidx.compose.ui.graphics.Shape = when {
+    !joined || count <= 1 -> DL_CARD
+    index == 0 -> RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)
+    index == count - 1 -> RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp)
+    else -> androidx.compose.ui.graphics.RectangleShape
+}
+
 
 
 
@@ -410,11 +433,11 @@ private fun FilmBadge(icon: Int = L.drawable.lucide_ic_film) {
 
 /** A saved file: a card of its own ([card]), or a plain line inside its show's card. */
 @Composable
-private fun FinishedRow(f: Finished, name: String, poster: Boolean, onPlay: () -> Unit, onDelete: () -> Unit, onStory: (() -> Unit)? = null, onOptions: (() -> Unit)? = null) {
+private fun FinishedRow(f: Finished, name: String, poster: Boolean, onPlay: () -> Unit, onDelete: () -> Unit, onStory: (() -> Unit)? = null, onOptions: (() -> Unit)? = null, shape: androidx.compose.ui.graphics.Shape = DL_CARD, bottomGap: Dp = 8.dp, showDivider: Boolean = false) {
     val card = poster
-    Tap(onPlay, Modifier.fillMaxWidth().padding(bottom = 8.dp), if (card) DL_CARD else RoundedCornerShape(5.dp), onLongClick = onDelete) {
+    Tap(onPlay, Modifier.fillMaxWidth().padding(bottom = bottomGap), if (card) shape else RoundedCornerShape(5.dp), onLongClick = onDelete) {
         Row(
-            (if (card) Modifier.frosted(DL_CARD, CARD_FACE).padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp) else Modifier),
+            (if (card) Modifier.frosted(shape, CARD_FACE).padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp) else Modifier),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val badgeIcon = if (f.imdb != null) L.drawable.lucide_ic_film else downloadIconOf(f.file.name, f.label)
@@ -432,6 +455,9 @@ private fun FinishedRow(f: Finished, name: String, poster: Boolean, onPlay: () -
             if (onOptions != null) Tap(onOptions, shape = CircleShape) { Lc(L.drawable.lucide_ic_ellipsis_vertical, Modifier.padding(8.dp), tint = Ink.muted, size = 20.dp) }
             else Tap(onDelete, shape = CircleShape) { Lc(L.drawable.lucide_ic_trash_2, Modifier.padding(10.dp), tint = Ink.muted, size = 20.dp) }
         }
+        if (card && showDivider) Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 16.dp).height(0.5.dp).background(Ink.text.copy(alpha = 0.08f))
+        )
     }
 }
 
@@ -488,10 +514,11 @@ private fun FinishedPropertiesSheet(f: Finished, onDismiss: () -> Unit) {
 
 /** A show's downloaded episodes under one card, folded until tapped. */
 @Composable
-private fun ShowGroup(episodes: List<Finished>, onPlay: (Finished) -> Unit, onStory: (Finished) -> Unit = {}, onOptions: (Finished) -> Unit = {}, onDelete: (Finished) -> Unit) {
+private fun ShowGroup(episodes: List<Finished>, onPlay: (Finished) -> Unit, onStory: (Finished) -> Unit = {}, onOptions: (Finished) -> Unit = {}, shape: androidx.compose.ui.graphics.Shape = DL_CARD, bottomGap: Dp = 8.dp, showDivider: Boolean = false, onDelete: (Finished) -> Unit) {
     val first = episodes.first()
     var open by rememberSaveable(first.imdb ?: first.label) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(DL_CARD).frosted(DL_CARD, CARD_FACE).padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)) {
+    Box(Modifier.fillMaxWidth().padding(bottom = bottomGap)) {
+    Column(Modifier.fillMaxWidth().clip(shape).frosted(shape, CARD_FACE).padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)) {
         Tap({ open = !open }, Modifier.fillMaxWidth(), RoundedCornerShape(5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // A show's saved episodes are a batch: the layers badge (the owner's choice).
@@ -526,6 +553,10 @@ private fun ShowGroup(episodes: List<Finished>, onPlay: (Finished) -> Unit, onSt
             }
         }
     }
+    if (showDivider) Box(
+        Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 16.dp).height(0.5.dp).background(Ink.text.copy(alpha = 0.08f))
+    )
+    }
 }
 
 @Composable
@@ -538,7 +569,7 @@ private fun Label(text: String) {
  * listed in episode order, each with its own progress and a circle to skip it or put it back.
  */
 @Composable
-private fun ActiveRow(row: LiveDownload, onPause: () -> Unit, onResume: () -> Unit, onRetry: () -> Unit, onCancel: () -> Unit, onSwap: () -> Unit, onWanted: (Int, Boolean) -> Unit, onOrder: (Boolean) -> Unit, onOptions: () -> Unit = {}) {
+private fun ActiveRow(row: LiveDownload, onPause: () -> Unit, onResume: () -> Unit, onRetry: () -> Unit, onCancel: () -> Unit, onSwap: () -> Unit, onWanted: (Int, Boolean) -> Unit, onOrder: (Boolean) -> Unit, onOptions: () -> Unit = {}, shape: androidx.compose.ui.graphics.Shape = DL_CARD, bottomGap: Dp = 8.dp, showDivider: Boolean = false) {
     val pct = (row.ratio * 100).toInt()
     val pack = row.files.size > 1
     val wanted = row.files.filter { it.wanted }
@@ -566,7 +597,7 @@ private fun ActiveRow(row: LiveDownload, onPause: () -> Unit, onResume: () -> Un
     var headPx by remember { mutableIntStateOf(0) }
     // Grabber's look (the owner's choice): a well-rounded card, a film badge where the poster was.
     Column(
-        Modifier.fillMaxWidth().widthIn(max = 720.dp).padding(bottom = 8.dp).clip(DL_CARD).background(CARD_FACE)
+        Modifier.fillMaxWidth().widthIn(max = 720.dp).padding(bottom = bottomGap).clip(shape).background(CARD_FACE)
             .drawWithCache {
                 // Each strip's edge: a hairline in the fill's shade, so empty strips still read as strips.
                 val edge = 1.dp.toPx()
@@ -697,6 +728,9 @@ private fun ActiveRow(row: LiveDownload, onPause: () -> Unit, onResume: () -> Un
             }
         }
         }
+        if (showDivider) Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 16.dp).height(0.5.dp).background(Ink.text.copy(alpha = 0.08f))
+        )
     }
 }
 
@@ -834,6 +868,9 @@ private fun ActiveFolderGroup(
     title: String,
     rows: List<LiveDownload>,
     renderRow: @Composable (LiveDownload) -> Unit,
+    shape: androidx.compose.ui.graphics.Shape = DL_CARD,
+    bottomGap: Dp = 8.dp,
+    showDivider: Boolean = false,
 ) {
     var open by rememberSaveable(groupKey) { mutableStateOf(false) }
     val activeCount = rows.count { it.state != DlState.PAUSED && it.state != DlState.FAILED }
@@ -844,8 +881,9 @@ private fun ActiveFolderGroup(
         failedCount > 0 -> "$failedCount failed  ·  $pctAvg%"
         else -> "Paused  ·  $pctAvg%"
     }
+    Box(Modifier.fillMaxWidth().padding(bottom = bottomGap)) {
     Column(
-        Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(DL_CARD).frosted(DL_CARD, CARD_FACE)
+        Modifier.fillMaxWidth().clip(shape).frosted(shape, CARD_FACE)
             .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
     ) {
         Tap({ open = !open }, Modifier.fillMaxWidth(), RoundedCornerShape(6.dp)) {
@@ -863,5 +901,9 @@ private fun ActiveFolderGroup(
                 rows.forEach { row -> renderRow(row) }
             }
         }
+    }
+    if (showDivider) Box(
+        Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 16.dp).height(0.5.dp).background(Ink.text.copy(alpha = 0.08f))
+    )
     }
 }
