@@ -316,7 +316,7 @@ fun App(watch: Watch, incoming: MutableState<Uri?>) {
     androidx.compose.runtime.SideEffect { Ink.mono = settings.monoPills }
     val activity = LocalActivity.current as? ComponentActivity
     // Live, for the setting and the system's own switch; the player keeps its dark while it is up.
-    LaunchedEffect(dark, amoled) { if (watch.phase != Phase.PLAYING) activity?.applyTheme(dark, amoled) }
+    LaunchedEffect(dark, amoled, watch.phase) { if (watch.phase != Phase.PLAYING) activity?.applyTheme(dark, amoled) }
     val scheme = if (dark) darkColorScheme(primary = Ink.accent, background = Ink.bg, surface = Ink.surface) else lightColorScheme(primary = Ink.accent, background = Ink.bg, surface = Ink.surface)
     MaterialTheme(colorScheme = scheme) {
         Box(Modifier.fillMaxSize().background(Ink.bg).grain()) {

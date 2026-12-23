@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.drawWithCache
@@ -136,6 +137,7 @@ fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, showHeader: Boolean = t
     /** Downloads swiped off the list, held so Undo can bring them back before they're really stopped. */
     val held = remember { androidx.compose.runtime.mutableStateListOf<String>() }
 
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(state = rememberLazyListState(), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = EDGE, end = EDGE, bottom = NAV_CLEARANCE)) {
         // Inside the Library, its heading and tabs; opened on its own, a heading with a close.
         if (showHeader) item {
@@ -260,7 +262,7 @@ fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, showHeader: Boolean = t
                 // Right to play (runs on the swipe); left holds open to reveal a red delete (the bin-with-an-X), which
                 // runs only when tapped — moved to the Bin, held with Undo. The Bin itself lives on the heading above.
                 SwipeRow(
-                    onRight = { play(f) }, rightIcon = if (canPlayFinished(f)) L.drawable.lucide_ic_play else L.drawable.lucide_ic_external_link, rightTint = Ink.good,
+                    onRight = { play(f) }, rightIcon = if (canPlayFinished(f)) L.drawable.lucide_ic_play else R.drawable.ic_arrow_up_right, rightTint = Ink.good,
                     onLeft = { val e = Downloads.toBin(f); UndoHold.start("Deleted \"${f.label}\"", undo = { Downloads.restoreFromBin(e) }, commit = { Downloads.eraseBin(e) }) },
                     leftIcon = R.drawable.ic_trash_x, leftTint = Ink.danger,
                     backing = cardShape, inset = cardGap,
@@ -352,6 +354,7 @@ fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, showHeader: Boolean = t
         )
     }
     if (binOpen) BinSheet { binOpen = false }
+    }
 }
 
 /** Every download card's shape: well rounded, as Grabber's list is (the owner's choice). */
@@ -377,7 +380,14 @@ private fun fileExt(name: String): String {
 private val VIDEO_EXTS = setOf("mp4", "mkv", "webm", "avi", "mov", "m4v", "ts", "flv", "3gp", "wmv")
 private val AUDIO_EXTS = setOf("mp3", "m4a", "flac", "wav", "ogg", "opus", "aac", "wma")
 private val IMAGE_EXTS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "svg", "heic")
-private val APK_EXTS = setOf("apk", "apks", "xapk")
+private val APK_EXTS = setOf("apk", "apks", "xapk", "aab")
+private val ARCHIVE_EXTS = setOf("zip", "rar", "7z", "tar", "gz", "bz2", "xz")
+private val APK_WORD = Regex("(?i)(?:\\.(?:apk|apks|xapk|aab)|\\b(?:apk|apks|xapk)\\b)")
+
+internal fun isApkFile(name: String, label: String = ""): Boolean {
+    if (fileExt(name) in APK_EXTS || fileExt(label) in APK_EXTS) return true
+    return APK_WORD.containsMatchIn(name) || APK_WORD.containsMatchIn(label)
+}
 
 private fun isMediaFile(name: String): Boolean {
     val ext = fileExt(name)
@@ -386,13 +396,13 @@ private fun isMediaFile(name: String): Boolean {
 
 internal fun downloadIconOf(name: String, fallbackUri: String = "", pack: Boolean = false): Int {
     if (pack) return L.drawable.lucide_ic_layers
+    if (isApkFile(name, fallbackUri)) return R.drawable.ic_android_apk
     val ext = fileExt(name).ifEmpty { fileExt(fallbackUri) }
     return when {
-        ext in APK_EXTS -> R.drawable.ic_android_apk
         ext in VIDEO_EXTS -> L.drawable.lucide_ic_film
         ext in AUDIO_EXTS -> L.drawable.lucide_ic_music
         ext in IMAGE_EXTS -> L.drawable.lucide_ic_image
-        ext.isEmpty() -> L.drawable.lucide_ic_film
+        ext in ARCHIVE_EXTS -> L.drawable.lucide_ic_folder
         else -> L.drawable.lucide_ic_file_text
     }
 }
@@ -401,16 +411,15 @@ private fun finishedExt(f: Finished): String =
     fileExt(f.file.name).ifEmpty { fileExt(f.label) }
 
 internal fun canPlayFinished(f: Finished): Boolean {
+    if (isApkFile(f.file.name, f.label)) return false
     if (f.imdb != null) return true
     val ext = finishedExt(f)
-    if (ext in VIDEO_EXTS || ext in AUDIO_EXTS) return true
-    if (ext.isNotEmpty()) return false
-    return !f.label.contains(".apk", ignoreCase = true)
+    return ext in VIDEO_EXTS || ext in AUDIO_EXTS
 }
 
 private fun mimeTypeOf(file: java.io.File, label: String = ""): String {
+    if (isApkFile(file.name, label)) return "application/vnd.android.package-archive"
     val ext = fileExt(file.name).ifEmpty { fileExt(label) }
-    if (ext in APK_EXTS || label.contains(".apk", ignoreCase = true)) return "application/vnd.android.package-archive"
     return android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
 }
 
@@ -422,7 +431,11 @@ internal fun openExternalFile(context: android.content.Context, file: java.io.Fi
             .setDataAndType(uri, type)
             .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(android.content.Intent.createChooser(view, file.name).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        if (type == "application/vnd.android.package-archive") {
+            context.startActivity(view)
+        } else {
+            context.startActivity(android.content.Intent.createChooser(view, file.name).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
     }.onFailure {
         val label = file.extension.uppercase().ifBlank { "this file" }
         android.widget.Toast.makeText(context, "No app here opens $label.", android.widget.Toast.LENGTH_SHORT).show()
@@ -435,6 +448,69 @@ private fun FilmBadge(icon: Int = L.drawable.lucide_ic_film) {
     // A bare icon in the accent, no disc behind it (the owner's choice), a notch bigger.
     Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
         Lc(icon, tint = Ink.accent, size = if (icon == R.drawable.ic_android_apk) 32.dp else 26.dp)
+    }
+}
+
+/** Punchy neon-green circular progress ring (no percentage text inside), replacing stripes on active downloads. */
+@Composable
+private fun ProgressRing(ratio: Float, failed: Boolean = false, resolving: Boolean = false, size: Dp = 36.dp) {
+    val clamped = ratio.coerceIn(0f, 1f)
+    val sweep = when {
+        clamped > 0f -> 360f * clamped
+        resolving -> 45f
+        else -> 0f
+    }
+    val trackColor = Ink.text.copy(alpha = 0.10f)
+    val glowColor = if (failed) Ink.danger.copy(alpha = 0.24f) else Color(0xFF1CFF97).copy(alpha = 0.26f)
+    val brush = if (failed) {
+        androidx.compose.ui.graphics.SolidColor(Ink.danger)
+    } else {
+        androidx.compose.ui.graphics.Brush.sweepGradient(
+            0f to Color(0xFF009A5E),
+            0.5f to Color(0xFF00E676),
+            1f to Color(0xFF2EFFA4),
+        )
+    }
+    Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.size(size)) {
+            val strokePx = 4.6.dp.toPx()
+            val glowPx = 9.0.dp.toPx()
+            val inset = glowPx / 2f
+            val arcSize = androidx.compose.ui.geometry.Size(this.size.width - glowPx, this.size.height - glowPx)
+            val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+            // Background track
+            drawArc(
+                color = trackColor,
+                startAngle = 0f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokePx, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+            )
+            if (sweep > 0f) {
+                // Soft neon outer glow
+                drawArc(
+                    color = glowColor,
+                    startAngle = -90f,
+                    sweepAngle = sweep,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = glowPx, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+                )
+                // Crisp punchy ring arc
+                drawArc(
+                    brush = brush,
+                    startAngle = -90f,
+                    sweepAngle = sweep,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokePx, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+                )
+            }
+        }
     }
 }
 
@@ -456,7 +532,7 @@ private fun FinishedRow(f: Finished, name: String, poster: Boolean, onPlay: () -
             // A film's or an episode's story (not YouTube's or the Browser's files): its ⓘ, before Play.
             if (onStory != null) Tap(onStory, shape = CircleShape) { Lc(L.drawable.lucide_ic_info, Modifier.padding(8.dp), tint = Ink.muted, size = 20.dp) }
             val canPlay = canPlayFinished(f)
-            Lc(if (canPlay) L.drawable.lucide_ic_play else L.drawable.lucide_ic_external_link, Modifier.padding(start = 4.dp), tint = Ink.text, size = 20.dp)
+            Lc(if (canPlay) L.drawable.lucide_ic_play else R.drawable.ic_arrow_up_right, Modifier.padding(start = 4.dp), tint = Ink.text, size = 20.dp)
             // Its every choice (share, open elsewhere, properties, delete) behind one ⋮, as a running download has — only
             // where a caller wired it ([onOptions]); otherwise the plain delete below is all the row offers.
             if (onOptions != null) Tap(onOptions, shape = CircleShape) { Lc(L.drawable.lucide_ic_ellipsis_vertical, Modifier.padding(8.dp), tint = Ink.muted, size = 20.dp) }
@@ -480,7 +556,7 @@ fun FinishedOptionsSheet(f: Finished, onPlay: () -> Unit, onDelete: () -> Unit, 
     fun say(text: String) = android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()
     val options = buildList {
         val canPlay = canPlayFinished(f)
-        add(Option("play", if (canPlay) "Play" else "Open", icon = if (canPlay) L.drawable.lucide_ic_play else L.drawable.lucide_ic_external_link))
+        add(Option("play", if (canPlay) "Play" else if (isApkFile(f.file.name, f.label)) "Install APK" else "Open", icon = if (canPlay) L.drawable.lucide_ic_play else R.drawable.ic_arrow_up_right))
         add(Option("open", "Open in another app", "VLC, MX Player, a gallery…", icon = L.drawable.lucide_ic_external_link))
         add(Option("share", "Share file", icon = L.drawable.lucide_ic_share_2))
         add(Option("props", "Properties", "Name, size, folder, when", icon = L.drawable.lucide_ic_info))
@@ -606,30 +682,6 @@ private fun ActiveRow(row: LiveDownload, onPause: () -> Unit, onResume: () -> Un
     Box(Modifier.fillMaxWidth().widthIn(max = 720.dp).padding(bottom = bottomGap)) {
     Column(
         Modifier.fillMaxWidth().clip(shape).background(CARD_FACE)
-            .drawWithCache {
-                // Each strip's edge: a hairline in the fill's shade, so empty strips still read as strips.
-                val edge = 1.dp.toPx()
-                // Only the card's own row (the owner's choice): the episodes folded open under it stay plain.
-                val head = if (headPx > 0) minOf(size.height, headPx + 20.dp.toPx()) else size.height
-                onDrawBehind {
-                    clipRect(bottom = head) {
-                    if (joinedBlock) {
-                        if (done > 0f) drawRect(
-                            Ink.accent.copy(alpha = 0.75f),
-                            topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - 2.dp.toPx()),
-                            size = androidx.compose.ui.geometry.Size(size.width * done, 2.dp.toPx()),
-                        )
-                    } else if (striped && strips.isNotEmpty()) {
-                        val w = size.width / strips.size
-                        strips.forEachIndexed { i, f ->
-                            val x = i * w
-                            if (f > 0f) drawRect(fill, topLeft = androidx.compose.ui.geometry.Offset(x, 0f), size = size.copy(width = w * f))
-                            if (i > 0) drawRect(fill, topLeft = androidx.compose.ui.geometry.Offset(x, 0f), size = size.copy(width = edge))
-                        }
-                    } else if (done > 0f) drawRect(fill, size = size.copy(width = size.width * done))
-                    }
-                }
-            }
             .grain()
             // The card itself, tapped: every action for this download (the owner's ask, as 1DM's list).
             .clickable(onClick = onOptions)
@@ -637,8 +689,8 @@ private fun ActiveRow(row: LiveDownload, onPause: () -> Unit, onResume: () -> Un
             .padding(start = 16.dp, end = CARD - 2.dp, top = 8.dp + extraTop, bottom = 8.dp + extraBottom),
     ) {
         Row(Modifier.onSizeChanged { headPx = it.height }, verticalAlignment = Alignment.CenterVertically) {
-            // A pack (several files) gets the batch layers in place of the film strip (the owner's choice).
-            FilmBadge(if (row.job.imdb != null && !pack) L.drawable.lucide_ic_film else downloadIconOf(row.job.label, row.job.uri, pack))
+            // Punchy green progress ring in place of the left icon (no percentage text inside).
+            ProgressRing(ratio = done, failed = row.state == DlState.FAILED, resolving = row.state == DlState.RESOLVING && row.job.link)
             // Beside the badge, centred on it (the owner's choice): the name and how it's going.
             Column(Modifier.weight(1f).padding(start = 12.dp, end = 12.dp)) {
                 // One line; a name too long for it scrolls slowly across (the owner's choice), a short one stays still.

@@ -104,6 +104,7 @@ fun BrowserScreen(watch: Watch? = null) {
     BackHandler(shown && browserUnlocked && Browser.fullScreen) { Browser.exitFull?.invoke() }
     val site = Browser.url.isNotBlank() && Media.looksLikeSite(Browser.url)
 
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(Ink.bg).grain()) {
         // Steady top chrome above the page (same clean layout as YouTube's header): the URL pill never overlaps the
         // site's own navbar, and hiding/showing never resizes the WebView or causes scroll flickering.
@@ -421,7 +422,7 @@ fun BrowserScreen(watch: Watch? = null) {
                                 CircleShape,
                             ) {
                                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Lc(if (d.job.paused) L.drawable.lucide_ic_play else L.drawable.lucide_ic_pause, tint = Ink.text, size = 18.dp)
+                                    Lc(if (d.job.paused) L.drawable.lucide_ic_play else R.drawable.ic_pause_bars, tint = Ink.text, size = 18.dp)
                                 }
                             }
                             Tap({ liveOptions = d }, Modifier.size(36.dp), CircleShape) {
@@ -439,7 +440,7 @@ fun BrowserScreen(watch: Watch? = null) {
                         val canPlay = canPlayFinished(f)
                         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                                Lc(iconRes, tint = Ink.accent, size = if (iconRes == R.drawable.ic_android_apk) 26.dp else 22.dp)
+                                Lc(iconRes, tint = Ink.accent, size = if (iconRes == R.drawable.ic_android_apk) 28.dp else 22.dp)
                             }
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
@@ -448,7 +449,7 @@ fun BrowserScreen(watch: Watch? = null) {
                             }
                             Tap({ picking = false; playFinished(f) }, Modifier.size(36.dp), CircleShape) {
                                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Lc(if (canPlay) L.drawable.lucide_ic_play else L.drawable.lucide_ic_external_link, tint = Ink.text, size = 19.dp)
+                                    Lc(if (canPlay) L.drawable.lucide_ic_play else R.drawable.ic_arrow_up_right, tint = Ink.text, size = 19.dp)
                                 }
                             }
                             Tap({ finishedOptions = f }, Modifier.size(36.dp), CircleShape) {
@@ -566,6 +567,7 @@ fun BrowserScreen(watch: Watch? = null) {
                 onDismiss = { Browser.offer = null },
             )
         }
+    }
     }
 }
 
