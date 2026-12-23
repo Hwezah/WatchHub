@@ -201,6 +201,8 @@ fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, header: (@Composable ()
                         shape = if (inFolder) DL_CARD else cardShape,
                         bottomGap = if (inFolder) 8.dp else cardGap,
                         showDivider = !inFolder && cardDiv,
+                        extraTop = if (!inFolder && joined) 8.dp else 0.dp,
+                        extraBottom = if (!inFolder && joined) 8.dp else 0.dp,
                     )
                 }
             }
@@ -215,6 +217,8 @@ fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, header: (@Composable ()
                     shape = cardShape,
                     bottomGap = cardGap,
                     showDivider = cardDiv,
+                    extraTop = if (joined) 8.dp else 0.dp,
+                    extraBottom = if (joined) 8.dp else 0.dp,
                 )
             }
         }
@@ -260,9 +264,9 @@ fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, header: (@Composable ()
                     leftIcon = R.drawable.ic_trash_x, leftTint = Ink.danger,
                     backing = cardShape, inset = cardGap,
                 ) {
-                    FinishedRow(f, f.label, poster = true, { play(f) }, { deleting = f }, onStory = storyOf(f) { story = it }, onOptions = { finishedOptions = f }, shape = cardShape, bottomGap = cardGap, showDivider = cardDiv)
+                    FinishedRow(f, f.label, poster = true, { play(f) }, { deleting = f }, onStory = storyOf(f) { story = it }, onOptions = { finishedOptions = f }, shape = cardShape, bottomGap = cardGap, showDivider = cardDiv, extraTop = if (joined) 10.dp else 0.dp, extraBottom = if (joined) 10.dp else 0.dp)
                 }
-            } else ShowGroup(group.sortedBy { it.label }, play, onStory = { story = it }, onOptions = { finishedOptions = it }, shape = cardShape, bottomGap = cardGap, showDivider = cardDiv) { deleting = it }
+            } else ShowGroup(group.sortedBy { it.label }, play, onStory = { story = it }, onOptions = { finishedOptions = it }, shape = cardShape, bottomGap = cardGap, showDivider = cardDiv, extraTop = if (joined) 8.dp else 0.dp, extraBottom = if (joined) 8.dp else 0.dp) { deleting = it }
         }
     }
 
@@ -353,9 +357,10 @@ fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, header: (@Composable ()
 private val DL_CARD = RoundedCornerShape(14.dp)
 
 private fun joinedCardShape(joined: Boolean, index: Int, count: Int): androidx.compose.ui.graphics.Shape = when {
-    !joined || count <= 1 -> DL_CARD
-    index == 0 -> RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)
-    index == count - 1 -> RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp)
+    !joined -> DL_CARD
+    count <= 1 -> RoundedCornerShape(18.dp)
+    index == 0 -> RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
+    index == count - 1 -> RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp)
     else -> androidx.compose.ui.graphics.RectangleShape
 }
 
@@ -434,11 +439,11 @@ private fun FilmBadge(icon: Int = L.drawable.lucide_ic_film) {
 
 /** A saved file: a card of its own ([card]), or a plain line inside its show's card. */
 @Composable
-private fun FinishedRow(f: Finished, name: String, poster: Boolean, onPlay: () -> Unit, onDelete: () -> Unit, onStory: (() -> Unit)? = null, onOptions: (() -> Unit)? = null, shape: androidx.compose.ui.graphics.Shape = DL_CARD, bottomGap: Dp = 8.dp, showDivider: Boolean = false) {
+private fun FinishedRow(f: Finished, name: String, poster: Boolean, onPlay: () -> Unit, onDelete: () -> Unit, onStory: (() -> Unit)? = null, onOptions: (() -> Unit)? = null, shape: androidx.compose.ui.graphics.Shape = DL_CARD, bottomGap: Dp = 8.dp, showDivider: Boolean = false, extraTop: Dp = 0.dp, extraBottom: Dp = 0.dp) {
     val card = poster
     Tap(onPlay, Modifier.fillMaxWidth().padding(bottom = bottomGap), if (card) shape else RoundedCornerShape(5.dp), onLongClick = onDelete) {
         Row(
-            (if (card) Modifier.frosted(shape, CARD_FACE).padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp) else Modifier),
+            (if (card) Modifier.frosted(shape, CARD_FACE).padding(start = 16.dp, end = 6.dp, top = 10.dp + extraTop, bottom = 10.dp + extraBottom) else Modifier),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val badgeIcon = if (f.imdb != null) L.drawable.lucide_ic_film else downloadIconOf(f.file.name, f.label)
@@ -515,11 +520,11 @@ private fun FinishedPropertiesSheet(f: Finished, onDismiss: () -> Unit) {
 
 /** A show's downloaded episodes under one card, folded until tapped. */
 @Composable
-private fun ShowGroup(episodes: List<Finished>, onPlay: (Finished) -> Unit, onStory: (Finished) -> Unit = {}, onOptions: (Finished) -> Unit = {}, shape: androidx.compose.ui.graphics.Shape = DL_CARD, bottomGap: Dp = 8.dp, showDivider: Boolean = false, onDelete: (Finished) -> Unit) {
+private fun ShowGroup(episodes: List<Finished>, onPlay: (Finished) -> Unit, onStory: (Finished) -> Unit = {}, onOptions: (Finished) -> Unit = {}, shape: androidx.compose.ui.graphics.Shape = DL_CARD, bottomGap: Dp = 8.dp, showDivider: Boolean = false, extraTop: Dp = 0.dp, extraBottom: Dp = 0.dp, onDelete: (Finished) -> Unit) {
     val first = episodes.first()
     var open by rememberSaveable(first.imdb ?: first.label) { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth().padding(bottom = bottomGap)) {
-    Column(Modifier.fillMaxWidth().clip(shape).frosted(shape, CARD_FACE).padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)) {
+    Column(Modifier.fillMaxWidth().clip(shape).frosted(shape, CARD_FACE).padding(start = 16.dp, end = 6.dp, top = 8.dp + extraTop, bottom = 8.dp + extraBottom)) {
         Tap({ open = !open }, Modifier.fillMaxWidth(), RoundedCornerShape(5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // A show's saved episodes are a batch: the layers badge (the owner's choice).
@@ -570,7 +575,7 @@ private fun Label(text: String) {
  * listed in episode order, each with its own progress and a circle to skip it or put it back.
  */
 @Composable
-private fun ActiveRow(row: LiveDownload, onPause: () -> Unit, onResume: () -> Unit, onRetry: () -> Unit, onCancel: () -> Unit, onSwap: () -> Unit, onWanted: (Int, Boolean) -> Unit, onOrder: (Boolean) -> Unit, onOptions: () -> Unit = {}, shape: androidx.compose.ui.graphics.Shape = DL_CARD, bottomGap: Dp = 8.dp, showDivider: Boolean = false) {
+private fun ActiveRow(row: LiveDownload, onPause: () -> Unit, onResume: () -> Unit, onRetry: () -> Unit, onCancel: () -> Unit, onSwap: () -> Unit, onWanted: (Int, Boolean) -> Unit, onOrder: (Boolean) -> Unit, onOptions: () -> Unit = {}, shape: androidx.compose.ui.graphics.Shape = DL_CARD, bottomGap: Dp = 8.dp, showDivider: Boolean = false, extraTop: Dp = 0.dp, extraBottom: Dp = 0.dp) {
     val pct = (row.ratio * 100).toInt()
     val pack = row.files.size > 1
     val wanted = row.files.filter { it.wanted }
@@ -621,7 +626,7 @@ private fun ActiveRow(row: LiveDownload, onPause: () -> Unit, onResume: () -> Un
             // The card itself, tapped: every action for this download (the owner's ask, as 1DM's list).
             .clickable(onClick = onOptions)
             // With the right-hand icons pulled up in line with the text, the card has room for a little less above and below.
-            .padding(start = 16.dp, end = CARD - 2.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 16.dp, end = CARD - 2.dp, top = 8.dp + extraTop, bottom = 8.dp + extraBottom),
     ) {
         Row(Modifier.onSizeChanged { headPx = it.height }, verticalAlignment = Alignment.CenterVertically) {
             // A pack (several files) gets the batch layers in place of the film strip (the owner's choice).
@@ -872,6 +877,8 @@ private fun ActiveFolderGroup(
     shape: androidx.compose.ui.graphics.Shape = DL_CARD,
     bottomGap: Dp = 8.dp,
     showDivider: Boolean = false,
+    extraTop: Dp = 0.dp,
+    extraBottom: Dp = 0.dp,
 ) {
     var open by rememberSaveable(groupKey) { mutableStateOf(false) }
     val activeCount = rows.count { it.state != DlState.PAUSED && it.state != DlState.FAILED }
@@ -885,7 +892,7 @@ private fun ActiveFolderGroup(
     Box(Modifier.fillMaxWidth().padding(bottom = bottomGap)) {
     Column(
         Modifier.fillMaxWidth().clip(shape).frosted(shape, CARD_FACE)
-            .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 16.dp, end = 6.dp, top = 8.dp + extraTop, bottom = 8.dp + extraBottom),
     ) {
         Tap({ open = !open }, Modifier.fillMaxWidth(), RoundedCornerShape(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

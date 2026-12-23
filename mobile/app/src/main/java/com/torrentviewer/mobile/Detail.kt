@@ -66,6 +66,7 @@ import com.torrentviewer.core.awardsOf
 import com.torrentviewer.core.WatchedBadge
 import com.torrentviewer.core.CertificateBadge
 import com.torrentviewer.core.castPhoto
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.torrentviewer.core.Artwork
@@ -1106,9 +1107,10 @@ Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
                     val joined = settingsNow.joinedSources
                     itemsIndexed(packList, key = { _, it -> "pack-" + it.id }) { idx, hit ->
                         val shape = when {
-                            !joined || packList.size == 1 -> RoundedCornerShape(5.dp)
-                            idx == 0 -> RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp)
-                            idx == packList.lastIndex -> RoundedCornerShape(bottomStart = 5.dp, bottomEnd = 5.dp)
+                            !joined -> RoundedCornerShape(5.dp)
+                            packList.size == 1 -> RoundedCornerShape(18.dp)
+                            idx == 0 -> RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
+                            idx == packList.lastIndex -> RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp)
                             else -> androidx.compose.ui.graphics.RectangleShape
                         }
                         // Under the pack's own name, not the one episode file the addon pointed into it.
@@ -1118,6 +1120,8 @@ Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
                             onDownload = { keepSeason(hit, s) },
                             shape = shape,
                             showDivider = joined && idx < packList.lastIndex,
+                            extraTop = if (joined) 10.dp else 0.dp,
+                            extraBottom = if (joined) 5.dp else 0.dp,
                         ) { keepSeason(hit, s) }
                     }
                 }
@@ -1474,9 +1478,10 @@ private fun LazyListScope.sources(
     val folded = com.torrentviewer.core.foldCopies(shown.take(MAX_SOURCES)) { trustRank(it) }
     itemsIndexed(folded, key = { _, pair -> "src-" + pair.first.id }) { idx, (hit, copies) ->
         val shape = when {
-            !joined || folded.size == 1 -> RoundedCornerShape(5.dp)
-            idx == 0 -> RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp)
-            idx == folded.lastIndex -> RoundedCornerShape(bottomStart = 5.dp, bottomEnd = 5.dp)
+            !joined -> RoundedCornerShape(5.dp)
+            folded.size == 1 -> RoundedCornerShape(18.dp)
+            idx == 0 -> RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
+            idx == folded.lastIndex -> RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp)
             else -> androidx.compose.ui.graphics.RectangleShape
         }
         Source(
@@ -1493,6 +1498,8 @@ private fun LazyListScope.sources(
             active = activeUri != null && hit.uri == activeUri,
             shape = shape,
             showDivider = joined && idx < folded.lastIndex,
+            extraTop = if (joined) 10.dp else 0.dp,
+            extraBottom = if (joined) 5.dp else 0.dp,
         ) { onPlay(hit) }
     }
 }
@@ -1687,6 +1694,8 @@ fun Source(
     active: Boolean = false,
     shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(5.dp),
     showDivider: Boolean = false,
+    extraTop: Dp = 0.dp,
+    extraBottom: Dp = 0.dp,
     onClick: () -> Unit,
 ) {
     var expanded by remember(hit.id) { mutableStateOf(false) }
@@ -1784,7 +1793,7 @@ fun Source(
                     }
                 }
             }
-            Column(cardMod.padding(end = 4.dp, top = 10.dp, bottom = 5.dp)) {
+            Column(cardMod.padding(end = 4.dp, top = 10.dp + extraTop, bottom = 5.dp + extraBottom)) {
                 Box(Modifier.fillMaxWidth().padding(start = 14.dp, end = 10.dp)) { titleContent() }
                 Row(Modifier.fillMaxWidth().padding(start = 14.dp, top = 1.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
@@ -1907,7 +1916,7 @@ fun Source(
                 }
             }
         } else Row(
-            cardMod.padding(start = 14.dp, end = 0.dp, top = 11.dp, bottom = 11.dp),
+            cardMod.padding(start = 14.dp, end = 0.dp, top = 11.dp + extraTop, bottom = 11.dp + extraBottom),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
