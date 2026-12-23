@@ -550,7 +550,7 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
                                     Tab.BROWSER -> androidx.compose.runtime.CompositionLocalProvider(LocalSheetGradient provides false) { Box(Modifier.fillMaxSize()) {
                                         // The page stays where it is under the lock, only covered: taken off the screen and
                                         // put back on unlock, a WebView came back blank (the owner caught it).
-                                        BrowserScreen()
+                                        BrowserScreen(watch)
                                         // A link Shared in to grab shows through the lock ([FilesLock.shareBypass]); anything else waits for the code.
                                         if (FilesLock.needed() && !FilesLock.shareBypass) LockedPage(Tab.BROWSER, "The Browser")
                                     } }

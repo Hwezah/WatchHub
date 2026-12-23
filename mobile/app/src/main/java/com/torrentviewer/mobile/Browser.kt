@@ -375,6 +375,24 @@ object Browser {
         main.postDelayed({ if (t.startedAt == before && url.isNotBlank() && t in tabs) revive(t, url) }, 5_000)
     }
 
+    /** If a page never reports a visible frame (black/blank WebView), force a repaint or surface Try Again. */
+    private fun watchPaint(t: BTab, url: String, delayMs: Long = 8_000) {
+        val opened = t.openedAt
+        main.postDelayed({
+            if (t.openedAt != opened || t !in tabs || t.url.isBlank() || t.painted || t.failed != null) return@postDelayed
+            t.web?.let { w ->
+                runCatching { w.onResume(); w.invalidate() }
+            }
+            main.postDelayed({
+                if (t.openedAt != opened || t !in tabs || t.url.isBlank() || t.painted || t.failed != null) return@postDelayed
+                t.loading = false
+                t.failed = "This page didn't return anything to display."
+            }, 2_500)
+        }, delayMs)
+    }
+
+    private var lastSyncedDark: Boolean? = null
+
     /**
      * Pages kept alive at once (each holds a page's memory, and one engine draws them all): beyond it, the tabs used
      * least recently give theirs back and load again when shown, as a phone's browser does — so the engine isn't
@@ -913,6 +931,8 @@ object Browser {
                 t.url = if (url == "about:blank") "" else url
                 t.loading = false
                 t.title = view.title.orEmpty()
+                runCatching { view.invalidate() }
+                if (t.url.isNotBlank() && !t.painted && t.failed == null) watchPaint(t, t.url, delayMs = 2_000)
                 nav(t, view)
                 // Incognito keeps no history.
                 if (!t.incognito) visited(t.url, t.title)
@@ -1176,10 +1196,29 @@ object Browser {
             else -> (ENGINES.firstOrNull { it.first == engine } ?: ENGINES.first()).second + java.net.URLEncoder.encode(t, "UTF-8")
         }
         val w = tab.web
+        val switchingSite = tab.url.isNotBlank() && tab.url != target
         tab.openedAt = System.currentTimeMillis()
         tab.stopped = null
+        tab.failed = null
+        tab.painted = false
+        tab.loading = true
+        tab.progress = 0
+        if (switchingSite) {
+            tab.title = ""
+            tab.found.clear()
+            tab.children.clear()
+        }
+        tab.url = target
         // A typed address loads fresh, so a rebuilt page starts on it, not on an old restored history.
-        if (w != null && w !in dead) { w.loadUrl(target); watchStart(tab, target) } else { tab.web = null; tab.state = null; tab.url = target; rebuilt++ }
+        if (w != null && w !in dead) {
+            runCatching { w.stopLoading(); w.onResume(); w.resumeTimers() }
+            w.loadUrl(target)
+            watchStart(tab, target)
+            watchPaint(tab, target)
+        } else {
+            tab.web = null; tab.state = null; tab.url = target; rebuilt++
+            watchPaint(tab, target)
+        }
     }
 
     /** Dark pages: always follows the app's dark theme for every site and inner page. */
@@ -1197,6 +1236,9 @@ object Browser {
 
     /** Re-apply the app's current light/dark mode to all open browser tabs. */
     fun syncTheme() {
+        val dark = com.torrentviewer.core.Ink.isDark
+        if (lastSyncedDark == dark) return
+        lastSyncedDark = dark
         tabs.forEach { t -> t.web?.let { w -> darken(w.settings) } }
     }
 

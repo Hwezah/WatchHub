@@ -36,6 +36,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -231,11 +235,25 @@ fun CatalogScreen(shelf: Shelf, onOpen: (Title) -> Unit, onBack: () -> Unit) {
                 }
             }
     }
+    val swipeModifier = if (kinds != null) {
+        Modifier.pointerInput(tab) {
+            var dragged = 0f
+            detectHorizontalDragGestures(
+                onDragStart = { dragged = 0f },
+                onHorizontalDrag = { _, dragAmount -> dragged += dragAmount },
+                onDragEnd = {
+                    if (dragged < -90f && tab != "tv") tab = "tv"
+                    else if (dragged > 90f && tab != "movie") tab = "movie"
+                    dragged = 0f
+                },
+            )
+        }
+    } else Modifier
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             POSTER,
             state = grid,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().then(swipeModifier),
             contentPadding = PaddingValues(start = EDGE, end = EDGE, bottom = NAV_CLEARANCE),
             horizontalArrangement = Arrangement.spacedBy(CARD_GAP),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -572,37 +590,26 @@ fun LibraryScreen(watch: Watch, me: Profile, onOpen: (Title) -> Unit, onDownload
     val downloading by Downloads.live.collectAsState()
     /** The Library's two halves: what is watched and wanted, and what is on (or coming to) this phone. */
     // Downloads first (the owner's choice), and back to it whenever something new is sent to download.
+    val scope = rememberCoroutineScope()
     var section by rememberSaveable { mutableStateOf(LibrarySection.DOWNLOADS) }
+    val pager = rememberPagerState(initialPage = section.ordinal) { LibrarySection.entries.size }
     var seenDownloads by remember { mutableStateOf(downloading.size) }
     LaunchedEffect(downloading.size) {
-        if (downloading.size > seenDownloads) section = LibrarySection.DOWNLOADS
+        if (downloading.size > seenDownloads) {
+            section = LibrarySection.DOWNLOADS
+            pager.animateScrollToPage(LibrarySection.DOWNLOADS.ordinal)
+        }
         seenDownloads = downloading.size
+    }
+    LaunchedEffect(pager.currentPage) {
+        val next = LibrarySection.entries[pager.currentPage]
+        if (section != next) section = next
     }
     // Leaving Downloads for the Wishlist locks it again, as leaving the tab does (the owner's choice).
     LaunchedEffect(section) { if (section != LibrarySection.DOWNLOADS) FilesLock.relock() }
-    if (section == LibrarySection.DOWNLOADS && FilesLock.needed()) {
-        // Behind the code (Settings → Lock): the green lock waits for a tap, then the code sheet comes up (no pad pops up
-        // by itself). Leaving Downloads puts any open pad away, so it never strays over another tab.
-        val shown = LocalShown.current
-        LaunchedEffect(shown) { if (!shown && FilesLock.asking == Tab.LIBRARY) FilesLock.dismiss() }
-        // The same lock as everywhere (the owner's design): in the middle of the screen, the whole page a tap to unlock;
-        // the heading and the Wishlist tab above it still answer.
-        Box(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().tapToUnlock(Tab.LIBRARY), contentAlignment = Alignment.Center) { LockPrompt("Downloads are locked.") }
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                Heading("Library") { FilesButton(onFiles); AddLinkPlus() }
-                LibraryTabs(section, downloading.isNotEmpty()) { section = it }
-            }
-        }
-        return
-    }
-    if (section == LibrarySection.DOWNLOADS) {
-        DownloadsScreen(watch, onBack = null) {
-            Heading("Library") { FilesButton(onFiles); AddLinkPlus() }
-            LibraryTabs(section, downloading.isNotEmpty()) { section = it }
-        }
-        return
-    }
+    val shown = LocalShown.current
+    LaunchedEffect(shown) { if (!shown && FilesLock.asking == Tab.LIBRARY) FilesLock.dismiss() }
+
     val stremio by Stremio.connected.collectAsState()
     val stremioLibrary by Stremio.library.collectAsState()
     /** Per profile; the guest is offered nothing it would lose on exit. */
@@ -624,59 +631,73 @@ fun LibraryScreen(watch: Watch, me: Profile, onOpen: (Title) -> Unit, onDownload
     val sources = history.groupingBy { it.titleKey }.eachCount()
     val listed = saved.filter { it.list == if (shelf == Shelfs.FAVORITE) "favorite" else "later" }.map { it.asTitle() }
 
-    LazyVerticalGrid(
-        if (shelf == Shelfs.HISTORY) GridCells.Adaptive(340.dp) else POSTER,
-        state = rememberLazyGridState(),
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = EDGE, end = EDGE, bottom = NAV_CLEARANCE),
-        // Posters take the same tight gap as every other poster grid; History's wide rows keep their own.
-        horizontalArrangement = Arrangement.spacedBy(if (shelf == Shelfs.HISTORY) 10.dp else CARD_GAP),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Column {
-                Heading("Library") {
-                    if (shelf == Shelfs.HISTORY && items.isNotEmpty()) Tap({ clearing = true }, shape = CircleShape) {
-                        Lc(L.drawable.lucide_ic_trash_2, Modifier.padding(8.dp), tint = Ink.muted, size = 20.dp)
-                    }
-                    // The whole shelf in one go, up with the page's other actions and the size of them (26dp, the
-                    // folder's): a line of its own under the pills gave one shelf a heading no other page has, and
-                    // the mark alone says it — the sheet it opens is titled.
-                    if (listed.isNotEmpty()) Tap({ batching = true }, shape = CircleShape) {
-                        Lc(L.drawable.lucide_ic_layers, Modifier.padding(6.dp), tint = Ink.download, size = 26.dp)
-                    }
-                    FilesButton(onFiles)
-                    AddLinkPlus()
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = EDGE)) {
+            Heading("Library") {
+                if (section == LibrarySection.WISHLIST && shelf == Shelfs.HISTORY && items.isNotEmpty()) Tap({ clearing = true }, shape = CircleShape) {
+                    Lc(L.drawable.lucide_ic_trash_2, Modifier.padding(8.dp), tint = Ink.muted, size = 20.dp)
                 }
-                LibraryTabs(section, downloading.isNotEmpty()) { section = it }
-                // Where the history is, the history's sync is offered.
-                if (Stremio.available && !stremio && !stremioLater) {
-                    StremioSection(me, onLater = {
-                        Kv.set(STREMIO_LATER, "1")
-                        stremioLater = true
-                    })
+                if (section == LibrarySection.WISHLIST && listed.isNotEmpty()) Tap({ batching = true }, shape = CircleShape) {
+                    Lc(L.drawable.lucide_ic_layers, Modifier.padding(6.dp), tint = Ink.download, size = 26.dp)
                 }
-                if (stremio) Text("✓ Signed in to Stremio — your library and where you stopped are below", Modifier.padding(bottom = 10.dp), style = Type.meta.copy(color = Ink.faint))
+                FilesButton(onFiles)
+                AddLinkPlus()
+            }
+            LibraryTabs(section, downloading.isNotEmpty()) { target ->
+                section = target
+                scope.launch { pager.animateScrollToPage(target.ordinal) }
             }
         }
-        if (shelf == Shelfs.HISTORY) {
-            if (items.isEmpty() && fromStremio.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { EmptyNote("Nothing here yet. Anything you play turns up in this list.", Modifier.padding(top = 16.dp)) }
-            items(items, key = { it.titleKey }) { item ->
-                HistoryRow(item, sources[item.titleKey] ?: 1, onPlay = {
-                    // Played from more than one release: ask which, as Continue watching does.
-                    val all = history.filter { it.titleKey == item.titleKey }.sortedByDescending { it.at }
-                    if (all.size > 1) releases = all else watch.resume(item)
-                }, onMore = { menu = item })
+        HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { page ->
+            when (LibrarySection.entries[page]) {
+                LibrarySection.DOWNLOADS -> {
+                    if (FilesLock.needed()) {
+                        Box(Modifier.fillMaxSize().tapToUnlock(Tab.LIBRARY), contentAlignment = Alignment.Center) { LockPrompt("Downloads are locked.") }
+                    } else {
+                        DownloadsScreen(watch, onBack = null, showHeader = false)
+                    }
+                }
+                LibrarySection.WISHLIST -> {
+                    LazyVerticalGrid(
+                        if (shelf == Shelfs.HISTORY) GridCells.Adaptive(340.dp) else POSTER,
+                        state = rememberLazyGridState(),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = EDGE, end = EDGE, bottom = NAV_CLEARANCE),
+                        horizontalArrangement = Arrangement.spacedBy(if (shelf == Shelfs.HISTORY) 10.dp else CARD_GAP),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        if (Stremio.available && !stremio && !stremioLater) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                StremioSection(me, onLater = {
+                                    Kv.set(STREMIO_LATER, "1")
+                                    stremioLater = true
+                                })
+                            }
+                        }
+                        if (stremio) item(span = { GridItemSpan(maxLineSpan) }) {
+                            Text("✓ Signed in to Stremio — your library and where you stopped are below", Modifier.padding(bottom = 10.dp), style = Type.meta.copy(color = Ink.faint))
+                        }
+                        if (shelf == Shelfs.HISTORY) {
+                            if (items.isEmpty() && fromStremio.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { EmptyNote("Nothing here yet. Anything you play turns up in this list.", Modifier.padding(top = 16.dp)) }
+                            items(items, key = { it.titleKey }) { item ->
+                                HistoryRow(item, sources[item.titleKey] ?: 1, onPlay = {
+                                    val all = history.filter { it.titleKey == item.titleKey }.sortedByDescending { it.at }
+                                    if (all.size > 1) releases = all else watch.resume(item)
+                                }, onMore = { menu = item })
+                            }
+                            if (fromStremio.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                                Text("From Stremio", Modifier.padding(top = 18.dp), style = Type.title.copy(fontWeight = FontWeight.Bold))
+                            }
+                            items(fromStremio, key = { "stremio:${it.imdb}" }) { s -> StremioRow(s) { onOpen(Title(s.imdb, s.kind, s.title, year = s.year)) } }
+                        } else {
+                            if (listed.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                                EmptyNote(if (shelf == Shelfs.LATER) "Titles you add to My Listing wait here." else "Titles you like collect here.", Modifier.padding(top = 16.dp))
+                            }
+                            items(listed, key = { it.imdb }) { t -> PosterCard(t, { onOpen(t) }, sub = subOf(t)) }
+                        }
+                    }
+                }
             }
-            if (fromStremio.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                Text("From Stremio", Modifier.padding(top = 18.dp), style = Type.title.copy(fontWeight = FontWeight.Bold))
-            }
-            items(fromStremio, key = { "stremio:${it.imdb}" }) { s -> StremioRow(s) { onOpen(Title(s.imdb, s.kind, s.title, year = s.year)) } }
-        } else {
-            if (listed.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                EmptyNote(if (shelf == Shelfs.LATER) "Titles you add to My Listing wait here." else "Titles you like collect here.", Modifier.padding(top = 16.dp))
-            }
-            items(listed, key = { it.imdb }) { t -> PosterCard(t, { onOpen(t) }, sub = subOf(t)) }
         }
     }
 
@@ -1086,11 +1107,16 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
             var size by remember { mutableStateOf(com.torrentviewer.core.Kv.metaCacheBytes()) }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (size > 0) com.torrentviewer.core.bytes(size) else "Empty", Modifier.weight(1f), style = Type.meta.copy(color = Ink.muted))
-                Button(
-                    "Clear cached pages",
+                Tap(
                     { com.torrentviewer.core.Kv.clearMetaCache(); com.torrentviewer.core.Meta.clearMemory(); size = 0; watch.notes.tryEmit("Cached pages cleared") },
-                    icon = L.drawable.lucide_ic_trash_2, compact = true,
-                )
+                    shape = RoundedCornerShape(8.dp),
+                ) {
+                    Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Lc(L.drawable.lucide_ic_trash_2, tint = Ink.danger, size = 18.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Clear!", style = Type.label.copy(fontWeight = FontWeight.SemiBold, color = Ink.text))
+                    }
+                }
             }
         }
 
@@ -1806,6 +1832,12 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
             info = "When turned on, source and download cards sit flush against each other with a thin hairline divider instead of separate floating blocks.",
         ) {
             set(settings.copy(joinedSources = it))
+        }
+
+        ToggleSection("Large episode cards", "Show full-width YouTube-style episode thumbnails with a bigger play button and action icons.", settings.largeEpisodeCards,
+            info = "Switches episode rows from compact side thumbnails to large full-width 16:9 cards with bigger play, info, and sources icons.",
+        ) {
+            set(settings.copy(largeEpisodeCards = it))
         }
 
         Section("Button Colour", "Play, Watch and the app's other main buttons and highlights: ${settings.accent}.",

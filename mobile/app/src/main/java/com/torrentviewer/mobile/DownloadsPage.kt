@@ -113,7 +113,7 @@ private fun downloadLinkJob(hit: Hit, from: Title?, episode: Episode?, foundAt: 
 
 /** What is downloading, and what is kept on this phone to watch without a connection. */
 @Composable
-fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, header: (@Composable () -> Unit)? = null) {
+fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, showHeader: Boolean = true, header: (@Composable () -> Unit)? = null) {
     val joined = com.torrentviewer.core.SettingsStore.value.collectAsState().value.joinedSources
     val live by Downloads.live.collectAsState()
     val finished by Downloads.finished.collectAsState()
@@ -138,7 +138,7 @@ fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, header: (@Composable ()
 
     LazyColumn(state = rememberLazyListState(), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = EDGE, end = EDGE, bottom = NAV_CLEARANCE)) {
         // Inside the Library, its heading and tabs; opened on its own, a heading with a close.
-        item {
+        if (showHeader) item {
             if (header != null) Column { header() }
             else Heading("Downloads") {
                 if (onBack != null) Tap(onBack, shape = CircleShape) { Lc(L.drawable.lucide_ic_x, Modifier.padding(8.dp), tint = Ink.muted, size = 22.dp) }
@@ -201,8 +201,9 @@ fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, header: (@Composable ()
                         shape = if (inFolder) DL_CARD else cardShape,
                         bottomGap = if (inFolder) 8.dp else cardGap,
                         showDivider = !inFolder && cardDiv,
-                        extraTop = if (!inFolder && joined) 8.dp else 0.dp,
-                        extraBottom = if (!inFolder && joined) 8.dp else 0.dp,
+                        extraTop = if (!inFolder && joined) 6.dp else 0.dp,
+                        extraBottom = if (!inFolder && joined) 6.dp else 0.dp,
+                        joinedBlock = !inFolder && joined,
                     )
                 }
             }
@@ -217,8 +218,8 @@ fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, header: (@Composable ()
                     shape = cardShape,
                     bottomGap = cardGap,
                     showDivider = cardDiv,
-                    extraTop = if (joined) 8.dp else 0.dp,
-                    extraBottom = if (joined) 8.dp else 0.dp,
+                    extraTop = if (joined) 6.dp else 0.dp,
+                    extraBottom = if (joined) 6.dp else 0.dp,
                 )
             }
         }
@@ -266,7 +267,7 @@ fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, header: (@Composable ()
                 ) {
                     FinishedRow(f, f.label, poster = true, { play(f) }, { deleting = f }, onStory = storyOf(f) { story = it }, onOptions = { finishedOptions = f }, shape = cardShape, bottomGap = cardGap, showDivider = cardDiv, extraTop = if (joined) 10.dp else 0.dp, extraBottom = if (joined) 10.dp else 0.dp)
                 }
-            } else ShowGroup(group.sortedBy { it.label }, play, onStory = { story = it }, onOptions = { finishedOptions = it }, shape = cardShape, bottomGap = cardGap, showDivider = cardDiv, extraTop = if (joined) 8.dp else 0.dp, extraBottom = if (joined) 8.dp else 0.dp) { deleting = it }
+            } else ShowGroup(group.sortedBy { it.label }, play, onStory = { story = it }, onOptions = { finishedOptions = it }, shape = cardShape, bottomGap = cardGap, showDivider = cardDiv, extraTop = if (joined) 6.dp else 0.dp, extraBottom = if (joined) 6.dp else 0.dp) { deleting = it }
         }
     }
 
@@ -383,7 +384,7 @@ private fun isMediaFile(name: String): Boolean {
     return ext in VIDEO_EXTS || ext in AUDIO_EXTS
 }
 
-private fun downloadIconOf(name: String, fallbackUri: String = "", pack: Boolean = false): Int {
+internal fun downloadIconOf(name: String, fallbackUri: String = "", pack: Boolean = false): Int {
     if (pack) return L.drawable.lucide_ic_layers
     val ext = fileExt(name).ifEmpty { fileExt(fallbackUri) }
     return when {
@@ -399,7 +400,7 @@ private fun downloadIconOf(name: String, fallbackUri: String = "", pack: Boolean
 private fun finishedExt(f: Finished): String =
     fileExt(f.file.name).ifEmpty { fileExt(f.label) }
 
-private fun canPlayFinished(f: Finished): Boolean {
+internal fun canPlayFinished(f: Finished): Boolean {
     if (f.imdb != null) return true
     val ext = finishedExt(f)
     if (ext in VIDEO_EXTS || ext in AUDIO_EXTS) return true
@@ -413,7 +414,7 @@ private fun mimeTypeOf(file: java.io.File, label: String = ""): String {
     return android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
 }
 
-private fun openExternalFile(context: android.content.Context, file: java.io.File, label: String = "") {
+internal fun openExternalFile(context: android.content.Context, file: java.io.File, label: String = "") {
     runCatching {
         val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.files", file)
         val type = mimeTypeOf(file, label)
@@ -462,7 +463,7 @@ private fun FinishedRow(f: Finished, name: String, poster: Boolean, onPlay: () -
             else Tap(onDelete, shape = CircleShape) { Lc(L.drawable.lucide_ic_trash_2, Modifier.padding(10.dp), tint = Ink.muted, size = 20.dp) }
         }
         if (card && showDivider) Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 16.dp).height(0.5.dp).background(Ink.text.copy(alpha = 0.08f))
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 16.dp).height(0.5.dp).background(Ink.text.copy(alpha = 0.10f))
         )
     }
 }
@@ -560,7 +561,7 @@ private fun ShowGroup(episodes: List<Finished>, onPlay: (Finished) -> Unit, onSt
         }
     }
     if (showDivider) Box(
-        Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 16.dp).height(0.5.dp).background(Ink.text.copy(alpha = 0.08f))
+        Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 16.dp).height(0.5.dp).background(Ink.text.copy(alpha = 0.10f))
     )
     }
 }
@@ -575,7 +576,7 @@ private fun Label(text: String) {
  * listed in episode order, each with its own progress and a circle to skip it or put it back.
  */
 @Composable
-private fun ActiveRow(row: LiveDownload, onPause: () -> Unit, onResume: () -> Unit, onRetry: () -> Unit, onCancel: () -> Unit, onSwap: () -> Unit, onWanted: (Int, Boolean) -> Unit, onOrder: (Boolean) -> Unit, onOptions: () -> Unit = {}, shape: androidx.compose.ui.graphics.Shape = DL_CARD, bottomGap: Dp = 8.dp, showDivider: Boolean = false, extraTop: Dp = 0.dp, extraBottom: Dp = 0.dp) {
+private fun ActiveRow(row: LiveDownload, onPause: () -> Unit, onResume: () -> Unit, onRetry: () -> Unit, onCancel: () -> Unit, onSwap: () -> Unit, onWanted: (Int, Boolean) -> Unit, onOrder: (Boolean) -> Unit, onOptions: () -> Unit = {}, shape: androidx.compose.ui.graphics.Shape = DL_CARD, bottomGap: Dp = 8.dp, showDivider: Boolean = false, extraTop: Dp = 0.dp, extraBottom: Dp = 0.dp, joinedBlock: Boolean = false) {
     val pct = (row.ratio * 100).toInt()
     val pack = row.files.size > 1
     val wanted = row.files.filter { it.wanted }
@@ -602,8 +603,9 @@ private fun ActiveRow(row: LiveDownload, onPause: () -> Unit, onResume: () -> Un
     /** The card's own row's height: stripes and fill stop there. */
     var headPx by remember { mutableIntStateOf(0) }
     // Grabber's look (the owner's choice): a well-rounded card, a film badge where the poster was.
+    Box(Modifier.fillMaxWidth().widthIn(max = 720.dp).padding(bottom = bottomGap)) {
     Column(
-        Modifier.fillMaxWidth().widthIn(max = 720.dp).padding(bottom = bottomGap).clip(shape).background(CARD_FACE)
+        Modifier.fillMaxWidth().clip(shape).background(CARD_FACE)
             .drawWithCache {
                 // Each strip's edge: a hairline in the fill's shade, so empty strips still read as strips.
                 val edge = 1.dp.toPx()
@@ -611,7 +613,13 @@ private fun ActiveRow(row: LiveDownload, onPause: () -> Unit, onResume: () -> Un
                 val head = if (headPx > 0) minOf(size.height, headPx + 20.dp.toPx()) else size.height
                 onDrawBehind {
                     clipRect(bottom = head) {
-                    if (striped && strips.isNotEmpty()) {
+                    if (joinedBlock) {
+                        if (done > 0f) drawRect(
+                            Ink.accent.copy(alpha = 0.75f),
+                            topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - 2.dp.toPx()),
+                            size = androidx.compose.ui.geometry.Size(size.width * done, 2.dp.toPx()),
+                        )
+                    } else if (striped && strips.isNotEmpty()) {
                         val w = size.width / strips.size
                         strips.forEachIndexed { i, f ->
                             val x = i * w
@@ -734,9 +742,10 @@ private fun ActiveRow(row: LiveDownload, onPause: () -> Unit, onResume: () -> Un
             }
         }
         }
-        if (showDivider) Box(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.5.dp).background(Ink.text.copy(alpha = 0.08f))
-        )
+    }
+    if (showDivider) Box(
+        Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 16.dp).height(0.5.dp).background(Ink.text.copy(alpha = 0.10f))
+    )
     }
 }
 
@@ -911,7 +920,7 @@ private fun ActiveFolderGroup(
         }
     }
     if (showDivider) Box(
-        Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 16.dp).height(0.5.dp).background(Ink.text.copy(alpha = 0.08f))
+        Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 16.dp).height(0.5.dp).background(Ink.text.copy(alpha = 0.10f))
     )
     }
 }

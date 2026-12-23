@@ -281,6 +281,8 @@ data class Settings(
     val bgGradient: String = "",
     /** Eliminate vertical gaps between source cards so they join into one continuous sheet. */
     val joinedSources: Boolean = false,
+    /** Full-width YouTube-style episode thumbnails with larger play and action icons. */
+    val largeEpisodeCards: Boolean = false,
     /** The phone's AI search: which service ([AiProvider] id, "" for none) and its model ("" for the service's default). */
     val aiProvider: String = "",
     val aiModel: String = "",
@@ -423,6 +425,7 @@ object SettingsStore {
         plainSurfaces = o.optBoolean("plainSurfaces", false),
         bgGradient = o.optString("bgGradient"),
         joinedSources = o.optBoolean("joinedSources", false),
+        largeEpisodeCards = o.optBoolean("largeEpisodeCards", false),
         aiProvider = o.optString("aiProvider"),
         aiModel = o.optString("aiModel"),
         secureDns = o.optString("secureDns"),
@@ -445,7 +448,7 @@ object SettingsStore {
             .put("subSize", next.subtitles.size).put("subColor", if (next.subtitles.yellow) "yellow" else "white").put("subBackground", next.subtitles.box)
             .put("playbackRate", next.playbackRate.toDouble()).put("playerScale", next.playerScale).put("streamWholeFile", next.wholeFile).put("themeMode", next.themeMode).put("autoSkipIntro", next.autoSkipIntro).put("navStyle", next.navStyle).put("navLabels", next.navLabels).put("navAllTabs", next.navAllTabs).put("navCombineWeb", next.navCombineWeb).put("accent", next.accent).put("monoPills", next.monoPills).put("streamSource", next.streamSource)
             .put("builtInHome", next.builtInHome).put("hideResume", next.hideResume).put("heroStyle", next.heroStyle).put("hiddenShelves", JSONArray(next.hiddenShelves)).put("shelfOrder", JSONArray(next.shelfOrder)).put("foldedAddons", JSONArray(next.foldedAddons))
-            .put("dlQuality", next.dlQuality).put("dlCodec", next.dlCodec).put("dlFormat", next.dlFormat).put("dlSubs", next.dlSubs).put("dlSource", next.dlSource).put("dlDirect", next.dlDirect).put("streamQuality", next.streamQuality).put("tubeQuality", next.tubeQuality).put("plainSurfaces", next.plainSurfaces).put("bgGradient", next.bgGradient).put("joinedSources", next.joinedSources).put("aiProvider", next.aiProvider).put("aiModel", next.aiModel)
+            .put("dlQuality", next.dlQuality).put("dlCodec", next.dlCodec).put("dlFormat", next.dlFormat).put("dlSubs", next.dlSubs).put("dlSource", next.dlSource).put("dlDirect", next.dlDirect).put("streamQuality", next.streamQuality).put("tubeQuality", next.tubeQuality).put("plainSurfaces", next.plainSurfaces).put("bgGradient", next.bgGradient).put("joinedSources", next.joinedSources).put("largeEpisodeCards", next.largeEpisodeCards).put("aiProvider", next.aiProvider).put("aiModel", next.aiModel)
             .put("secureDns", next.secureDns).put("hideFewSeeds", next.hideFewSeeds).put("leaveOut", JSONArray(next.leaveOut)).put("simultaneousDownloads", next.simultaneousDownloads).put("batchResolutions", JSONArray(next.batchResolutions.toList())).put("qualityChips", next.qualityChips).put("badgesPlain", next.badgesPlain).put("hideDownloads", next.hideDownloads)
         Kv.setGlobal("settings", o.toString())
         Kv.set(GENRES_KEY, JSONArray(next.genres).toString())

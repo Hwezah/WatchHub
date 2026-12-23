@@ -323,8 +323,8 @@ fun DownloadFileSheet(
                 ).joinToString(" · ")
             }
             Text(about, edge.fillMaxWidth().padding(top = 6.dp, bottom = 12.dp), style = Type.meta.copy(color = if (failed) Ink.warn else Ink.faint), textAlign = descAlign)
-            Field(fileName, { fileName = it }, "File name", edge.fillMaxWidth())
-            Field(referer, { referer = it }, "Referer page (leave empty if not sure)", edge.padding(top = 10.dp).fillMaxWidth())
+            Field(fileName, { fileName = it }, "File name", edge.fillMaxWidth(), height = 48.dp)
+            Field(referer, { referer = it }, "Referer page (leave empty if not sure)", edge.padding(top = 10.dp).fillMaxWidth(), height = 48.dp)
             androidx.compose.foundation.layout.Spacer(Modifier.height(8.dp))
             // The actions as rows, not buttons (the owner's choice): Download, Add paused, the next source when this one
             // fails, Check again, and Cancel.
@@ -376,7 +376,7 @@ fun AddLinkSheet(onDismiss: () -> Unit) {
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     BottomSheet("Add a link", onDismiss) {
         androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-            Field(link, { link = it }, "https://… or magnet:…", Modifier.fillMaxWidth(), focus = focus, onSubmit = { if (link.isNotBlank()) next = link.trim() })
+            Field(link, { link = it }, "https://… or magnet:…", Modifier.fillMaxWidth(), focus = focus, height = 48.dp, onSubmit = { if (link.isNotBlank()) next = link.trim() })
             androidx.compose.foundation.layout.Row(Modifier.padding(top = 12.dp).fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
                 Button("Paste", {
                     (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()?.let { link = it }

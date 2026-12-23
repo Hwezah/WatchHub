@@ -1593,6 +1593,56 @@ private fun Pill(text: String, tint: Color) {
  */
 @Composable
 private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?, busy: Boolean, selected: Boolean, seen: Double, saved: Boolean = false, modifier: Modifier, onPlay: () -> Unit, onSources: () -> Unit, onDownload: () -> Unit, onStory: () -> Unit) {
+    val large = com.torrentviewer.core.SettingsStore.value.collectAsState().value.largeEpisodeCards
+    val meta = remember(ep.released, ep.runtime, ep.rating) {
+        listOfNotNull(
+            ep.released?.take(10),
+            com.torrentviewer.core.episodeTimeLabel(ep.runtime),
+            com.torrentviewer.core.episodeScoreLabel(ep.rating),
+        ).joinToString("  |  ")
+    }
+    val isNew = remember(ep.id, ep.released) { com.torrentviewer.core.airedRecently(ep.released, System.currentTimeMillis()) }
+    if (large) {
+        Tap(onPlay, modifier.fillMaxWidth(), RoundedCornerShape(0.dp)) {
+            Column(Modifier.padding(horizontal = EDGE, vertical = 12.dp)) {
+                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) {
+                    Artwork(ep.thumbnail ?: fallback, ep.name, Modifier.fillMaxSize(), fallback = fallback)
+                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (busy) 0.5f else 0.18f)), contentAlignment = Alignment.Center) {
+                        if (busy) Spinner(size = 38.dp)
+                        else Box(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.58f)).padding(14.dp)) {
+                            Lc(L.drawable.lucide_ic_play, tint = Color.White, size = 28.dp)
+                        }
+                    }
+                    if (selected && !busy) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Ink.accent))
+                    else if (seen > 0.02 && seen < com.torrentviewer.core.WATCHED_AT) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color.White.copy(alpha = 0.3f))) {
+                        Box(Modifier.fillMaxWidth(seen.toFloat()).fillMaxHeight().background(Ink.accent))
+                    }
+                    if (isNew) Text(
+                        "NEW",
+                        Modifier.align(Alignment.TopStart).padding(8.dp).clip(RoundedCornerShape(4.dp)).background(Ink.accent).padding(horizontal = 6.dp, vertical = 2.dp),
+                        style = Type.meta.copy(fontSize = 10.sp, color = Ink.onAccent, fontWeight = FontWeight.Bold),
+                    )
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("$number. ${ep.name}", style = Type.label.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (saved) Lc(L.drawable.lucide_ic_hard_drive, Modifier.padding(end = 6.dp).semantics { contentDescription = "Downloaded" }, tint = Ink.download, size = 14.dp)
+                            if (seen >= com.torrentviewer.core.WATCHED_AT) {
+                                Lc(L.drawable.lucide_ic_check, tint = Ink.good, size = 14.dp)
+                                Text(" Watched" + if (meta.isNotEmpty()) "  ·  " else "", style = Type.meta.copy(color = Ink.good, fontSize = 13.sp, fontWeight = FontWeight.SemiBold), maxLines = 1)
+                            }
+                            if (meta.isNotEmpty()) Text(meta, style = Type.meta.copy(color = Ink.faint, fontSize = 13.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    Tap(onStory, shape = CircleShape) { Lc(L.drawable.lucide_ic_info, Modifier.padding(8.dp), tint = Ink.muted, size = 24.dp) }
+                    Tap(onSources, shape = CircleShape) { Lc(L.drawable.lucide_ic_list_video, Modifier.padding(8.dp), tint = Ink.muted, size = 24.dp) }
+                }
+                ep.overview?.let { Text(it, Modifier.padding(top = 6.dp), style = Type.meta.copy(color = Ink.faint, fontSize = 13.sp, lineHeight = 18.sp), maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            }
+        }
+        return
+    }
     Tap(onPlay, modifier.fillMaxWidth(), RoundedCornerShape(0.dp)) {
         Column(Modifier.padding(horizontal = EDGE, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

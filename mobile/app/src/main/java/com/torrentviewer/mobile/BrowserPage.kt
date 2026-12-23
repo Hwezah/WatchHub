@@ -67,7 +67,7 @@ import com.composables.icons.lucide.R as L
  * hands the page to yt-dlp in the Snaptube-style format sheet.
  */
 @Composable
-fun BrowserScreen() {
+fun BrowserScreen(watch: Watch? = null) {
     val focus = LocalFocusManager.current
     val context = LocalContext.current
     var typing by remember { mutableStateOf(false) }
@@ -77,6 +77,19 @@ fun BrowserScreen() {
     var tabsOpen by remember { mutableStateOf(false) }
     /** "bookmarks" or "history" while that list is open. */
     var places by remember { mutableStateOf<String?>(null) }
+    var liveOptions by remember { mutableStateOf<LiveDownload?>(null) }
+    var cancellingLive by remember { mutableStateOf<LiveDownload?>(null) }
+    var swappingLive by remember { mutableStateOf<LiveDownload?>(null) }
+    var finishedOptions by remember { mutableStateOf<Finished?>(null) }
+    var deletingFinished by remember { mutableStateOf<Finished?>(null) }
+    val playFinished: (Finished) -> Unit = { f ->
+        if (canPlayFinished(f) && watch != null) {
+            val from = f.imdb?.let { com.torrentviewer.core.Title(it, f.kind ?: "movie", f.label.substringBefore(" · "), poster = f.poster) }
+            watch.playFile(f.path, f.label, from, f.poster)
+        } else {
+            openExternalFile(context, f.file, f.label)
+        }
+    }
     LaunchedEffect(Unit) { Browser.load() }
     LaunchedEffect(Ink.isDark) { Browser.syncTheme() }
     // A VPN config just taken in from a page: the sheet opens, its VPN switch at the top, the note under the title.
@@ -182,6 +195,12 @@ fun BrowserScreen() {
                     Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
                 )
             }
+            // While a link is entered and no frame has painted yet, show a spinner instead of a silent black rectangle.
+            if (Browser.url.isNotEmpty() && !Browser.painted && Browser.failed == null && Browser.loading) {
+                Box(Modifier.fillMaxSize().background(Ink.bg), contentAlignment = Alignment.Center) {
+                    Spinner(size = 36.dp)
+                }
+            }
             // The main page failed to load: over the blank WebView, say why with a Try Again — so a dropped connection
             // or a dead site reads as a problem to retry, not a silent white page with the address still in the bar.
             Browser.failed?.let { why ->
@@ -262,7 +281,6 @@ fun BrowserScreen() {
                     { block -> if (block) Browser.allowJumps.remove(here) else Browser.allowJumps.add(here) },
                     icon = L.drawable.lucide_ic_shield, hint = "Stop this site jumping you to another",
                 )
-                SheetAction("Grab this page's video", { menu = false; Browser.offerPage() }, icon = R.drawable.ic_download, tint = Ink.download)
             }
         }
     }
@@ -317,15 +335,32 @@ fun BrowserScreen() {
 
     if (picking) BottomSheet("Downloads", { picking = false }) {
         val liveDls by Downloads.live.collectAsState()
+        val finishedDls by Downloads.finished.collectAsState()
         val foundList = Browser.found.toList()
+        val recentFinished = remember(finishedDls) { finishedDls.sortedByDescending { it.at }.take(20) }
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
-            if (foundList.isEmpty() && liveDls.isEmpty()) {
+            if (foundList.isEmpty() && liveDls.isEmpty() && recentFinished.isEmpty()) {
                 EmptyNote("Nothing downloading or loaded on this page yet.")
             }
-            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
                 if (foundList.isNotEmpty()) {
                     Text("On this page", Modifier.padding(top = 2.dp, bottom = 4.dp), style = Type.overline.copy(color = Ink.faint))
                     foundList.forEach { s ->
+                        val title = s.title.ifBlank { s.url.substringBefore('?').substringAfterLast('/').ifBlank { s.url } }
+                        val startDownload = {
+                            if (s.kind == "Stream (DASH)") {
+                                picking = false
+                                Browser.offer(s)
+                            } else {
+                                Downloads.addWeb(
+                                    s.url,
+                                    title,
+                                    Browser.headersFor(s),
+                                    hls = "HLS" in s.kind,
+                                    page = s.page.ifBlank { Browser.url },
+                                )
+                            }
+                        }
                         Tap({ picking = false; Browser.offer(s) }, Modifier.fillMaxWidth(), RoundedCornerShape(6.dp)) {
                             Row(Modifier.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
@@ -343,6 +378,11 @@ fun BrowserScreen() {
                                 Column(Modifier.weight(1f)) {
                                     Text(s.kind, style = Type.label.copy(fontWeight = FontWeight.SemiBold))
                                     Text(s.detail.ifBlank { s.url.substringBefore('?').substringAfterLast('/').ifBlank { s.url } }, style = Type.meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                Tap(startDownload, Modifier.size(38.dp), CircleShape) {
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        Lc(R.drawable.ic_download, tint = Ink.download, size = 21.dp)
+                                    }
                                 }
                             }
                         }
@@ -375,11 +415,43 @@ fun BrowserScreen() {
                             }
                             Tap(
                                 { if (d.job.paused) Downloads.resume(d.job.uri) else Downloads.pause(d.job.uri) },
-                                Modifier.size(38.dp),
+                                Modifier.size(36.dp),
                                 CircleShape,
                             ) {
                                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                     Lc(if (d.job.paused) L.drawable.lucide_ic_play else L.drawable.lucide_ic_pause, tint = Ink.text, size = 18.dp)
+                                }
+                            }
+                            Tap({ liveOptions = d }, Modifier.size(36.dp), CircleShape) {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Lc(L.drawable.lucide_ic_ellipsis_vertical, tint = Ink.muted, size = 19.dp)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (recentFinished.isNotEmpty()) {
+                    Text("Finished", Modifier.padding(top = if (foundList.isNotEmpty() || liveDls.isNotEmpty()) 12.dp else 2.dp, bottom = 4.dp), style = Type.overline.copy(color = Ink.faint))
+                    recentFinished.forEach { f ->
+                        val iconRes = if (f.imdb != null) L.drawable.lucide_ic_film else downloadIconOf(f.file.name, f.label)
+                        val canPlay = canPlayFinished(f)
+                        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                                Lc(iconRes, tint = Ink.accent, size = if (iconRes == R.drawable.ic_android_apk) 26.dp else 22.dp)
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(f.label, style = Type.label.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${com.torrentviewer.core.bytes(f.size)}  ·  ${com.torrentviewer.core.ago(f.at)}", style = Type.meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Tap({ picking = false; playFinished(f) }, Modifier.size(36.dp), CircleShape) {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Lc(if (canPlay) L.drawable.lucide_ic_play else L.drawable.lucide_ic_external_link, tint = Ink.text, size = 19.dp)
+                                }
+                            }
+                            Tap({ finishedOptions = f }, Modifier.size(36.dp), CircleShape) {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Lc(L.drawable.lucide_ic_ellipsis_vertical, tint = Ink.muted, size = 19.dp)
                                 }
                             }
                         }
@@ -388,6 +460,75 @@ fun BrowserScreen() {
             }
             if (Browser.tab.blocked > 0) Text("${Browser.tab.blocked} ads and trackers blocked on this page", Modifier.padding(top = 8.dp), style = Type.meta.copy(color = Ink.faint))
         }
+    }
+
+    liveOptions?.let { row ->
+        val currentLive by Downloads.live.collectAsState()
+        val now = currentLive.find { it.job.uri == row.job.uri } ?: row
+        DownloadOptionsSheet(now, onCancel = { liveOptions = null; cancellingLive = now }, onSwap = { liveOptions = null; swappingLive = now }, onDismiss = { liveOptions = null })
+    }
+
+    swappingLive?.let { row ->
+        Sheet(
+            title = "Use a different source for ${row.job.label}?",
+            options = listOf(
+                Option(true, "Find a different source", "Stops this one, deletes what arrived, and never picks it again", icon = L.drawable.lucide_ic_shuffle, iconTint = Ink.download),
+                Option(false, "Keep this one", icon = R.drawable.ic_download),
+            ),
+            selected = null,
+            onPick = {
+                if (it) Downloads.differentSource(row.job.uri)
+                swappingLive = null
+            },
+            onDismiss = { swappingLive = null },
+        )
+    }
+
+    cancellingLive?.let { row ->
+        Sheet(
+            title = "Stop downloading ${row.job.label}?",
+            options = listOf(
+                Option(true, "Stop and delete what has arrived", "Files already saved stay on this phone", icon = L.drawable.lucide_ic_trash_2, iconTint = Ink.danger),
+                Option(false, "Keep downloading", icon = R.drawable.ic_download, iconTint = Ink.download),
+            ),
+            selected = null,
+            onPick = {
+                if (it) Downloads.cancel(row.job.uri)
+                cancellingLive = null
+            },
+            onDismiss = { cancellingLive = null },
+        )
+    }
+
+    finishedOptions?.let { f ->
+        FinishedOptionsSheet(
+            f,
+            onPlay = { picking = false; playFinished(f) },
+            onDelete = { deletingFinished = f },
+            onDismiss = { finishedOptions = null },
+        )
+    }
+
+    deletingFinished?.let { f ->
+        Sheet(
+            title = f.label,
+            options = listOf(
+                Option("share", "Share", "Send the file to another app", icon = L.drawable.lucide_ic_share_2),
+                Option("bin", "Move to Bin", "Keep it in the Bin to restore later", icon = L.drawable.lucide_ic_trash_2),
+                Option("delete", "Delete permanently", com.torrentviewer.core.bytes(f.size), icon = L.drawable.lucide_ic_trash_2, iconTint = Ink.danger),
+                Option("keep", "Keep it", icon = L.drawable.lucide_ic_check),
+            ),
+            selected = null,
+            onPick = {
+                when (it) {
+                    "share" -> shareFile(context, f.file, f.label)
+                    "bin" -> { val e = Downloads.toBin(f); UndoHold.start("Moved \"${f.label}\" to the Bin", undo = { Downloads.restoreFromBin(e) }, commit = {}) }
+                    "delete" -> { val e = Downloads.toBin(f); UndoHold.start("Deleted \"${f.label}\"", undo = { Downloads.restoreFromBin(e) }, commit = { Downloads.eraseBin(e) }) }
+                }
+                deletingFinished = null
+            },
+            onDismiss = { deletingFinished = null },
+        )
     }
 
     Browser.offer?.let { o ->

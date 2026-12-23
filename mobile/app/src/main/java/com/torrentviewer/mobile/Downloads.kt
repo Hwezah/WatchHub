@@ -1457,7 +1457,7 @@ object Downloads {
                                 notifyProgress()
                             }
                         } catch (e: java.io.IOException) {
-                            if (e is LinkExpiredException || attempt >= DROPPED_RETRIES) throw e
+                            if (e is LinkExpiredException || isNoSpace(e) || attempt >= DROPPED_RETRIES) throw e
                             attempt++
                             // Held back by the host (429): one connection, and the wait it asked for (else a growing one) —
                             // asking again in seconds only kept the limit on.
@@ -1503,7 +1503,17 @@ object Downloads {
                 val dest = destOf(job, job.label, safe(named), clean = !web)
                 dest.parentFile?.mkdirs()
                 if (!result.file.renameTo(dest)) {
-                    result.file.inputStream().use { input -> dest.outputStream().use { input.copyTo(it) } }
+                    val free = dest.parentFile?.usableSpace ?: 0L
+                    val need = result.file.length()
+                    if (free in 1 until need) {
+                        throw java.io.IOException("ENOSPC: not enough storage space (${com.torrentviewer.core.bytes(free)} free, need ${com.torrentviewer.core.bytes(need)})")
+                    }
+                    try {
+                        result.file.inputStream().use { input -> dest.outputStream().use { input.copyTo(it) } }
+                    } catch (e: Exception) {
+                        dest.delete()
+                        throw e
+                    }
                 }
                 work.deleteRecursively()
                 autoRounds.remove(job.label)
@@ -1523,6 +1533,14 @@ object Downloads {
                 if ((job.kind == MEDIA_KIND || job.kind == MEDIA_AUDIO) && Media.needsLogin(e.message)) {
                     val site = runCatching { java.net.URL(job.uri.substringBeforeLast("#grab=")).host.orEmpty().removePrefix("www.") }.getOrDefault("the site")
                     update(job.uri) { it.copy(state = DlState.FAILED, speed = 0, error = "Sign in to $site in the Browser once, then try again") }
+                    return
+                }
+                // Out of storage space: don't blame the link, search for a new source, or loop retries — keep what's
+                // already saved in the temp folder so Retry finishes once space is freed.
+                if (isNoSpace(e)) {
+                    errors[job.uri] = "Not enough storage space — free some up, then tap Retry"
+                    update(job.uri) { it.copy(state = DlState.FAILED, error = errors[job.uri], speed = 0) }
+                    saveMemory()
                     return
                 }
                 // An expired or unreachable link: ask the sources for a fresh one and carry on with it.
@@ -1559,6 +1577,17 @@ object Downloads {
 
     /** Fresh links tried in a row per download before it waits a while ([waitSeconds]). */
     private const val MAX_REFRESHES = 4
+
+    /** True when a failure (or its cause chain) is the device running out of storage space (ENOSPC). */
+    private fun isNoSpace(e: Throwable): Boolean {
+        var cur: Throwable? = e
+        while (cur != null) {
+            val m = cur.message?.lowercase().orEmpty()
+            if ("enospc" in m || "no space left" in m || "not enough space" in m || "disk full" in m || "quota exceeded" in m) return true
+            cur = cur.cause
+        }
+        return false
+    }
 
     /**
      * Seconds before a download out of fresh links is tried again, round by round: 10, 20, 30, a minute, two, then every
