@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -1679,7 +1680,7 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                         Artwork(ep.thumbnail ?: fallback, ep.name, Modifier.fillMaxSize(), fallback = fallback)
                         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (inlineLoading) 0.42f else 0.18f)), contentAlignment = Alignment.Center) {
                             if (inlineLoading) {
-                                Spinner(size = 34.dp)
+                                DancingDots(color = Color.White)
                             } else {
                                 Box(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).padding(14.dp)) {
                                     Lc(L.drawable.lucide_ic_play, tint = Color.White, size = 28.dp)

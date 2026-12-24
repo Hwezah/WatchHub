@@ -3,12 +3,20 @@ package com.torrentviewer.mobile
 import android.content.res.Configuration
 import android.net.Uri
 import android.view.TextureView
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -19,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -37,7 +46,6 @@ import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import com.torrentviewer.core.Episode
 import com.torrentviewer.core.Lc
-import com.torrentviewer.core.Spinner
 import com.composables.icons.lucide.R as L
 
 /** One episode queued for inline playback inside its 16:9 large thumbnail card. */
@@ -79,9 +87,35 @@ object InlineEpisodeSlot {
     }
 }
 
+/** Small white dancing dots loader (same wave as Player.kt) used inside the inline episode frame while loading/buffering. */
+@Composable
+internal fun DancingDots(color: Color = Color.White, modifier: Modifier = Modifier) {
+    val glide = rememberInfiniteTransition(label = "inlineDots")
+    val phase by glide.animateFloat(
+        0f,
+        1f,
+        infiniteRepeatable(tween(1100, easing = LinearEasing)),
+        label = "phase",
+    )
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        repeat(3) { i ->
+            val t = ((phase - i / 3f) % 1f + 1f) % 1f
+            val lift = kotlin.math.sin((t * 2 * Math.PI).toFloat()).coerceAtLeast(0f)
+            Box(
+                Modifier
+                    .size(8.dp)
+                    .graphicsLayer { translationY = -lift * 7.dp.toPx() }
+                    .clip(CircleShape)
+                    .background(color.copy(alpha = 0.35f + 0.65f * lift)),
+            )
+        }
+    }
+}
+
 /**
  * Inline episode player for large 16:9 episode thumbnails.
  * Uses the exact same YouTube frame controls and icons as `TubePage` (`TrailerControls` + `lucide_ic_maximize`).
+ * Shows small dancing dots while loading/buffering instead of a circular spinner.
  * Expands to the full-screen in-app player on tapping expand or rotating horizontal while playing.
  */
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -195,7 +229,7 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
         }
 
         if (!shown || buffering) {
-            Spinner(size = 40.dp)
+            DancingDots(color = Color.White)
         }
     }
 }

@@ -28,6 +28,7 @@ import com.torrentviewer.core.Breakdown
 import com.torrentviewer.core.Breakdowns
 import com.torrentviewer.core.Episode
 import com.torrentviewer.core.Ink
+import com.torrentviewer.core.Lc
 import com.torrentviewer.core.Scene
 import com.torrentviewer.core.Spinner
 import com.torrentviewer.core.Title
