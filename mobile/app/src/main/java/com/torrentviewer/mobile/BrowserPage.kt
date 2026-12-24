@@ -1,4 +1,5 @@
 package com.torrentviewer.mobile
+import androidx.compose.runtime.DisposableEffect
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
