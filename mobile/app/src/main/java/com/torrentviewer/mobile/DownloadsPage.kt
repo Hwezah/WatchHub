@@ -113,8 +113,16 @@ private fun downloadLinkJob(hit: Hit, from: Title?, episode: Episode?, foundAt: 
 )
 
 /** What is downloading, and what is kept on this phone to watch without a connection. */
+enum class DownloadsTabMode { ALL, ACTIVE, ON_PHONE }
+
 @Composable
-fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, showHeader: Boolean = true, header: (@Composable () -> Unit)? = null) {
+fun DownloadsScreen(
+    watch: Watch,
+    onBack: (() -> Unit)?,
+    showHeader: Boolean = true,
+    header: (@Composable () -> Unit)? = null,
+    mode: DownloadsTabMode = DownloadsTabMode.ALL,
+) {
     val joined = com.torrentviewer.core.SettingsStore.value.collectAsState().value.joinedSources
     val live by Downloads.live.collectAsState()
     val finished by Downloads.finished.collectAsState()
@@ -125,7 +133,9 @@ fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, showHeader: Boolean = t
     /** "On this phone" opened by its chevron. */
     var showSaved by rememberSaveable { mutableStateOf(false) }
     /** Open, and not locked since: the lock timing out or (Immediately) another page shuts it again. */
-    val savedShown = showSaved  // the whole page is behind the lock now
+    val showActive = mode != DownloadsTabMode.ON_PHONE
+    val showOnPhone = mode != DownloadsTabMode.ACTIVE
+    val savedShown = if (mode == DownloadsTabMode.ON_PHONE) true else showSaved  // expanded directly in its own tab
     var deleting by remember { mutableStateOf<Finished?>(null) }
     /** A saved file's ⋮ tapped: its every action ([FinishedOptionsSheet]). */
     var finishedOptions by remember { mutableStateOf<Finished?>(null) }
@@ -146,16 +156,25 @@ fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, showHeader: Boolean = t
                 if (onBack != null) Tap(onBack, shape = CircleShape) { Lc(L.drawable.lucide_ic_x, Modifier.padding(8.dp), tint = Ink.muted, size = 22.dp) }
             }
         }
-        if (live.isEmpty() && finished.isEmpty()) item {
-            // Centred on an upright phone.
+        val isEmptyForMode = when (mode) {
+            DownloadsTabMode.ACTIVE -> live.isEmpty()
+            DownloadsTabMode.ON_PHONE -> finished.isEmpty()
+            DownloadsTabMode.ALL -> live.isEmpty() && finished.isEmpty()
+        }
+        if (isEmptyForMode) item {
             val centred = isPortraitPhone()
+            val emptyMsg = when (mode) {
+                DownloadsTabMode.ACTIVE -> "Nothing downloading right now."
+                DownloadsTabMode.ON_PHONE -> "Nothing saved on this phone yet. Download from a title's page to watch offline."
+                DownloadsTabMode.ALL -> "Nothing downloaded yet. Download from a title's page, and it plays here without a connection."
+            }
             Text(
-                "Nothing downloaded yet. Download from a title's page, and it plays here without a connection.",
-                Modifier.fillMaxWidth().padding(horizontal = if (centred) 12.dp else 0.dp),
+                emptyMsg,
+                Modifier.fillMaxWidth().padding(top = 18.dp, start = if (centred) 12.dp else 0.dp, end = if (centred) 12.dp else 0.dp),
                 style = Type.body.copy(color = Ink.faint, textAlign = if (centred) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start),
             )
         }
-        if (live.isNotEmpty()) item {
+        if (showActive && live.isNotEmpty()) item {
             Label("Downloading")
             Text("Swipe a row — right to pause or resume, left to remove", Modifier.padding(top = 2.dp, bottom = 8.dp), style = Type.meta.copy(color = Ink.faint))
             // All of them at once: pause, carry on, or stop and delete (asked first).
@@ -169,7 +188,7 @@ fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, showHeader: Boolean = t
         }
         // Newest first (the owner's choice): group multiple episodes of the same show & season into a clean foldable folder
         // (e.g. "Silo: S01") instead of listing every episode flat at the top.
-        val visibleLive = live.asReversed().filter { it.job.uri !in held }
+        val visibleLive = if (!showActive) emptyList() else live.asReversed().filter { it.job.uri !in held }
         val liveGroups = visibleLive.groupBy { row -> activeGroupKey(row) }.values.toList()
         itemsIndexed(liveGroups, key = { _, g -> if (g.size == 1) "live-" + g.first().job.uri else "grp-" + activeGroupKey(g.first()) }) { idx, group ->
             val cardShape = joinedCardShape(joined, idx, liveGroups.size)
@@ -226,24 +245,31 @@ fun DownloadsScreen(watch: Watch, onBack: (() -> Unit)?, showHeader: Boolean = t
             }
         }
         // What's on the phone, folded away until its chevron opens it (the owner's choice).
-        if (finished.isNotEmpty()) item {
-            // Behind the lock (Settings → Lock): the chevron asks for the pin first, the list opening once it's right.
-            Tap({ showSaved = !showSaved }, Modifier.fillMaxWidth(), RoundedCornerShape(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f).padding(start = 14.dp)) { Label("On this phone  ·  ${bytes(finished.sumOf { it.size })}") }
-                    // The Bin, when it holds anything: restore or erase deleted files (the owner's ask, as Grabber's).
+        if (showOnPhone && finished.isNotEmpty()) item {
+            if (mode == DownloadsTabMode.ON_PHONE) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f).padding(start = 4.dp)) { Label("On this phone  ·  ${bytes(finished.sumOf { it.size })}") }
                     if (binItems.isNotEmpty()) Tap({ binOpen = true }, shape = CircleShape) {
                         Lc(L.drawable.lucide_ic_trash_2, Modifier.padding(6.dp), tint = Ink.muted, size = 22.dp)
                     }
-                    Lc(if (savedShown) R.drawable.ic_chevron_up_thin else R.drawable.ic_chevron_down_thin, Modifier.padding(end = 14.dp), tint = Ink.muted, size = 30.dp)
+                }
+            } else {
+                Tap({ showSaved = !showSaved }, Modifier.fillMaxWidth(), RoundedCornerShape(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f).padding(start = 14.dp)) { Label("On this phone  ·  ${bytes(finished.sumOf { it.size })}") }
+                        if (binItems.isNotEmpty()) Tap({ binOpen = true }, shape = CircleShape) {
+                            Lc(L.drawable.lucide_ic_trash_2, Modifier.padding(6.dp), tint = Ink.muted, size = 22.dp)
+                        }
+                        Lc(if (savedShown) R.drawable.ic_chevron_up_thin else R.drawable.ic_chevron_down_thin, Modifier.padding(end = 14.dp), tint = Ink.muted, size = 30.dp)
+                    }
                 }
             }
         }
-        if (savedShown && finished.isNotEmpty()) item {
+        if (showOnPhone && savedShown && finished.isNotEmpty()) item {
             Text("Swipe a file — right to play, left for Bin or Delete", Modifier.padding(start = 14.dp, bottom = 8.dp), style = Type.meta.copy(color = Ink.faint))
         }
         // A show's episodes fold under one card; the most recently finished show first.
-        val shows = if (!savedShown) emptyList() else finished.groupBy { it.imdb ?: it.label.substringBefore(" · ") }.values.sortedByDescending { g -> g.maxOf { it.at } }
+        val shows = if (!showOnPhone || !savedShown) emptyList() else finished.groupBy { it.imdb ?: it.label.substringBefore(" · ") }.values.sortedByDescending { g -> g.maxOf { it.at } }
         itemsIndexed(shows, key = { _, it -> "done-" + it.first().path }) { idx, group ->
             val cardShape = joinedCardShape(joined, idx, shows.size)
             val cardGap = if (joined) 0.dp else 8.dp
@@ -516,7 +542,7 @@ private fun FinishedRow(f: Finished, name: String, poster: Boolean, onPlay: () -
             // A film's or an episode's story (not YouTube's or the Browser's files): its ⓘ, before Play.
             if (onStory != null) Tap(onStory, shape = CircleShape) { Lc(L.drawable.lucide_ic_info, Modifier.padding(8.dp), tint = Ink.muted, size = 20.dp) }
             val canPlay = canPlayFinished(f)
-            Lc(if (canPlay) L.drawable.lucide_ic_play else R.drawable.ic_arrow_up_right, Modifier.padding(start = 4.dp), tint = Ink.text, size = 20.dp)
+            Lc(if (canPlay) L.drawable.lucide_ic_play else R.drawable.ic_arrow_up_right, Modifier.padding(start = 4.dp), tint = Ink.text, size = if (canPlay) 20.dp else 26.dp)
             // Its every choice (share, open elsewhere, properties, delete) behind one ⋮, as a running download has — only
             // where a caller wired it ([onOptions]); otherwise the plain delete below is all the row offers.
             if (onOptions != null) Tap(onOptions, shape = CircleShape) { Lc(L.drawable.lucide_ic_ellipsis_vertical, Modifier.padding(8.dp), tint = Ink.muted, size = 20.dp) }

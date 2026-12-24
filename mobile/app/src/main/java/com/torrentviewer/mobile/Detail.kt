@@ -1692,7 +1692,13 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                         ) {
                             Box(Modifier.fillMaxWidth(seen.toFloat()).fillMaxHeight().clip(RoundedCornerShape(50)).background(Ink.accent))
                         }
-                        if (isNew) Text(
+                        if (seen >= com.torrentviewer.core.WATCHED_AT) Box(
+                            Modifier.align(Alignment.TopStart).padding(8.dp).size(28.dp)
+                                .clip(CircleShape).background(Color.Black.copy(alpha = 0.65f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Lc(L.drawable.lucide_ic_eye, tint = Ink.good, size = 16.dp)
+                        } else if (isNew) Text(
                             "NEW",
                             Modifier.align(Alignment.TopStart).padding(8.dp).clip(RoundedCornerShape(4.dp)).background(Ink.accent).padding(horizontal = 6.dp, vertical = 2.dp),
                             style = Type.meta.copy(fontSize = 10.sp, color = Ink.onAccent, fontWeight = FontWeight.Bold),
@@ -1737,7 +1743,13 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                         // "NEW" for an episode that aired within the last couple of weeks (where the catalog gives a date),
                         // drawn last so it sits over the art and the dimming, in the accent the viewer chose.
                         val isNew = remember(ep.id, ep.released) { com.torrentviewer.core.airedRecently(ep.released, System.currentTimeMillis()) }
-                        if (isNew) Text(
+                        if (seen >= com.torrentviewer.core.WATCHED_AT) Box(
+                            Modifier.align(Alignment.TopStart).padding(5.dp).size(22.dp)
+                                .clip(CircleShape).background(Color.Black.copy(alpha = 0.65f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Lc(L.drawable.lucide_ic_eye, tint = Ink.good, size = 13.dp)
+                        } else if (isNew) Text(
                             "NEW",
                             Modifier.align(Alignment.TopStart).padding(5.dp).clip(RoundedCornerShape(3.dp)).background(Ink.accent).padding(horizontal = 5.dp, vertical = 1.dp),
                             style = Type.meta.copy(fontSize = 9.sp, color = Ink.onAccent, fontWeight = FontWeight.Bold),

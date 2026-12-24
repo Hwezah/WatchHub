@@ -692,7 +692,7 @@ private fun Player(watch: Watch, sleepState: MutableState<Int>, sleepEndsState: 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) view.value?.let { v ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) view.value?.let { v ->
                 v.setPaused(true)
                 paused = true
                 if (at > 0) watch.savePosition(at)

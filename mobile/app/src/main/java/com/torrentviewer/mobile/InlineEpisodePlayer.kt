@@ -3,21 +3,35 @@ package com.torrentviewer.mobile
 import android.content.res.Configuration
 import android.net.Uri
 import android.view.TextureView
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -33,10 +47,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
@@ -44,8 +67,11 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import com.torrentviewer.core.Episode
+import com.torrentviewer.core.Ink
 import com.torrentviewer.core.Lc
+import com.torrentviewer.core.Type
 import com.composables.icons.lucide.R as L
 
 /** One episode queued for inline playback inside its 16:9 large thumbnail card. */
@@ -87,6 +113,13 @@ object InlineEpisodeSlot {
     }
 }
 
+private data class MiniTrack(
+    val group: Tracks.Group,
+    val index: Int,
+    val label: String,
+    val selected: Boolean,
+)
+
 /** Small white dancing dots loader (same wave as Player.kt) used inside the inline episode frame while loading/buffering. */
 @Composable
 internal fun DancingDots(color: Color = Color.White, modifier: Modifier = Modifier) {
@@ -114,16 +147,24 @@ internal fun DancingDots(color: Color = Color.White, modifier: Modifier = Modifi
 
 /**
  * Inline episode player for large 16:9 episode thumbnails.
- * Uses the exact same YouTube frame controls and icons as `TubePage` (`TrailerControls` + `lucide_ic_maximize`).
- * Shows small dancing dots while loading/buffering instead of a circular spinner.
- * Expands to the full-screen in-app player on tapping expand or rotating horizontal while playing.
+ * - Enforces Data Saver resolution cap when enabled.
+ * - Stops playback when backgrounded (no background playback for episodes; YouTube keeps its own service).
+ * - Includes compact Audio & Subtitles picker icon left of fullscreen toggle, auto-hiding in sync with controls.
+ * - Full scrubbing & double-tap seeking via TrailerControls.
  */
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val trackSelector = remember(item.epId, item.uri) {
+        DefaultTrackSelector(context).apply {
+            Downloads.maxDataSaverHeight()?.let { maxH ->
+                setParameters(buildUponParameters().setMaxVideoSize(Int.MAX_VALUE, maxH))
+            }
+        }
+    }
     val player = remember(item.epId, item.uri) {
-        ExoPlayer.Builder(context).build().apply {
+        ExoPlayer.Builder(context).setTrackSelector(trackSelector).build().apply {
             val mediaItem = MediaItem.fromUri(
                 if (item.isLocal) Uri.fromFile(java.io.File(item.uri)) else Uri.parse(item.uri),
             )
@@ -146,11 +187,49 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
     var shown by remember(player) { mutableStateOf(false) }
     var buffering by remember(player) { mutableStateOf(true) }
     var ratio by remember(player) { mutableStateOf(16f / 9f) }
+    var controlsVisible by remember(player) { mutableStateOf(false) }
+    var tracksOpen by remember(player) { mutableStateOf(false) }
+    var audioTracks by remember(player) { mutableStateOf<List<MiniTrack>>(emptyList()) }
+    var textTracks by remember(player) { mutableStateOf<List<MiniTrack>>(emptyList()) }
+
+    fun refreshTracks(tracks: Tracks) {
+        val aud = mutableListOf<MiniTrack>()
+        val sub = mutableListOf<MiniTrack>()
+        tracks.groups.forEach { g ->
+            for (i in 0 until g.length) {
+                val fmt = g.getTrackFormat(i)
+                val lang = fmt.language?.takeIf { it.isNotBlank() && it != "und" }
+                val label = fmt.label?.takeIf { it.isNotBlank() }
+                    ?: lang?.let { java.util.Locale(it).getDisplayLanguage(java.util.Locale.getDefault()).ifBlank { it } }
+                    ?: "Track ${i + 1}"
+                val mt = MiniTrack(g, i, label, g.isTrackSelected(i))
+                when (g.type) {
+                    C.TRACK_TYPE_AUDIO -> aud.add(mt)
+                    C.TRACK_TYPE_TEXT -> sub.add(mt)
+                }
+            }
+        }
+        audioTracks = aud
+        textTracks = sub
+    }
 
     val expandToFull: () -> Unit = {
+        tracksOpen = false
         player.playWhenReady = false
         InlineEpisodeSlot.release(item.epId)
         item.onExpand()
+    }
+
+    // Stop inline episode playback immediately when the app goes to background or screen locks.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, player) {
+        val obs = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                player.playWhenReady = false
+            }
+        }
+        lifecycle.addObserver(obs)
+        onDispose { lifecycle.removeObserver(obs) }
     }
 
     // Claim the single active slot — pauses any previously playing inline episode immediately.
@@ -178,6 +257,10 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
 
             override fun onRenderedFirstFrame() {
                 shown = true
+            }
+
+            override fun onTracksChanged(tracks: Tracks) {
+                refreshTracks(tracks)
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -218,14 +301,154 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
             onRelease = { player.clearVideoTextureView(it) },
         )
 
-        // Exact YouTube frame controls & icons reused from TrailerSheet.kt (play/pause, rewind/forward, thin red seekbar).
+        // Exact YouTube frame controls & icons reused from TrailerSheet.kt (play/pause, rewind/forward, scrubbing bar).
         if (shown) {
-            TrailerControls(remember(player) { ExoPlayback(player) })
+            TrailerControls(
+                playback = remember(player) { ExoPlayback(player) },
+                keepVisible = tracksOpen,
+                onVisibilityChanged = { controlsVisible = it },
+            )
         }
 
-        // Exact YouTube top-right expand icon (same drawable, size, and padding as TubePage.kt).
-        Tap(expandToFull, Modifier.align(Alignment.TopEnd).padding(4.dp), shape = CircleShape) {
-            Lc(L.drawable.lucide_ic_maximize, Modifier.padding(10.dp), tint = Color.White, size = 20.dp)
+        // Top-right action icons (Audio & Subtitles left of fullscreen toggle), auto-hiding in sync with controls.
+        val showTopIcons = controlsVisible || tracksOpen || !shown
+        AnimatedVisibility(
+            visible = showTopIcons,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(180)),
+            modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                val hasActiveSub = textTracks.any { it.selected }
+                Tap(
+                    onClick = { tracksOpen = !tracksOpen },
+                    shape = CircleShape,
+                ) {
+                    Lc(
+                        L.drawable.lucide_ic_captions,
+                        Modifier.padding(10.dp),
+                        tint = if (tracksOpen || hasActiveSub) Ink.accent else Color.White,
+                        size = 20.dp,
+                    )
+                }
+                Tap(expandToFull, shape = CircleShape) {
+                    Lc(L.drawable.lucide_ic_maximize, Modifier.padding(10.dp), tint = Color.White, size = 20.dp)
+                }
+            }
+        }
+
+        // Compact low-clutter Audio & Subtitles overlay sized for the inline thumbnail frame.
+        if (tracksOpen) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.72f))
+                    .clickable { tracksOpen = false }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight(0.84f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xE6121214))
+                        .clickable { /* consume click inside panel */ }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                        Text(
+                            "Audio",
+                            style = Type.meta.copy(color = Color.White.copy(alpha = 0.65f), fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        if (audioTracks.isEmpty()) {
+                            Text("Default", style = Type.meta.copy(color = Color.White, fontSize = 11.sp))
+                        } else {
+                            audioTracks.forEach { t ->
+                                Text(
+                                    text = (if (t.selected) "• " else "") + t.label,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = Type.meta.copy(
+                                        color = if (t.selected) Ink.accent else Color.White.copy(alpha = 0.88f),
+                                        fontSize = 11.5.sp,
+                                        fontWeight = if (t.selected) FontWeight.Bold else FontWeight.Normal,
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable {
+                                            trackSelector.setParameters(
+                                                trackSelector.buildUponParameters()
+                                                    .setOverrideForType(TrackSelectionOverride(t.group.mediaTrackGroup, t.index)),
+                                            )
+                                            refreshTracks(player.currentTracks)
+                                        }
+                                        .padding(vertical = 5.dp, horizontal = 4.dp),
+                                )
+                            }
+                        }
+                    }
+                    Box(Modifier.width(1.dp).fillMaxHeight().background(Color.White.copy(alpha = 0.12f)))
+                    Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                        Text(
+                            "Subtitles",
+                            style = Type.meta.copy(color = Color.White.copy(alpha = 0.65f), fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        val noneSelected = textTracks.none { it.selected }
+                        Text(
+                            text = (if (noneSelected) "• " else "") + "Off",
+                            style = Type.meta.copy(
+                                color = if (noneSelected) Ink.accent else Color.White.copy(alpha = 0.88f),
+                                fontSize = 11.5.sp,
+                                fontWeight = if (noneSelected) FontWeight.Bold else FontWeight.Normal,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable {
+                                    trackSelector.setParameters(
+                                        trackSelector.buildUponParameters()
+                                            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                                            .clearOverridesOfType(C.TRACK_TYPE_TEXT),
+                                    )
+                                    refreshTracks(player.currentTracks)
+                                }
+                                .padding(vertical = 5.dp, horizontal = 4.dp),
+                        )
+                        textTracks.forEach { t ->
+                            Text(
+                                text = (if (t.selected) "• " else "") + t.label,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = Type.meta.copy(
+                                    color = if (t.selected) Ink.accent else Color.White.copy(alpha = 0.88f),
+                                    fontSize = 11.5.sp,
+                                    fontWeight = if (t.selected) FontWeight.Bold else FontWeight.Normal,
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable {
+                                        trackSelector.setParameters(
+                                            trackSelector.buildUponParameters()
+                                                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                                                .setOverrideForType(TrackSelectionOverride(t.group.mediaTrackGroup, t.index)),
+                                        )
+                                        refreshTracks(player.currentTracks)
+                                    }
+                                    .padding(vertical = 5.dp, horizontal = 4.dp),
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         if (!shown || buffering) {

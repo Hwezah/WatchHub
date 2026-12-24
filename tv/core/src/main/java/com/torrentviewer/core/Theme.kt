@@ -441,9 +441,9 @@ fun bgGradientSwatch(name: String): List<Color>? = when (name) {
 /** Returns the 3 vibrant ambient gradient colors (top-left, mid, lower wash) for a preset and theme. */
 fun bgGradientColors(name: String, dark: Boolean): List<Color>? {
     val cols = bgGradientSwatch(name) ?: return null
-    val a1 = if (dark) 0.34f else 0.24f
-    val a2 = if (dark) 0.24f else 0.17f
-    val a3 = if (dark) 0.15f else 0.11f
+    val a1 = if (dark) 0.16f else 0.12f
+    val a2 = if (dark) 0.10f else 0.08f
+    val a3 = if (dark) 0.05f else 0.04f
     return listOf(cols[0].copy(alpha = a1), cols[1].copy(alpha = a2), cols[2].copy(alpha = a3))
 }
 

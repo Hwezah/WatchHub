@@ -103,6 +103,27 @@ fun BrowserScreen(watch: Watch? = null) {
     BackHandler(shown && browserUnlocked && (Browser.canBack || Browser.tab.opener != null) && !Browser.fullScreen) { Browser.back() }
     BackHandler(shown && browserUnlocked && Browser.fullScreen) { Browser.exitFull?.invoke() }
     val site = Browser.url.isNotBlank() && Media.looksLikeSite(Browser.url)
+    val browserLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(browserLifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            val w = Browser.tab.web ?: return@LifecycleEventObserver
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_PAUSE,
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
+                    runCatching {
+                        w.evaluateJavascript("document.querySelectorAll('video,audio').forEach(function(e){e.pause();});", null)
+                        w.onPause()
+                    }
+                }
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> {
+                    runCatching { w.onResume() }
+                }
+                else -> {}
+            }
+        }
+        browserLifecycle.addObserver(observer)
+        onDispose { browserLifecycle.removeObserver(observer) }
+    }
 
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(Ink.bg).grain()) {
@@ -346,8 +367,50 @@ fun BrowserScreen(watch: Watch? = null) {
                 EmptyNote("Nothing downloading or loaded on this page yet.")
             }
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
+                if (liveDls.isNotEmpty()) {
+                    Text("Active downloads", Modifier.padding(top = 2.dp, bottom = 4.dp), style = Type.overline.copy(color = Ink.faint))
+                    liveDls.sortedByDescending { !it.job.paused && (it.state == DlState.DOWNLOADING || it.state == DlState.RESOLVING) }.forEach { d ->
+                        val active = !d.job.paused && (d.state == DlState.DOWNLOADING || d.state == DlState.RESOLVING)
+                        val lower = d.job.label.lowercase()
+                        val iconRes = when {
+                            lower.endsWith(".apk") || lower.endsWith(".apks") || lower.endsWith(".xapk") -> R.drawable.ic_android_apk
+                            lower.endsWith(".mp3") || lower.endsWith(".m4a") || lower.endsWith(".flac") || lower.endsWith(".wav") -> L.drawable.lucide_ic_music
+                            lower.endsWith(".mp4") || lower.endsWith(".mkv") || lower.endsWith(".webm") || lower.endsWith(".avi") -> L.drawable.lucide_ic_film
+                            else -> L.drawable.lucide_ic_file_text
+                        }
+                        val pct = (d.ratio * 100f).toInt().coerceIn(0, 100)
+                        val meta = buildString {
+                            append("$pct%  ·  ${d.state.label}")
+                            if (active && d.speed > 0) append("  ·  ${com.torrentviewer.core.bytes(d.speed.toLong())}/s")
+                        }
+                        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                                Lc(iconRes, tint = if (active) Ink.download else Ink.muted, size = if (iconRes == R.drawable.ic_android_apk) 26.dp else 22.dp)
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(d.job.label, style = Type.label.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(meta, style = Type.meta.copy(color = if (active) Ink.download else Ink.faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Tap(
+                                { if (d.job.paused) Downloads.resume(d.job.uri) else Downloads.pause(d.job.uri) },
+                                Modifier.size(36.dp),
+                                CircleShape,
+                            ) {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Lc(if (d.job.paused) L.drawable.lucide_ic_play else R.drawable.ic_pause_bars, tint = Ink.text, size = 18.dp)
+                                }
+                            }
+                            Tap({ liveOptions = d }, Modifier.size(36.dp), CircleShape) {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Lc(L.drawable.lucide_ic_ellipsis_vertical, tint = Ink.muted, size = 19.dp)
+                                }
+                            }
+                        }
+                    }
+                }
                 if (foundList.isNotEmpty()) {
-                    Text("On this page", Modifier.padding(top = 2.dp, bottom = 4.dp), style = Type.overline.copy(color = Ink.faint))
+                    Text("On this page", Modifier.padding(top = if (liveDls.isNotEmpty()) 12.dp else 2.dp, bottom = 4.dp), style = Type.overline.copy(color = Ink.faint))
                     foundList.forEach { s ->
                         val title = s.title.ifBlank { s.url.substringBefore('?').substringAfterLast('/').ifBlank { s.url } }
                         val startDownload = {
@@ -391,48 +454,6 @@ fun BrowserScreen(watch: Watch? = null) {
                         }
                     }
                 }
-                if (liveDls.isNotEmpty()) {
-                    Text("Active downloads", Modifier.padding(top = if (foundList.isNotEmpty()) 12.dp else 2.dp, bottom = 4.dp), style = Type.overline.copy(color = Ink.faint))
-                    liveDls.forEach { d ->
-                        val active = !d.job.paused && (d.state == DlState.DOWNLOADING || d.state == DlState.RESOLVING)
-                        val lower = d.job.label.lowercase()
-                        val iconRes = when {
-                            lower.endsWith(".apk") || lower.endsWith(".apks") || lower.endsWith(".xapk") -> R.drawable.ic_android_apk
-                            lower.endsWith(".mp3") || lower.endsWith(".m4a") || lower.endsWith(".flac") || lower.endsWith(".wav") -> L.drawable.lucide_ic_music
-                            lower.endsWith(".mp4") || lower.endsWith(".mkv") || lower.endsWith(".webm") || lower.endsWith(".avi") -> L.drawable.lucide_ic_film
-                            else -> L.drawable.lucide_ic_file_text
-                        }
-                        val pct = (d.ratio * 100f).toInt().coerceIn(0, 100)
-                        val meta = buildString {
-                            append("$pct%  ·  ${d.state.label}")
-                            if (active && d.speed > 0) append("  ·  ${com.torrentviewer.core.bytes(d.speed.toLong())}/s")
-                        }
-                        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                                Lc(iconRes, tint = if (active) Ink.download else Ink.muted, size = if (iconRes == R.drawable.ic_android_apk) 26.dp else 22.dp)
-                            }
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(d.job.label, style = Type.label.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(meta, style = Type.meta.copy(color = if (active) Ink.download else Ink.faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            Tap(
-                                { if (d.job.paused) Downloads.resume(d.job.uri) else Downloads.pause(d.job.uri) },
-                                Modifier.size(36.dp),
-                                CircleShape,
-                            ) {
-                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Lc(if (d.job.paused) L.drawable.lucide_ic_play else R.drawable.ic_pause_bars, tint = Ink.text, size = 18.dp)
-                                }
-                            }
-                            Tap({ liveOptions = d }, Modifier.size(36.dp), CircleShape) {
-                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Lc(L.drawable.lucide_ic_ellipsis_vertical, tint = Ink.muted, size = 19.dp)
-                                }
-                            }
-                        }
-                    }
-                }
                 if (recentFinished.isNotEmpty()) {
                     Text("Finished", Modifier.padding(top = if (foundList.isNotEmpty() || liveDls.isNotEmpty()) 12.dp else 2.dp, bottom = 4.dp), style = Type.overline.copy(color = Ink.faint))
                     recentFinished.forEach { f ->
@@ -449,7 +470,7 @@ fun BrowserScreen(watch: Watch? = null) {
                             }
                             Tap({ picking = false; playFinished(f) }, Modifier.size(36.dp), CircleShape) {
                                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Lc(if (canPlay) L.drawable.lucide_ic_play else R.drawable.ic_arrow_up_right, tint = Ink.text, size = 19.dp)
+                                    Lc(if (canPlay) L.drawable.lucide_ic_play else R.drawable.ic_arrow_up_right, tint = Ink.text, size = if (canPlay) 19.dp else 26.dp)
                                 }
                             }
                             Tap({ finishedOptions = f }, Modifier.size(36.dp), CircleShape) {

@@ -2,6 +2,7 @@
 
 package com.torrentviewer.mobile
 
+import com.torrentviewer.core.posterGradient
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -137,7 +138,15 @@ import com.composables.icons.lucide.R as L
 /** Poster columns: three across a phone held upright, more turned sideways ([PosterGrid]). */
 private val POSTER = PosterGrid
 
-private fun subOf(t: Title) = listOfNotNull(if (t.isSeries) "Series" else "Film", t.year?.take(4)).joinToString("  ·  ")
+private fun subOf(t: Title): String {
+    val kindLabel = when (t.kind.lowercase()) {
+        "channel", "live", "livetv", "live tv" -> "Live TV"
+        "tv", "series" -> "Series"
+        "movie", "film" -> "Film"
+        else -> if (t.isSeries) "Series" else t.kind.replaceFirstChar { it.uppercase() }.ifBlank { "Live TV" }
+    }
+    return listOfNotNull(kindLabel, if (kindLabel == "Live TV") null else t.year?.take(4)).joinToString("  ·  ")
+}
 
 /* -------------------------------------------------------------- catalog */
 
@@ -547,7 +556,7 @@ private fun headingStyle(text: String, centred: Boolean = false) =
 
 private enum class Shelfs(val label: String) { HISTORY("History"), LATER("My Listing"), FAVORITE("Favourites") }
 
-private enum class LibrarySection(val label: String) { WISHLIST("My Wishlist"), DOWNLOADS("Downloads") }
+private enum class LibrarySection(val label: String) { WISHLIST("My Wishlist"), DOWNLOADS("Downloading"), ON_PHONE("On This Phone") }
 
 /**
  * The Library's two tabs, spread across the width: plain words, the chosen one bright with a line under it
@@ -606,7 +615,7 @@ fun LibraryScreen(watch: Watch, me: Profile, onOpen: (Title) -> Unit, onDownload
         if (section != next) section = next
     }
     // Leaving Downloads for the Wishlist locks it again, as leaving the tab does (the owner's choice).
-    LaunchedEffect(section) { if (section != LibrarySection.DOWNLOADS) FilesLock.relock() }
+    LaunchedEffect(section) { if (section == LibrarySection.WISHLIST) FilesLock.relock() }
     val shown = LocalShown.current
     LaunchedEffect(shown) { if (!shown && FilesLock.asking == Tab.LIBRARY) FilesLock.dismiss() }
 
@@ -632,7 +641,7 @@ fun LibraryScreen(watch: Watch, me: Profile, onOpen: (Title) -> Unit, onDownload
     val listed = saved.filter { it.list == if (shelf == Shelfs.FAVORITE) "favorite" else "later" }.map { it.asTitle() }
 
     Column(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = EDGE)) {
+        Column(Modifier.fillMaxWidth().posterGradient().padding(horizontal = EDGE)) {
             Heading("Library") {
                 if (section == LibrarySection.WISHLIST && shelf == Shelfs.HISTORY && items.isNotEmpty()) Tap({ clearing = true }, shape = CircleShape) {
                     Lc(L.drawable.lucide_ic_trash_2, Modifier.padding(8.dp), tint = Ink.muted, size = 20.dp)
@@ -654,7 +663,14 @@ fun LibraryScreen(watch: Watch, me: Profile, onOpen: (Title) -> Unit, onDownload
                     if (FilesLock.needed()) {
                         Box(Modifier.fillMaxSize().tapToUnlock(Tab.LIBRARY), contentAlignment = Alignment.Center) { LockPrompt("Downloads are locked.") }
                     } else {
-                        DownloadsScreen(watch, onBack = null, showHeader = false)
+                        DownloadsScreen(watch, onBack = null, showHeader = false, mode = DownloadsTabMode.ACTIVE)
+                    }
+                }
+                LibrarySection.ON_PHONE -> {
+                    if (FilesLock.needed()) {
+                        Box(Modifier.fillMaxSize().tapToUnlock(Tab.LIBRARY), contentAlignment = Alignment.Center) { LockPrompt("Saved files are locked.") }
+                    } else {
+                        DownloadsScreen(watch, onBack = null, showHeader = false, mode = DownloadsTabMode.ON_PHONE)
                     }
                 }
                 LibrarySection.WISHLIST -> {
@@ -1347,11 +1363,22 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
             }
             // Data saver: on mobile data, season scans check fewer links and stop an episode once its pick is confirmed.
             var saver by remember { mutableStateOf(Downloads.dataSaver) }
+            var saverRes by remember { mutableStateOf(Downloads.dataSaverResolution) }
             SettingBody(
                 "Data saver",
-                "Data saver: on mobile data, a season scan checks only the ${downloadPrefs().quality.ifEmpty { "preferred" }} links, " +
-                    "fewer of them. Every site is still waited for. Wi-Fi isn't affected.",
+                "Caps playback resolution and trims season scans on mobile data to conserve data.",
             ) { Toggle(saver, { saver = it; Downloads.dataSaver = it }) }
+            SettingTitle("Data Saver Resolution")
+            Text(
+                "Maximum quality used when Data saver is on: $saverRes.",
+                Modifier.padding(top = 4.dp, bottom = 8.dp), style = Type.meta.copy(color = Ink.faint),
+            )
+            Box(Modifier.padding(bottom = 18.dp)) {
+                PipeChoices(listOf("360p" to "360p", "480p" to "480p", "720p" to "720p"), saverRes) { sel ->
+                    saverRes = sel
+                    Downloads.dataSaverResolution = sel
+                }
+            }
             // Direct links: how many connections at once, as 1DM's threads.
             var connections by remember { mutableStateOf(Downloads.connections) }
             SettingTitle("Connections")

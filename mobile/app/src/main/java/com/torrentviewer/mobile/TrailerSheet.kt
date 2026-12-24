@@ -395,7 +395,11 @@ private fun NativeTrailer(ways: List<TrailerStream>, zoom: Zoom, onGiveUp: () ->
  * scrub, with the time. Gone again a few seconds into playing.
  */
 @Composable
-internal fun TrailerControls(playback: TrailerPlayback?) {
+internal fun TrailerControls(
+    playback: TrailerPlayback?,
+    keepVisible: Boolean = false,
+    onVisibilityChanged: ((Boolean) -> Unit)? = null,
+) {
     var at by remember { mutableStateOf(0f) }
     var length by remember { mutableStateOf(0f) }
     var paused by remember { mutableStateOf(false) }
@@ -412,7 +416,11 @@ internal fun TrailerControls(playback: TrailerPlayback?) {
                 length = total
                 paused = stopped
             }
-            visible = paused || dragging != null || System.currentTimeMillis() - shownAt < 3000
+            val nextVis = keepVisible || paused || dragging != null || System.currentTimeMillis() - shownAt < 3000
+            if (nextVis != visible) {
+                visible = nextVis
+                onVisibilityChanged?.invoke(nextVis)
+            }
             kotlinx.coroutines.delay(300)
         }
     }
@@ -433,13 +441,13 @@ internal fun TrailerControls(playback: TrailerPlayback?) {
                         else -> playback?.toggle()
                     }
                     shownAt = System.currentTimeMillis()
-                    visible = true
+                    if (!visible) { visible = true; onVisibilityChanged?.invoke(true) }
                 },
                 onTap = {
                     // Hidden: the first tap only shows them. Shown: it plays or pauses.
                     if (visible) playback?.toggle()
                     shownAt = System.currentTimeMillis()
-                    visible = true
+                    if (!visible) { visible = true; onVisibilityChanged?.invoke(true) }
                 },
             )
         },

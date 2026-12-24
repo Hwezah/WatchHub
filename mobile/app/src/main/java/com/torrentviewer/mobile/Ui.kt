@@ -466,7 +466,7 @@ fun Field(
     /** No box behind it, and the masked digits spread wider: the lock's pad on the page itself. */
     bare: Boolean = false,
     /** The box's height. 50 dp by default; drop to a button's 44 dp where the two sit side by side and must line up. */
-    height: Dp = 42.dp,
+    height: Dp = 50.dp,
 ) {
     var focused by remember { mutableStateOf(false) }
     // Very faint (the owner's choice): enough to show where the typing goes, not a frame.
@@ -900,6 +900,7 @@ fun TitleCard(
     art: String?, name: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     info: String? = null, badge: String? = null, progress: Float? = null, onLongClick: (() -> Unit)? = null, rating: String? = null,
     downloaded: Boolean = false,
+    watched: Boolean = false,
 ) {
     Column(modifier) {
         Tap(onClick, Modifier.fillMaxWidth().aspectRatio(2f / 3f), POSTER_SHAPE, onLongClick) {
@@ -929,6 +930,16 @@ fun TitleCard(
                     style = Type.meta.copy(fontSize = 10.sp, color = Color.White, fontWeight = FontWeight.Bold), maxLines = 1,
                 )
             }
+            if (watched) Box(
+                Modifier.align(Alignment.TopEnd).padding(6.dp).wrapContentSize().size(26.dp)
+                    .background(Color.Black.copy(alpha = 0.65f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                androidx.compose.material3.Icon(
+                    androidx.compose.ui.res.painterResource(L.drawable.lucide_ic_eye), "Watched",
+                    Modifier.size(15.dp), tint = Ink.good,
+                )
+            }
             progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart)) }
         }
         Text(name, Modifier.padding(top = 7.dp), style = Type.label.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -946,7 +957,12 @@ fun PosterCard(title: Title, onClick: () -> Unit, modifier: Modifier = Modifier,
     val fresh by com.torrentviewer.core.NewEpisodes.freshShows.collectAsState()
     val downloaded = title.imdb?.let { it.isNotBlank() && it in saved } == true
     val isNew = title.imdb.isNotBlank() && title.imdb in fresh
-    TitleCard(title.poster ?: title.wide, title.title, onClick, modifier, info = sub, badge = if (isNew) "NEW" else null, onLongClick = onLongClick, rating = title.rating, downloaded = downloaded)
+    val lib by com.torrentviewer.core.WatchedEverywhere.collectAsState(com.torrentviewer.core.Stremio.library.value)
+    val watched = remember(title.imdb, title.kind, lib) {
+        if (title.kind != "movie" || title.imdb.isBlank()) false
+        else (title.imdb in lib.films) || (lib.pausedAt(title.imdb, null)?.let { com.torrentviewer.core.isWatched(it) } == true)
+    }
+    TitleCard(title.poster ?: title.wide, title.title, onClick, modifier, info = sub, badge = if (isNew) "NEW" else null, onLongClick = onLongClick, rating = title.rating, downloaded = downloaded, watched = watched)
 }
 
 /** Cards still on their way: the same shape, gently pulsing. */

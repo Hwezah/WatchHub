@@ -598,7 +598,7 @@ private fun Hero(pager: PagerState, slides: List<com.torrentviewer.core.HeroSlid
     // Clean line, upright: the facts and buttons sit under the picture, so the hero grows by their room and the
     // picture keeps its full height (the owner's choice: a tall poster area).
     val height = if (wide) (LocalConfiguration.current.screenHeightDp * 0.82f).dp
-    else (LocalConfiguration.current.screenWidthDp * 1.14f).dp + if (HeaderEdge.fade) 0.dp else 158.dp
+    else (LocalConfiguration.current.screenWidthDp * 1.14f).dp + 158.dp
     Box(Modifier.fillMaxWidth().height(height)) {
         HorizontalPager(pager, Modifier.fillMaxSize(), key = { slides.getOrNull(it)?.title?.imdb ?: it }) { page ->
             val slide = slides.getOrNull(page) ?: return@HorizontalPager
@@ -725,7 +725,7 @@ private fun HeroStack(slides: List<com.torrentviewer.core.HeroSlide>, onOpen: (T
     LaunchedEffect(cur, count) { delay(8000); if (count > 1) idx = (cur + 1) % count }
     val wide = isWide()
     val height = if (wide) (LocalConfiguration.current.screenHeightDp * 0.78f).dp
-    else (LocalConfiguration.current.screenWidthDp * 1.10f).dp + if (HeaderEdge.fade) 0.dp else 150.dp
+    else (LocalConfiguration.current.screenWidthDp * 1.10f).dp + 150.dp
     val depth = minOf(3, count - 1)
     val peek = 12.dp
     val cardH = height - peek * depth
@@ -829,7 +829,7 @@ private fun HeroCover(slides: List<com.torrentviewer.core.HeroSlide>, onOpen: (T
     }
     val wide = isWide()
     val height = if (wide) (LocalConfiguration.current.screenHeightDp * 0.82f).dp
-    else (LocalConfiguration.current.screenWidthDp * 1.10f).dp + if (HeaderEdge.fade) 0.dp else 150.dp
+    else (LocalConfiguration.current.screenWidthDp * 1.10f).dp + 150.dp
     val screenW = LocalConfiguration.current.screenWidthDp
     // The centre card is wide (the owner's ask); the side padding is the strip its tucked-behind neighbours sneak through.
     // Wider again at 0.88, so the centre covers more of each neighbour and the sliver either side is narrower.

@@ -362,9 +362,9 @@ fun LockSettings(say: (String) -> Unit) {
             BarChoices(FilesLock.TIMEOUTS.map { it.second }, FilesLock.TIMEOUTS.indexOfFirst { it.first == FilesLock.timeout }.takeIf { it >= 0 }, Modifier.padding(top = 4.dp)) {
                 FilesLock.chooseTimeout(FilesLock.TIMEOUTS[it].first)
             }
-            Button("Change Pin", { step = "pin" }, gap, icon = L.drawable.lucide_ic_lock)
-            Button(if (FilesLock.hasPassword()) "Change Auth Password" else "Set Auth Password", { step = "pass" }, gap, icon = L.drawable.lucide_ic_key_round)
-            Button("Turn Off Lock", { step = "off" }, gap, icon = L.drawable.lucide_ic_lock_open, tint = Ink.accent)
+            Button("Change Pin", { step = "pin" }, gap, icon = L.drawable.lucide_ic_lock, tall = true)
+            Button(if (FilesLock.hasPassword()) "Change Auth Password" else "Set Auth Password", { step = "pass" }, gap, icon = L.drawable.lucide_ic_key_round, tall = true)
+            Button("Turn Off Lock", { step = "off" }, gap, icon = L.drawable.lucide_ic_lock_open, tint = Ink.accent, tall = true)
         }
         "pin" -> {
             Note("Change Pin")

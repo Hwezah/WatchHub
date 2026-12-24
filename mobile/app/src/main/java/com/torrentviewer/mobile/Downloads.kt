@@ -1983,6 +1983,18 @@ object Downloads {
         get() = prefs().getBoolean("dataSaver", true)
         set(v) = prefs().edit().putBoolean("dataSaver", v).apply()
 
+    /** Maximum video resolution allowed when [dataSaver] is enabled ("360p", "480p", or "720p"). */
+    var dataSaverResolution: String
+        get() = prefs().getString("dataSaverResolution", "480p") ?: "480p"
+        set(v) = prefs().edit().putString("dataSaverResolution", v).apply()
+
+    /** Pixel height cap for inline/stream playback when Data Saver is active, or null if uncapped. */
+    fun maxDataSaverHeight(): Int? = if (!::app.isInitialized || !dataSaver) null else when (dataSaverResolution) {
+        "360p" -> 360
+        "720p" -> 720
+        else -> 480
+    }
+
     /** On mobile data with [dataSaver] on: the scan's lighter mode. */
     fun saving(): Boolean = ::app.isInitialized && dataSaver && onMetered()
 
