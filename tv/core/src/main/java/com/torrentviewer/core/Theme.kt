@@ -441,9 +441,9 @@ fun bgGradientSwatch(name: String): List<Color>? = when (name) {
 /** Returns the 3 vibrant ambient gradient colors (top-left, mid, lower wash) for a preset and theme. */
 fun bgGradientColors(name: String, dark: Boolean): List<Color>? {
     val cols = bgGradientSwatch(name) ?: return null
-    val a1 = if (dark) 0.16f else 0.12f
-    val a2 = if (dark) 0.10f else 0.08f
-    val a3 = if (dark) 0.05f else 0.04f
+    val a1 = if (dark) 0.07f else 0.06f
+    val a2 = if (dark) 0.04f else 0.03f
+    val a3 = if (dark) 0.02f else 0.02f
     return listOf(cols[0].copy(alpha = a1), cols[1].copy(alpha = a2), cols[2].copy(alpha = a3))
 }
 
@@ -456,7 +456,7 @@ fun Modifier.posterGradient() = if (Ink.bgGradient.isEmpty()) this else drawBehi
         drawRect(Brush.verticalGradient(listOf(cols[0], cols[1], Color.Transparent), startY = 0f, endY = size.height * 0.72f))
         drawRect(
             Brush.radialGradient(
-                listOf(cols[0], Color.Transparent),
+                listOf(cols[0].copy(alpha = cols[0].alpha * 0.45f), Color.Transparent),
                 center = androidx.compose.ui.geometry.Offset(size.width * 0.12f, size.height * 0.08f),
                 radius = size.maxDimension * 0.65f,
             ),

@@ -556,7 +556,7 @@ private fun headingStyle(text: String, centred: Boolean = false) =
 
 private enum class Shelfs(val label: String) { HISTORY("History"), LATER("My Listing"), FAVORITE("Favourites") }
 
-private enum class LibrarySection(val label: String) { WISHLIST("My Wishlist"), DOWNLOADS("Downloading"), ON_PHONE("On This Phone") }
+private enum class LibrarySection(val label: String) { WISHLIST("My Wishlist"), DOWNLOADS("Downloading"), ON_PHONE("Local") }
 
 /**
  * The Library's two tabs, spread across the width: plain words, the chosen one bright with a line under it
