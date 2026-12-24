@@ -127,7 +127,7 @@ fun FusionBadgesSheet(watch: Watch, onDismiss: () -> Unit) {
                     "source rows. A pack is pictures and rules from whoever made it; only import URLs you trust.",
                 Modifier.padding(bottom = 14.dp), style = Type.meta.copy(color = Ink.faint),
             )
-            Field(url, { url = it.trim() }, "https://…/badges.json", Modifier.fillMaxWidth(), onSubmit = ::doImport, leading = L.drawable.lucide_ic_link)
+            Field(url, { url = it.trim() }, "https://…/badges.json", Modifier.fillMaxWidth(), onSubmit = ::doImport, leading = L.drawable.lucide_ic_link, height = 48.dp)
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("${packs.size}/${FusionStore.MAX} imported", style = Type.meta.copy(color = Ink.faint))
                 Tap(::doImport, shape = RoundedCornerShape(6.dp)) {

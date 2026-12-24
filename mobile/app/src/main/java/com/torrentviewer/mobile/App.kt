@@ -1064,16 +1064,21 @@ private fun Modifier.evenShadow(cornerDp: Float?, dark: Boolean): Modifier =
 private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifier, haze: dev.chrisbanes.haze.HazeState? = null, allTabs: Boolean, combineWeb: Boolean, capsule: Boolean = false, split: Boolean = false) {
     // Dark: near pitch black, a breath above the page's own black, its parts toned down to match (the owner's choice:
     // dark, muted, nothing that clashes with the pages behind). Light: as it was.
-    val swap = NavActive.style != "Accent"
+    val isFrostedGrey = NavActive.style == "Frosted Grey"
+    val isSubtle = NavActive.style == "Subtle"
     val face = when {
-        swap && Ink.isDark -> Color(0xFF171717)
-        swap && !Ink.isDark -> NavActive.fill.compositeOver(Ink.surface2)
+        isFrostedGrey && Ink.isAmoled -> Color(0xFF0F0F0F)
+        isFrostedGrey && Ink.isDark -> Color(0xFF171717)
+        isFrostedGrey && !Ink.isDark -> NavActive.fill.compositeOver(Ink.surface2)
+        Ink.isAmoled -> Color(0xFF0A0A0A)
         Ink.isDark -> NAV_DARK
         else -> Ink.surface2
     }
     val activeFill = when {
-        swap && Ink.isDark -> NAV_DARK
-        swap && !Ink.isDark -> Ink.surface2
+        isSubtle -> if (Ink.isDark) Color.White.copy(alpha = 0.055f) else Color.Black.copy(alpha = 0.045f)
+        isFrostedGrey && Ink.isAmoled -> Color(0xFF242424)
+        isFrostedGrey && Ink.isDark -> Color(0xFF2C2C2C)
+        isFrostedGrey && !Ink.isDark -> Ink.surface2
         else -> NavActive.fill
     }
     // A very faint edge in the colour of the line between its rows (the owner's choice).
@@ -1083,8 +1088,6 @@ private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifie
     Column(
         // Just wider than the pages' content (16 dp in), clear of the screen's edges (the owner's choice).
         modifier.measuredBy().navigationBarsPadding().padding(start = 10.dp, end = 10.dp, bottom = 10.dp).fillMaxWidth()
-            // A soft shadow, not a border, lifts it off the page in the light theme.
-            .evenShadow(20f, Ink.isDark)
             .clip(RoundedCornerShape(20.dp))
             // Dark: a shade lighter than the page. Light: a tint — near-white on the paper page, edged faintly —
             // so the bar stands apart in both (the owner's choice: light plays with tints as dark with shades).
@@ -1095,7 +1098,7 @@ private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifie
                     NavGlass.glass && haze != null -> Modifier.hazeEffect(
                         haze,
                         dev.chrisbanes.haze.HazeStyle(
-                            backgroundColor = Ink.bg, tint = dev.chrisbanes.haze.HazeTint(face.copy(alpha = if (Ink.isDark) 0.82f else 0.55f)),
+                            backgroundColor = Ink.bg, tint = dev.chrisbanes.haze.HazeTint(face.copy(alpha = if (Ink.isDark) 0.46f else 0.38f)),
                             blurRadius = 26.dp, noiseFactor = 0.06f, fallbackTint = dev.chrisbanes.haze.HazeTint(face.copy(alpha = if (Ink.isDark) 0.97f else 0.92f)),
                         ),
                     )
@@ -1132,7 +1135,7 @@ private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifie
                                 // Slim enough to stay clear of the line between the rows and the panel's top and bottom.
                                 // Its colour as chosen in Settings → Appearance (frosted grey by default), with the app's grain.
                                 Modifier.clip(RoundedCornerShape(11.dp)).background(if (on) activeFill else Color.Transparent)
-                                    .then(if (on && NavActive.style != "Accent") Modifier.grain() else Modifier)
+                                    .then(if (on && NavActive.style == "Frosted Grey") Modifier.grain() else Modifier)
                                     .padding(horizontal = 20.dp, vertical = 8.dp),
                                 contentAlignment = Alignment.Center,
                             ) { Lc(t.icon, tint = if (on) NavActive.tint else Ink.muted, size = if (t == Tab.YOUTUBE) 27.dp else 24.dp) }
@@ -1151,16 +1154,25 @@ private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifie
  */
 @Composable
 private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, haze: dev.chrisbanes.haze.HazeState?, face: Color, activeFill: Color, edge: Color, combineWeb: Boolean, capsule: Boolean = false, split: Boolean = false) {
+    val glassOn = NavGlass.glass && haze != null
+    val pillActiveFill = when {
+        NavActive.style == "Mono" -> if (Ink.isDark) Color.White else Color.Black
+        glassOn && NavActive.style == "Subtle" -> if (Ink.isDark) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.035f)
+        glassOn && NavActive.style == "Frosted Grey" -> if (Ink.isDark) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.10f)
+        glassOn -> activeFill.copy(alpha = 0.78f)
+        else -> activeFill
+    }
     if (split) {
         val barHeight = 66.dp
         val bgMod: Modifier = when {
             NavGlass.glass && haze != null -> Modifier.hazeEffect(
                 haze,
                 dev.chrisbanes.haze.HazeStyle(
-                    backgroundColor = Ink.bg, tint = dev.chrisbanes.haze.HazeTint(face.copy(alpha = if (Ink.isDark) 0.82f else 0.55f)),
+                    backgroundColor = Ink.bg, tint = dev.chrisbanes.haze.HazeTint(face.copy(alpha = if (Ink.isDark) 0.46f else 0.38f)),
                     blurRadius = 26.dp, noiseFactor = 0.06f, fallbackTint = dev.chrisbanes.haze.HazeTint(face.copy(alpha = if (Ink.isDark) 0.97f else 0.92f)),
                 ),
             )
+            NavGlass.glass -> Modifier.background(face.copy(alpha = if (Ink.isDark) 0.62f else 0.52f))
             else -> Modifier.background(face).grain()
         }
         val mainTabs = navTabs(false, combineWeb).filter { it != Tab.SEARCH }
@@ -1171,7 +1183,7 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
-                Modifier.weight(1f).height(barHeight).evenShadow(null, Ink.isDark).clip(RoundedCornerShape(50)).then(bgMod).padding(horizontal = 12.dp),
+                Modifier.weight(1f).height(barHeight).clip(RoundedCornerShape(50)).then(bgMod).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 mainTabs.forEach { t ->
@@ -1184,8 +1196,8 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
                             longClickLabel = if (shared) "Switch to ${NavWebSlot.other.label}" else null,
                         ) {
                             Box(
-                                Modifier.clip(RoundedCornerShape(50)).background(if (on) activeFill else Color.Transparent)
-                                    .then(if (on && NavActive.style != "Accent") Modifier.grain() else Modifier)
+                                Modifier.clip(RoundedCornerShape(50)).background(if (on) pillActiveFill else Color.Transparent)
+                                    .then(if (on && NavActive.style == "Frosted Grey" && !glassOn) Modifier.grain() else Modifier)
                                     .padding(horizontal = 14.dp, vertical = 8.dp),
                                 contentAlignment = Alignment.Center,
                             ) { Lc(t.icon, tint = if (on) NavActive.tint else Ink.muted, size = when (t) { Tab.YOUTUBE -> 28.dp; Tab.HOME -> 27.dp; else -> 25.dp }) }
@@ -1193,14 +1205,15 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
                     }
                 }
             }
-            Box(Modifier.size(barHeight).evenShadow(null, Ink.isDark)) {
+            Box(Modifier.size(barHeight)) {
                 Tap(
                     { onTab(Tab.SEARCH) },
                     Modifier.fillMaxSize(),
                     shape = CircleShape,
                 ) {
+                    val searchMonoOn = searchOn && NavActive.style == "Mono"
                     Box(
-                        Modifier.fillMaxSize().then(bgMod),
+                        Modifier.fillMaxSize().then(if (searchMonoOn) Modifier.background(pillActiveFill) else bgMod),
                         contentAlignment = Alignment.Center,
                     ) {
                         Lc(Tab.SEARCH.icon, tint = if (searchOn) NavActive.tint else Ink.muted, size = 26.dp)
@@ -1216,14 +1229,13 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
     Box(
         // Clear of the screen's edges, stretched slightly wider in capsule mode to match the other nav variants.
         modifier.measuredBy().navigationBarsPadding().padding(start = sidePad, end = sidePad, bottom = 12.dp).fillMaxWidth()
-            .evenShadow(if (capsule) null else 26f, Ink.isDark)
             .clip(shape)
             .then(
                 when {
                     NavGlass.glass && haze != null -> Modifier.hazeEffect(
                         haze,
                         dev.chrisbanes.haze.HazeStyle(
-                            backgroundColor = Ink.bg, tint = dev.chrisbanes.haze.HazeTint(face.copy(alpha = if (Ink.isDark) 0.82f else 0.55f)),
+                            backgroundColor = Ink.bg, tint = dev.chrisbanes.haze.HazeTint(face.copy(alpha = if (Ink.isDark) 0.46f else 0.38f)),
                             blurRadius = 26.dp, noiseFactor = 0.06f, fallbackTint = dev.chrisbanes.haze.HazeTint(face.copy(alpha = if (Ink.isDark) 0.97f else 0.92f)),
                         ),
                     )
@@ -1250,8 +1262,8 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
                         ) {
                             Box(
                                 // The chosen tab's filled indicator, rounded to match the bar shape.
-                                Modifier.clip(activeShape).background(if (on) activeFill else Color.Transparent)
-                                    .then(if (on && NavActive.style != "Accent") Modifier.grain() else Modifier)
+                                Modifier.clip(activeShape).background(if (on) pillActiveFill else Color.Transparent)
+                                    .then(if (on && NavActive.style == "Frosted Grey" && !glassOn) Modifier.grain() else Modifier)
                                     .padding(horizontal = if (capsule) 14.dp else 12.dp, vertical = if (capsule) 8.dp else 9.dp),
                                 contentAlignment = Alignment.Center,
                             ) { Lc(t.icon, tint = if (on) NavActive.tint else Ink.muted, size = when (t) { Tab.YOUTUBE -> 28.dp; Tab.HOME -> 27.dp; else -> 25.dp }) }

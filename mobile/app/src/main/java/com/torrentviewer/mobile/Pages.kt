@@ -591,7 +591,7 @@ fun LibraryScreen(watch: Watch, me: Profile, onOpen: (Title) -> Unit, onDownload
     /** The Library's two halves: what is watched and wanted, and what is on (or coming to) this phone. */
     // Downloads first (the owner's choice), and back to it whenever something new is sent to download.
     val scope = rememberCoroutineScope()
-    var section by rememberSaveable { mutableStateOf(LibrarySection.DOWNLOADS) }
+    var section by rememberSaveable { mutableStateOf(LibrarySection.WISHLIST) }
     val pager = rememberPagerState(initialPage = section.ordinal) { LibrarySection.entries.size }
     var seenDownloads by remember { mutableStateOf(downloading.size) }
     LaunchedEffect(downloading.size) {
@@ -1922,8 +1922,8 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
             BarChoices(NavGlass.CHOICES, NavGlass.CHOICES.indexOf(NavGlass.style)) { NavGlass.choose(NavGlass.CHOICES[it]) }
         }
         Section("Active Tab", "The chosen tab in the bottom bar: ${NavActive.style}.",
-            info = "How the tab you're on is marked in the bottom bar — for example a filled pill behind it, an underline, or just a brighter " +
-                "icon. Pick the style you find easiest to read at a glance.",
+            info = "How the tab you're on is marked in the bottom bar — Frosted Grey, Subtle, Accent, or Mono (pure white pill with a black " +
+                "icon in dark mode, and pure black pill with a white icon in light mode). Pick the style you find easiest to read at a glance.",
         ) {
             BarChoices(NavActive.CHOICES, NavActive.CHOICES.indexOf(NavActive.style)) { NavActive.choose(NavActive.CHOICES[it]) }
         }

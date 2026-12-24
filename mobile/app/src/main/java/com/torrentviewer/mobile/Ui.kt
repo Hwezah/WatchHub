@@ -1191,7 +1191,7 @@ val SECTION_FACE: Color
  */
 object NavActive {
     private const val KEY = "navActiveStyle"
-    val CHOICES = listOf("Frosted Grey", "Subtle", "Accent")
+    val CHOICES = listOf("Frosted Grey", "Subtle", "Accent", "Mono")
     var style by androidx.compose.runtime.mutableStateOf(com.torrentviewer.core.Kv.global(KEY)?.takeIf { it in CHOICES } ?: "Frosted Grey")
         private set
 
@@ -1204,6 +1204,7 @@ object NavActive {
     val fill: Color
         get() = when (style) {
             "Accent" -> Ink.accent
+            "Mono" -> if (Ink.isDark) Color.White else Color.Black
             // Dark: toned down with the near-black bar, a soft lift rather than a bright patch.
             "Subtle" -> Ink.text.copy(alpha = if (Ink.isDark) 0.05f else 0.07f)
             else -> Ink.text.copy(alpha = if (Ink.isDark) 0.09f else 0.11f)
@@ -1224,6 +1225,7 @@ object NavActive {
     /** The icon on it: on the accent's own capsule always white; otherwise as chosen in [icon]. */
     val tint: Color get() = when {
         style == "Accent" -> Ink.onAccent
+        style == "Mono" -> if (Ink.isDark) Color.Black else Color.White
         icon == "Accent" -> Ink.accent
         else -> Ink.text
     }

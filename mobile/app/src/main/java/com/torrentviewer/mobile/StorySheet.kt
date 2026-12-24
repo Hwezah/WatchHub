@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -68,7 +70,19 @@ fun StorySheet(title: Title, episode: Episode?, onDismiss: () -> Unit) {
                         else item {
                             Column(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text("The ending is left out.", style = Type.meta)
-                                Button("Reveal the Ending", { ending = true }, Modifier.padding(top = 10.dp), icon = L.drawable.lucide_ic_eye, compact = true)
+                                Tap({ ending = true }, Modifier.padding(top = 10.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)) {
+                                    Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Lc(L.drawable.lucide_ic_eye, tint = Ink.text, size = 18.dp)
+                                            androidx.compose.foundation.layout.Spacer(Modifier.width(7.dp))
+                                            Text("Reveal the Ending", style = Type.label.copy(fontWeight = FontWeight.SemiBold, color = Ink.text))
+                                        }
+                                        androidx.compose.foundation.layout.Box(
+                                            Modifier.padding(top = 4.dp).width(36.dp).height(2.dp)
+                                                .background(Ink.text.copy(alpha = 0.55f), androidx.compose.foundation.shape.RoundedCornerShape(50))
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

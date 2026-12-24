@@ -583,13 +583,20 @@ fun BatchSheet(title: Title, seasons: List<Int>, say: (String) -> Unit, onDismis
 
             // For another app: links that need no headers first, since a shared link can't carry them.
             // Worked out when the scan, the chips or the preferences change, not on every redraw of the sheet.
-            val plan = remember(allEps, found, filter, prefs, external, headersGo, magnetsGo) {
+            val (plan, fallbackIds) = remember(allEps, found, filter, prefs, external, headersGo, magnetsGo) {
+                val fb = mutableSetOf<String>()
                 // Every episode, from the start: its pick so far, swapped for a better one as its sources answer.
-                allEps.map { ep ->
+                val rows = allEps.map { ep ->
                     val hits = found[ep.id].orEmpty()
                     val from = usableFor(hits)
-                    ep to if (filter == BatchFilter()) seasonPick(from, prefs) else batchPick(from, filter, prefs.direct, prefs)
+                    val strict = if (filter == BatchFilter()) seasonPick(from, prefs) else batchPick(from, filter, prefs.direct, prefs)
+                    val picked = strict ?: if (filter != BatchFilter()) {
+                        // Rather than leaving the episode empty with "nothing at 720p", fall back to the best available torrent/link.
+                        batchPick(from, BatchFilter(), prefs.direct, prefs)?.also { fb.add(ep.id) }
+                    } else null
+                    ep to picked
                 }
+                rows to fb.toSet()
             }
             val picks = plan.mapNotNull { (ep, hit) -> hit?.takeIf { ep.id !in skipped }?.let { ep to it } }
             // Only those every source has answered for: the rest are still being looked for.
@@ -719,6 +726,10 @@ fun BatchSheet(title: Title, seasons: List<Int>, say: (String) -> Unit, onDismis
                     external && filter == BatchFilter() && onTarget(listOf(hit), prefs, ::seasonPick) &&
                         seasonPick(found[ep.id].orEmpty(), prefs)?.let { it.size > 0 && hit.size > 0 && it.size < hit.size * 0.7 } == true ->
                         "a ${bytes(seasonPick(found[ep.id].orEmpty(), prefs)?.size ?: 0)} one is only for the app's own downloader"
+                    ep.id in fallbackIds -> {
+                        val wanted = listOfNotNull(filter.qualities.firstOrNull() ?: filter.quality, filter.codec, filter.format).joinToString(" · ")
+                        if (wanted.isNotEmpty()) "no $wanted found — best available" else "best available fallback"
+                    }
                     filter == BatchFilter() && prefs.quality.isNotEmpty() && !onTarget(listOf(hit), prefs, ::seasonPick) ->
                         // For another app: 720p MKVs that need their site's headers, which a shared link can't carry.
                         if (external && onTarget(found[ep.id].orEmpty(), prefs, ::seasonPick)) "its ${prefs.quality} ${prefs.format} files need the app's own downloader"
