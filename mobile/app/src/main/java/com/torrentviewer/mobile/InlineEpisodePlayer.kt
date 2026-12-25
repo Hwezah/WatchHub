@@ -97,6 +97,14 @@ data class InlinePlayItem(
 object InlineEpisodeSlot {
     var activeId by mutableStateOf<String?>(null)
         private set
+    /** One-shot playback position (in seconds) handed to fullscreen Player when expanding from inline. */
+    @Volatile var expandStartSeconds: Double? = null
+    /** True while fullscreen Player was launched from an inline episode card (enables tilt-back to inline). */
+    @Volatile var expandedFromInline: Boolean = false
+    /** Saved inline item to restore when tilting back from fullscreen to portrait. */
+    @Volatile var pendingReturnItem: InlinePlayItem? = null
+    @Volatile var pendingReturnKey: String? = null
+    @Volatile var pendingReturnImdb: String? = null
     private var hostedKey: String? = null
     private var hostedUri: String? = null
     private var hostedPlayer: ExoPlayer? = null
@@ -300,8 +308,12 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
         tracksOpen = false
         val posSec = (player.currentPosition / 1000.0).coerceAtLeast(0.0)
         if (posSec > 0.5) {
+            InlineEpisodeSlot.expandStartSeconds = posSec
             runCatching { com.torrentviewer.core.History.setPosition(item.uri, 0, posSec) }
         }
+        InlineEpisodeSlot.expandedFromInline = true
+        InlineEpisodeSlot.pendingReturnItem = item
+        InlineEpisodeSlot.pendingReturnKey = slotKey
         player.playWhenReady = false
         InlineEpisodeSlot.release(slotKey)
         item.onExpand()
@@ -324,12 +336,42 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
         InlineEpisodeSlot.claim(slotKey)
     }
 
-    // Turning the phone horizontal while playing expands straight into the full-screen in-app player.
-    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    LaunchedEffect(isLandscape) {
-        if (isLandscape && playing) {
-            expandToFull()
+    // YouTube-style tilt-to-fullscreen using OrientationEventListener (works even though Detail is portrait-locked).
+    // Respects the phone's system Auto-rotate setting and debounces 350ms so hand wobble doesn't trigger it.
+    val latestPlaying = androidx.compose.runtime.rememberUpdatedState(playing)
+    val latestExpand = androidx.compose.runtime.rememberUpdatedState(expandToFull)
+    DisposableEffect(context, slotKey) {
+        var landscapeSince = 0L
+        var fired = false
+        val listener = object : android.view.OrientationEventListener(context) {
+            override fun onOrientationChanged(orientation: Int) {
+                if (orientation == ORIENTATION_UNKNOWN || fired) return
+                val autoRotate = runCatching {
+                    android.provider.Settings.System.getInt(
+                        context.contentResolver,
+                        android.provider.Settings.System.ACCELEROMETER_ROTATION,
+                        0,
+                    ) != 0
+                }.getOrDefault(false)
+                if (!autoRotate || !latestPlaying.value) {
+                    landscapeSince = 0L
+                    return
+                }
+                val isLandAngle = orientation in 65..115 || orientation in 245..295
+                if (isLandAngle) {
+                    val now = System.currentTimeMillis()
+                    if (landscapeSince == 0L) landscapeSince = now
+                    else if (now - landscapeSince >= 350L) {
+                        fired = true
+                        latestExpand.value()
+                    }
+                } else {
+                    landscapeSince = 0L
+                }
+            }
         }
+        if (listener.canDetectOrientation()) listener.enable()
+        onDispose { listener.disable() }
     }
 
     DisposableEffect(player) {

@@ -330,7 +330,11 @@ private fun Player(watch: Watch, sleepState: MutableState<Int>, sleepEndsState: 
         else title.episodes.indexOfFirst { it.id == episode.id }.takeIf { it >= 0 }?.let { title.episodes.getOrNull(it + 1) }
     }
     val nextEpisode = remember(next, title) { watch.episodeOf(next) } ?: onlineNext
-    val startAt = remember { watch.startAt() }
+    val openedFromInline = remember { InlineEpisodeSlot.expandedFromInline }
+    val startAt = remember {
+        InlineEpisodeSlot.expandStartSeconds?.also { InlineEpisodeSlot.expandStartSeconds = null }
+            ?: watch.startAt()
+    }
     val bitrate = remember { file?.size?.let { size -> watch.item?.durations?.get(watch.playingIndex)?.takeIf { it > 0 }?.let { size / it } } ?: 0.0 }
     /** Intros are per show; a film has no recurring titles. */
     val show = remember(title, file) {
@@ -704,6 +708,62 @@ private fun Player(watch: Watch, sleepState: MutableState<Int>, sleepEndsState: 
     }
 
     LaunchedEffect(loaded) { if (loaded) show() }
+    // YouTube-style tilt back to portrait: only active when fullscreen was launched from an inline episode card.
+    if (openedFromInline) {
+        val latestAtSec = rememberUpdatedState(at)
+        val latestPaused = rememberUpdatedState(paused)
+        val latestLeave = rememberUpdatedState(::leave)
+        DisposableEffect(context) {
+            var sawLandscape = false
+            var portraitSince = 0L
+            var exiting = false
+            val rotListener = object : android.view.OrientationEventListener(context) {
+                override fun onOrientationChanged(orientation: Int) {
+                    if (orientation == ORIENTATION_UNKNOWN || exiting) return
+                    val autoRotate = runCatching {
+                        android.provider.Settings.System.getInt(
+                            context.contentResolver,
+                            android.provider.Settings.System.ACCELEROMETER_ROTATION,
+                            0,
+                        ) != 0
+                    }.getOrDefault(false)
+                    if (!autoRotate) {
+                        portraitSince = 0L
+                        return
+                    }
+                    if (orientation in 65..115 || orientation in 245..295) {
+                        sawLandscape = true
+                        portraitSince = 0L
+                    } else if (sawLandscape && (orientation in 0..22 || orientation in 338..360)) {
+                        val now = System.currentTimeMillis()
+                        if (portraitSince == 0L) portraitSince = now
+                        else if (now - portraitSince >= 350L) {
+                            exiting = true
+                            InlineEpisodeSlot.pendingReturnKey?.let { key ->
+                                InlineEpisodeSlot.savePosition(key, (latestAtSec.value * 1000.0).toLong())
+                                InlineEpisodeSlot.markPaused(key, latestPaused.value)
+                            }
+                            InlineEpisodeSlot.expandedFromInline = false
+                            latestLeave.value()
+                        }
+                    } else {
+                        portraitSince = 0L
+                    }
+                }
+            }
+            if (rotListener.canDetectOrientation()) rotListener.enable()
+            onDispose {
+                rotListener.disable()
+                if (!exiting) {
+                    InlineEpisodeSlot.expandedFromInline = false
+                    InlineEpisodeSlot.pendingReturnItem = null
+                    InlineEpisodeSlot.pendingReturnKey = null
+                    InlineEpisodeSlot.pendingReturnImdb = null
+                }
+            }
+        }
+    }
+
     LaunchedEffect(controls, lastTouch, paused, scrub, panel) {
         if (!controls || scrub != null || panel != null) return@LaunchedEffect
         delay(HIDE_MS)

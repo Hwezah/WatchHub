@@ -591,10 +591,23 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
         }
     }
 
+    LaunchedEffect(title.imdb) {
+        val pending = InlineEpisodeSlot.pendingReturnItem
+        if (pending != null && InlineEpisodeSlot.pendingReturnImdb == title.imdb) {
+            InlineEpisodeSlot.pendingReturnItem = null
+            InlineEpisodeSlot.pendingReturnKey = null
+            InlineEpisodeSlot.pendingReturnImdb = null
+            activeInlineItem = pending
+        }
+    }
+
     DisposableEffect(title.imdb) {
         onDispose {
             inlineJob?.cancel()
-            InlineEpisodeSlot.stopAll()
+            // Keep pendingReturnItem intact when expanding into fullscreen so tilt-back can restore it.
+            if (!InlineEpisodeSlot.expandedFromInline) {
+                InlineEpisodeSlot.stopAll()
+            }
             activeInlineItem = null
         }
     }
@@ -700,7 +713,18 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         headers = directHit.headers,
                         ep = ep,
                         onExpand = {
+                            val keepReturn = InlineEpisodeSlot.pendingReturnItem
+                            val keepKey = InlineEpisodeSlot.pendingReturnKey
+                            val keepExpanded = InlineEpisodeSlot.expandedFromInline
+                            val keepStart = InlineEpisodeSlot.expandStartSeconds
                             InlineEpisodeSlot.stopAll()
+                            if (keepExpanded && keepReturn != null) {
+                                InlineEpisodeSlot.expandedFromInline = true
+                                InlineEpisodeSlot.pendingReturnItem = keepReturn
+                                InlineEpisodeSlot.pendingReturnKey = keepKey
+                                InlineEpisodeSlot.pendingReturnImdb = title.imdb
+                                InlineEpisodeSlot.expandStartSeconds = keepStart
+                            }
                             activeInlineItem = null
                             val expandLine = listOf(directHit) + line.filterNot { it.uri == directHit.uri }
                             playFrom(expandLine, episodeTag(ep.season, ep.episode), ep)
@@ -1753,8 +1777,7 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
     }
     val isNew = remember(ep.id, ep.released) { com.torrentviewer.core.airedRecently(ep.released, System.currentTimeMillis()) }
     if (large) {
-        Tap(onPlay, modifier.fillMaxWidth(), RoundedCornerShape(0.dp)) {
-            Column(Modifier.padding(horizontal = EDGE, vertical = 12.dp)) {
+        Column(modifier.fillMaxWidth().padding(horizontal = EDGE, vertical = 12.dp)) {
                 Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) {
                     if (inlineItem != null) {
                         InlineEpisodePlayer(inlineItem, Modifier.fillMaxSize())
@@ -1764,8 +1787,10 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                             if (inlineLoading) {
                                 DancingDots(color = Color.White)
                             } else {
-                                Box(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).padding(14.dp)) {
-                                    Lc(L.drawable.lucide_ic_play, tint = Color.White, size = 28.dp)
+                                Tap(onPlay, shape = CircleShape) {
+                                    Box(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).padding(14.dp)) {
+                                        Lc(L.drawable.lucide_ic_play, tint = Color.White, size = 28.dp)
+                                    }
                                 }
                             }
                         }
@@ -1787,23 +1812,23 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                         )
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("$number. ${ep.name}", style = Type.label.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (saved) Lc(L.drawable.lucide_ic_hard_drive, Modifier.padding(end = 6.dp).semantics { contentDescription = "Downloaded" }, tint = Ink.download, size = 14.dp)
-                            if (seen >= com.torrentviewer.core.WATCHED_AT) {
-                                Lc(L.drawable.lucide_ic_check, tint = Ink.good, size = 14.dp)
-                                Text(" Watched" + if (meta.isNotEmpty()) "  ·  " else "", style = Type.meta.copy(color = Ink.good, fontSize = 13.sp, fontWeight = FontWeight.SemiBold), maxLines = 1)
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (saved) Lc(L.drawable.lucide_ic_hard_drive, Modifier.padding(end = 6.dp).semantics { contentDescription = "Downloaded" }, tint = Ink.download, size = 14.dp)
+                        val titleLine = androidx.compose.ui.text.buildAnnotatedString {
+                            append("$number. ${ep.name}")
+                            if (meta.isNotEmpty()) {
+                                pushStyle(androidx.compose.ui.text.SpanStyle(color = Ink.faint, fontSize = 13.sp, fontWeight = FontWeight.Normal))
+                                append("  |  $meta")
+                                pop()
                             }
-                            if (meta.isNotEmpty()) Text(meta, style = Type.meta.copy(color = Ink.faint, fontSize = 13.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
+                        Text(titleLine, style = Type.label.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Tap(onStory, shape = CircleShape) { Lc(L.drawable.lucide_ic_info, Modifier.padding(8.dp), tint = Ink.muted, size = 24.dp) }
                     Tap(onSources, shape = CircleShape) { Lc(L.drawable.lucide_ic_list_video, Modifier.padding(8.dp), tint = Ink.muted, size = 24.dp) }
                 }
-                ep.overview?.let { Text(it, Modifier.padding(top = 6.dp), style = Type.meta.copy(color = Ink.faint, fontSize = 13.sp, lineHeight = 18.sp), maxLines = 2, overflow = TextOverflow.Ellipsis) }
-            }
+                ep.overview?.let { Text(it, Modifier.padding(top = 2.dp), style = Type.meta.copy(color = Ink.faint, fontSize = 13.sp, lineHeight = 18.sp), maxLines = 2, overflow = TextOverflow.Ellipsis) }
         }
         return
     }
