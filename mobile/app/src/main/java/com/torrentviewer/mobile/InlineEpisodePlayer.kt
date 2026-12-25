@@ -57,6 +57,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
@@ -85,6 +86,7 @@ data class InlinePlayItem(
     val ep: Episode,
     val onExpand: () -> Unit,
     val onPausedDispose: (() -> Unit)? = null,
+    val onError: (() -> Unit)? = null,
 )
 
 /**
@@ -275,7 +277,7 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
         InlineEpisodeSlot.obtain(context, slotKey, item)
     }
 
-    var playing by remember(player) { mutableStateOf(player.isPlaying || player.playWhenReady) }
+    var playing by remember(player) { mutableStateOf(player.isPlaying) }
     var shown by remember(player) { mutableStateOf(InlineEpisodeSlot.hostedShown) }
     var buffering by remember(player) { mutableStateOf(player.playbackState == Player.STATE_BUFFERING) }
     var ratio by remember(player) { mutableStateOf(InlineEpisodeSlot.hostedRatio) }
@@ -340,13 +342,29 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
     // YouTube-style tilt-to-fullscreen using OrientationEventListener (works even though Detail is portrait-locked).
     // Respects the phone's system Auto-rotate setting and debounces 350ms so hand wobble doesn't trigger it.
     val latestPlaying = androidx.compose.runtime.rememberUpdatedState(playing)
+    val latestShown = androidx.compose.runtime.rememberUpdatedState(shown)
     val latestExpand = androidx.compose.runtime.rememberUpdatedState(expandToFull)
+    val latestOnError = androidx.compose.runtime.rememberUpdatedState(item.onError)
     DisposableEffect(context, slotKey) {
+        val mountedAt = System.currentTimeMillis()
+        var seenPortrait = false
         var landscapeSince = 0L
         var fired = false
         val listener = object : android.view.OrientationEventListener(context) {
             override fun onOrientationChanged(orientation: Int) {
                 if (orientation == ORIENTATION_UNKNOWN || fired) return
+                val isPortraitAngle = orientation in 0..35 || orientation in 325..360
+                if (isPortraitAngle) {
+                    seenPortrait = true
+                    landscapeSince = 0L
+                    return
+                }
+                val now = System.currentTimeMillis()
+                // Never auto-fullscreen on initial mount or before the user has been in portrait with a rendered frame.
+                if (!seenPortrait || !latestShown.value || !latestPlaying.value || now - mountedAt < 1500L) {
+                    landscapeSince = 0L
+                    return
+                }
                 val autoRotate = runCatching {
                     android.provider.Settings.System.getInt(
                         context.contentResolver,
@@ -354,15 +372,14 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
                         0,
                     ) != 0
                 }.getOrDefault(false)
-                if (!autoRotate || !latestPlaying.value) {
+                if (!autoRotate) {
                     landscapeSince = 0L
                     return
                 }
                 val isLandAngle = orientation in 65..115 || orientation in 245..295
                 if (isLandAngle) {
-                    val now = System.currentTimeMillis()
                     if (landscapeSince == 0L) landscapeSince = now
-                    else if (now - landscapeSince >= 350L) {
+                    else if (now - landscapeSince >= 700L) {
                         fired = true
                         latestExpand.value()
                     }
@@ -373,6 +390,14 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
         }
         if (listener.canDetectOrientation()) listener.enable()
         onDispose { listener.disable() }
+    }
+
+    // If a stream stalls before rendering its very first frame, fall through to the next available source.
+    LaunchedEffect(player, item.uri) {
+        kotlinx.coroutines.delay(9_000L)
+        if (!latestShown.value && player.playbackState != Player.STATE_READY) {
+            latestOnError.value?.invoke()
+        }
     }
 
     DisposableEffect(player) {
@@ -407,6 +432,10 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
 
             override fun onPlaybackStateChanged(state: Int) {
                 buffering = state == Player.STATE_BUFFERING
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                latestOnError.value?.invoke()
             }
         }
         // Refresh tracks immediately when re-attaching after scroll-back.

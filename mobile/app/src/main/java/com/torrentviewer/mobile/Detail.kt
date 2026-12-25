@@ -548,7 +548,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
      */
     fun playLine(hits: List<Hit>): List<Hit> {
         val direct = downloadPrefs().source != "Torrent"
-        return com.torrentviewer.core.streamOrder(hits.filter { !it.external && !deadTorrent(it) && (!direct || it.direct) }, streamAim()).take(12)
+        return com.torrentviewer.core.streamOrder(hits.filter { !it.external && !deadTorrent(it) && !placeholderStream(it) && (!direct || it.direct) }, streamAim()).take(12)
     }
 
     /** The "nothing to play" note, but when the default direct-only line emptied over torrents, points at the sources list. */
@@ -653,64 +653,28 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         ?: Regex("(?i)4k").find(h.name)?.let { return 2160 }
                     return m?.groupValues?.getOrNull(1)?.toIntOrNull()
                 }
-                fun pickBestDirect(line: List<Hit>): Hit? {
-                    val directs = line.filter { it.direct }
-                    if (directs.isEmpty()) return null
-                    if (maxH == null) return directs.first()
+                fun orderDirects(line: List<Hit>): List<Hit> {
+                    val directs = line.filter { it.direct && !placeholderStream(it) }
+                    if (directs.isEmpty() || maxH == null) return directs
                     // Prefer highest quality <= Data Saver cap, then unknown/HLS (capped by ExoPlayer), then smallest above cap.
                     val within = directs.filter { val h = parsedHeight(it); h != null && h <= maxH }
                         .sortedByDescending { parsedHeight(it) ?: 0 }
-                    if (within.isNotEmpty()) return within.first()
                     val adaptive = directs.filter { parsedHeight(it) == null }
-                    if (adaptive.isNotEmpty()) return adaptive.first()
-                    return directs.minByOrNull { parsedHeight(it) ?: Int.MAX_VALUE }
+                    val above = directs.filter { val h = parsedHeight(it); h != null && h > maxH }
+                        .sortedBy { parsedHeight(it) ?: Int.MAX_VALUE }
+                    return (within + adaptive + above).distinctBy { it.uri }
                 }
 
-                // Fast path: if matching sources are already on screen, start immediately without awaiting slow addons.
-                val cachedHits = if (episode?.id == ep.id && shown.isNotEmpty()) shown else emptyList()
-                var pickedLine = if (cachedHits.isNotEmpty()) playLine(cachedHits) else emptyList()
-                var directHit = pickBestDirect(pickedLine)
-
-                if (directHit == null) {
-                    val deferred = findSources(ep)
-                    // Race incoming partial hits: launch as soon as a direct HTTP stream arrives (prefer <= Data Saver cap for ~1.5s).
-                    val startedAt = System.currentTimeMillis()
-                    while (!deferred.isCompleted) {
-                        val partial = hits.orEmpty()
-                        if (partial.isNotEmpty()) {
-                            val candLine = playLine(partial)
-                            val candDirect = pickBestDirect(candLine)
-                            if (candDirect != null) {
-                                val candH = parsedHeight(candDirect)
-                                val goodMatch = maxH == null || (candH != null && candH <= maxH) ||
-                                    candDirect.mime?.contains("mpegurl", ignoreCase = true) == true ||
-                                    Regex("(?i)\\.m3u8($|\\?)").containsMatchIn(candDirect.uri)
-                                if (goodMatch || System.currentTimeMillis() - startedAt > 1500L) {
-                                    pickedLine = candLine
-                                    directHit = candDirect
-                                    break
-                                }
-                            }
-                        }
-                        kotlinx.coroutines.delay(150)
-                    }
-                    if (directHit == null) {
-                        val all = deferred.await()
-                        pickedLine = playLine(all)
-                        directHit = pickBestDirect(pickedLine)
-                    }
-                }
-
-                val line = pickedLine
-                if (directHit != null) {
-                    val isHls = directHit.mime?.contains("mpegurl", ignoreCase = true) == true ||
-                        Regex("(?i)\\.m3u8($|\\?)").containsMatchIn(directHit.uri)
+                fun launchInlineCandidate(directList: List<Hit>, index: Int, allLine: List<Hit>) {
+                    val candidate = directList.getOrNull(index) ?: return
+                    val isHls = candidate.mime?.contains("mpegurl", ignoreCase = true) == true ||
+                        Regex("(?i)\\.m3u8($|\\?)").containsMatchIn(candidate.uri)
                     activeInlineItem = InlinePlayItem(
                         epId = "${ep.season}x${ep.episode}",
-                        uri = directHit.uri,
+                        uri = candidate.uri,
                         isLocal = false,
                         hls = isHls,
-                        headers = directHit.headers,
+                        headers = candidate.headers,
                         ep = ep,
                         onExpand = {
                             val keepReturn = InlineEpisodeSlot.pendingReturnItem
@@ -726,7 +690,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                                 InlineEpisodeSlot.expandStartSeconds = keepStart
                             }
                             activeInlineItem = null
-                            val expandLine = listOf(directHit) + line.filterNot { it.uri == directHit.uri }
+                            val expandLine = listOf(candidate) + allLine.filterNot { it.uri == candidate.uri }
                             playFrom(expandLine, episodeTag(ep.season, ep.episode), ep)
                         },
                         onPausedDispose = {
@@ -734,7 +698,63 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                                 activeInlineItem = null
                             }
                         },
+                        onError = {
+                            // Try the next available direct stream immediately instead of stalling on a black screen.
+                            if (activeInlineItem?.uri == candidate.uri) {
+                                val nextIdx = index + 1
+                                if (nextIdx < directList.size) {
+                                    launchInlineCandidate(directList, nextIdx, allLine)
+                                } else {
+                                    activeInlineItem = null
+                                    watch.notes.tryEmit(noneToStream(allLine, episodeTag(ep.season, ep.episode)))
+                                }
+                            }
+                        },
                     )
+                }
+
+                // Fast path: use allowed hits already in memory (not restricted by batchResolutions) or disk cache.
+                val inMemory = if (episode?.id == ep.id) kept.orEmpty().ifEmpty { shown } else emptyList()
+                val cachedHits = if (inMemory.isNotEmpty()) inMemory else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    SourcesCache.get(title.imdb, ep.id)
+                }
+                var pickedLine = if (cachedHits.isNotEmpty()) playLine(cachedHits) else emptyList()
+                var directQueue = orderDirects(pickedLine)
+
+                if (directQueue.isEmpty()) {
+                    val deferred = findSources(ep)
+                    // Race incoming partial hits: play as soon as a direct stream arrives (brief 300ms grace for preferred res).
+                    val startedAt = System.currentTimeMillis()
+                    while (!deferred.isCompleted) {
+                        val partial = hits.orEmpty()
+                        if (partial.isNotEmpty()) {
+                            val candLine = playLine(partial)
+                            val candDirects = orderDirects(candLine)
+                            if (candDirects.isNotEmpty()) {
+                                val candDirect = candDirects.first()
+                                val candH = parsedHeight(candDirect)
+                                val goodMatch = maxH == null || (candH != null && candH <= maxH) ||
+                                    candDirect.mime?.contains("mpegurl", ignoreCase = true) == true ||
+                                    Regex("(?i)\\.m3u8($|\\?)").containsMatchIn(candDirect.uri)
+                                if (goodMatch || System.currentTimeMillis() - startedAt > 300L) {
+                                    pickedLine = candLine
+                                    directQueue = candDirects
+                                    break
+                                }
+                            }
+                        }
+                        kotlinx.coroutines.delay(100)
+                    }
+                    if (directQueue.isEmpty()) {
+                        val all = deferred.await()
+                        pickedLine = playLine(all)
+                        directQueue = orderDirects(pickedLine)
+                    }
+                }
+
+                val line = pickedLine
+                if (directQueue.isNotEmpty()) {
+                    launchInlineCandidate(directQueue, 0, line)
                 } else if (line.isNotEmpty()) {
                     // Only torrent sources available: open full-screen in-app player.
                     playFrom(line, episodeTag(ep.season, ep.episode), ep)
