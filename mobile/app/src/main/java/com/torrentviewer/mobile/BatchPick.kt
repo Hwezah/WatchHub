@@ -492,7 +492,7 @@ fun allowedHits(hits: List<Hit>): List<Hit> {
 /** The viewer's download preferences from Settings, with TorBox's cached torrents: what every pick goes by. */
 fun downloadPrefs(): DownloadPrefs = com.torrentviewer.core.SettingsStore.value.value.let {
     DownloadPrefs(
-        it.dlQuality, it.dlCodec, it.dlFormat, it.dlSubs, it.dlSource, it.dlDirect,
+        Downloads.maxDownloadDataSaverQuality() ?: it.dlQuality, it.dlCodec, it.dlFormat, it.dlSubs, it.dlSource, it.dlDirect,
         skipFewSeeds = it.hideFewSeeds,
         cached = torboxCached(),
     )

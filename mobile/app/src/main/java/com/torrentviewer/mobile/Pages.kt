@@ -78,6 +78,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -1103,19 +1104,63 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
         }
 
         if (page == "Playback & Streaming") Panel {
-        Text("QUALITY & PLAYER", Modifier.padding(bottom = 10.dp), style = Type.overline.copy(color = Ink.accent))
-        // What Play picks for a film or an episode, apart from what Download picks (Settings → Preferred download).
-        Section(
-            "Streaming resolution",
-            "What the Play buttons stream: this resolution first, then the nearest found. Auto: 1080p on Wi-Fi, 720p on data.",
-            info = "This is the resolution WatchHub streams at when you press Play or when a title auto-plays. It is separate from " +
-                "the Download resolution, so you can stream high and download light (or the other way round).\n\n" +
-                "It only picks from the resolutions you allow under Preferred download → Resolutions. Within those, Play looks for a " +
-                "source at this resolution; if none is found it takes the nearest one below, then the nearest above, and the sources " +
-                "sheet shows a note when it had to move.\n\n" +
-                "Auto streams 1080p on Wi-Fi and 720p on mobile data, to balance quality against your data allowance.",
+        var streamSaver by remember { mutableStateOf(Downloads.dataSaver) }
+        var streamSaverRes by remember { mutableStateOf(Downloads.dataSaverResolution) }
+        var dlSaver by remember { mutableStateOf(Downloads.downloadDataSaver) }
+        var dlSaverRes by remember { mutableStateOf(Downloads.downloadDataSaverResolution) }
+
+        Text("DATA SAVER", Modifier.padding(bottom = 10.dp), style = Type.overline.copy(color = Ink.accent))
+        ToggleSection(
+            "Data Saver (Streaming)",
+            "Limits both mini and fullscreen playback to $streamSaverRes (unless you manually pick a higher-res source). Overrides Streaming resolution below.",
+            streamSaver,
         ) {
-            PipeChoices(com.torrentviewer.core.STREAM_QUALITIES.map { it to it.ifEmpty { "Auto" } }, settings.streamQuality) { set(settings.copy(streamQuality = it)) }
+            streamSaver = it
+            Downloads.dataSaver = it
+        }
+        if (streamSaver) {
+            Box(Modifier.padding(bottom = 18.dp)) {
+                PipeChoices(listOf("360p" to "360p", "480p" to "480p", "720p" to "720p"), streamSaverRes) { sel ->
+                    streamSaverRes = sel
+                    Downloads.dataSaverResolution = sel
+                }
+            }
+        }
+        ToggleSection(
+            "Data Saver (Downloads)",
+            "Limits downloads to $dlSaverRes and trims season scans on mobile data. Overrides Download resolution in Preferred download.",
+            dlSaver,
+        ) {
+            dlSaver = it
+            Downloads.downloadDataSaver = it
+        }
+        if (dlSaver) {
+            Box(Modifier.padding(bottom = 18.dp)) {
+                PipeChoices(listOf("360p" to "360p", "480p" to "480p", "720p" to "720p"), dlSaverRes) { sel ->
+                    dlSaverRes = sel
+                    Downloads.downloadDataSaverResolution = sel
+                }
+            }
+        }
+
+        Text("QUALITY & PLAYER", Modifier.padding(top = 8.dp, bottom = 10.dp), style = Type.overline.copy(color = Ink.accent))
+        // What Play picks for a film or an episode, apart from what Download picks (Settings → Preferred download).
+        Box(Modifier.alpha(if (streamSaver) 0.38f else 1f)) {
+            Section(
+                "Streaming resolution",
+                if (streamSaver) "Overridden by Data Saver (Streaming) — capped at $streamSaverRes. Turn it off above to change this."
+                else "What the Play buttons stream: this resolution first, then the nearest found. Auto: 1080p on Wi-Fi, 720p on data.",
+                info = "This is the resolution WatchHub streams at when you press Play or when a title auto-plays. It is separate from " +
+                    "the Download resolution, so you can stream high and download light (or the other way round).\n\n" +
+                    "It only picks from the resolutions you allow under Preferred download → Resolutions. Within those, Play looks for a " +
+                    "source at this resolution; if none is found it takes the nearest one below, then the nearest above, and the sources " +
+                    "sheet shows a note when it had to move.\n\n" +
+                    "Auto streams 1080p on Wi-Fi and 720p on mobile data, to balance quality against your data allowance.",
+            ) {
+                PipeChoices(com.torrentviewer.core.STREAM_QUALITIES.map { it to it.ifEmpty { "Auto" } }, settings.streamQuality) {
+                    if (!streamSaver) set(settings.copy(streamQuality = it))
+                }
+            }
         }
         // Tube's own: what a YouTube video opens at (the owner's choice), Auto among them.
         Section(
@@ -1351,7 +1396,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
         Section("Network", "How downloads use the network and the phone.",
             info = "How downloads use the network and the phone. Wi-Fi only pauses downloads on mobile data and resumes them when Wi-Fi " +
                 "returns (you can still let one through from its row). Download in order fills each file from the start so you can watch while " +
-                "it loads, at some cost in speed. Data saver trims season scans on mobile data. Connections sets how many parts a direct link " +
+                "it loads, at some cost in speed. Connections sets how many parts a direct link " +
                 "is pulled over at once — more is faster unless a site refuses. The last chip sets how many files download at once; the rest " +
                 "queue. Allow Background Downloads keeps them going with the screen off, and on phones with an SD card you can save there instead.",
         ) {
@@ -1363,24 +1408,6 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
             var sequential by remember { mutableStateOf(Downloads.sequential) }
             SettingBody("Download in order", "Fastest takes pieces from wherever the swarm has them. In order fills each file from the start, so you can watch it while it downloads — but it is slower.") {
                 Toggle(sequential, { sequential = it; Downloads.sequential = it })
-            }
-            // Data saver: on mobile data, season scans check fewer links and stop an episode once its pick is confirmed.
-            var saver by remember { mutableStateOf(Downloads.dataSaver) }
-            var saverRes by remember { mutableStateOf(Downloads.dataSaverResolution) }
-            SettingBody(
-                "Data saver",
-                "Caps playback resolution and trims season scans on mobile data to conserve data.",
-            ) { Toggle(saver, { saver = it; Downloads.dataSaver = it }) }
-            SettingTitle("Data Saver Resolution")
-            Text(
-                "Maximum quality used when Data saver is on: $saverRes.",
-                Modifier.padding(top = 4.dp, bottom = 8.dp), style = Type.meta.copy(color = Ink.faint),
-            )
-            Box(Modifier.padding(bottom = 18.dp)) {
-                PipeChoices(listOf("360p" to "360p", "480p" to "480p", "720p" to "720p"), saverRes) { sel ->
-                    saverRes = sel
-                    Downloads.dataSaverResolution = sel
-                }
             }
             // Direct links: how many connections at once, as 1DM's threads.
             var connections by remember { mutableStateOf(Downloads.connections) }
@@ -1475,13 +1502,25 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
                 "Season downloads pick the same way for each episode. Nothing under 25 MB (trailers, samples) is ever picked.",
             Modifier.padding(bottom = 18.dp), style = Type.meta.copy(color = Ink.faint),
         )
-        PipeRow(
-            "Download resolution", listOf("4K" to "4K", "1080p" to "1080p", "720p" to "720p", "480p" to "480p", "360p" to "360p", "240p" to "240p", "144p" to "144p"), settings.dlQuality,
-            info = "The resolution the one-tap Download button grabs on films and episodes, and the one each episode gets in a season download. " +
-                "It is separate from the Streaming resolution (Settings → Playback), so you can stream high and keep lighter files on the phone.\n\n" +
-                "WatchHub looks for a release at this resolution; if none is found it takes the next one up. Only resolutions you allow under " +
-                "Resolutions below are ever picked.",
-        ) { set(settings.copy(dlQuality = it)) }
+        val dlSaverOn = Downloads.downloadDataSaver
+        val dlSaverCap = Downloads.downloadDataSaverResolution
+        Box(Modifier.alpha(if (dlSaverOn) 0.38f else 1f)) {
+            Column {
+                if (dlSaverOn) {
+                    Text(
+                        "Overridden by Data Saver (Downloads) in Playback & Streaming — capped at $dlSaverCap.",
+                        Modifier.padding(bottom = 6.dp), style = Type.meta.copy(color = Ink.accent),
+                    )
+                }
+                PipeRow(
+                    "Download resolution", listOf("4K" to "4K", "1080p" to "1080p", "720p" to "720p", "480p" to "480p", "360p" to "360p", "240p" to "240p", "144p" to "144p"), settings.dlQuality,
+                    info = "The resolution the one-tap Download button grabs on films and episodes, and the one each episode gets in a season download. " +
+                        "It is separate from the Streaming resolution (Settings → Playback), so you can stream high and keep lighter files on the phone.\n\n" +
+                        "WatchHub looks for a release at this resolution; if none is found it takes the next one up. Only resolutions you allow under " +
+                        "Resolutions below are ever picked.",
+                ) { if (!dlSaverOn) set(settings.copy(dlQuality = it)) }
+            }
+        }
         PipeRow(
             "Codec", listOf("" to "Any", "x265" to "x265 (HEVC)", "x264" to "x264 (AVC)", "AV1" to "AV1"), settings.dlCodec,
             info = "Which video codec a download prefers. x265 (HEVC) and AV1 make smaller files at the same quality but need a newer phone to " +

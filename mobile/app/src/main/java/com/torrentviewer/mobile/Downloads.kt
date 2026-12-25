@@ -1976,27 +1976,46 @@ object Downloads {
     }
 
     /**
-     * Data saver (Settings → Downloads): on mobile data, a season scan checks fewer links (the preferred resolution's,
-     * at most 40 an episode). On Wi-Fi it changes nothing.
+     * Data Saver (Streaming): caps both inline mini-player and fullscreen playback to [dataSaverResolution]
+     * (unless the user explicitly picks a higher-res source) and overrides Streaming resolution.
      */
     var dataSaver: Boolean
         get() = prefs().getBoolean("dataSaver", true)
         set(v) = prefs().edit().putBoolean("dataSaver", v).apply()
 
-    /** Maximum video resolution allowed when [dataSaver] is enabled ("360p", "480p", or "720p"). */
+    /** Maximum streaming/playback resolution when [dataSaver] is enabled ("360p", "480p", or "720p"). */
     var dataSaverResolution: String
         get() = prefs().getString("dataSaverResolution", "480p") ?: "480p"
         set(v) = prefs().edit().putString("dataSaverResolution", v).apply()
 
-    /** Pixel height cap for inline/stream playback when Data Saver is active, or null if uncapped. */
+    /** Pixel height cap for inline/stream playback when Streaming Data Saver is active, or null if uncapped. */
     fun maxDataSaverHeight(): Int? = if (!::app.isInitialized || !dataSaver) null else when (dataSaverResolution) {
         "360p" -> 360
         "720p" -> 720
         else -> 480
     }
 
-    /** On mobile data with [dataSaver] on: the scan's lighter mode. */
-    fun saving(): Boolean = ::app.isInitialized && dataSaver && onMetered()
+    /** Effective streaming quality cap string ("360p", "480p", or "720p") when Streaming Data Saver is on, else null. */
+    fun maxStreamDataSaverQuality(): String? = if (!::app.isInitialized || !dataSaver) null else dataSaverResolution
+
+    /**
+     * Data Saver (Downloads): caps downloads to [downloadDataSaverResolution] (overriding Preferred download
+     * resolution) and trims season scans on mobile data.
+     */
+    var downloadDataSaver: Boolean
+        get() = prefs().getBoolean("downloadDataSaver", false)
+        set(v) = prefs().edit().putBoolean("downloadDataSaver", v).apply()
+
+    /** Maximum download resolution when [downloadDataSaver] is enabled ("360p", "480p", or "720p"). */
+    var downloadDataSaverResolution: String
+        get() = prefs().getString("downloadDataSaverResolution", "480p") ?: "480p"
+        set(v) = prefs().edit().putString("downloadDataSaverResolution", v).apply()
+
+    /** Effective download quality cap string ("360p", "480p", or "720p") when Download Data Saver is on, else null. */
+    fun maxDownloadDataSaverQuality(): String? = if (!::app.isInitialized || !downloadDataSaver) null else downloadDataSaverResolution
+
+    /** On mobile data with [downloadDataSaver] on: the scan's lighter mode. */
+    fun saving(): Boolean = ::app.isInitialized && downloadDataSaver && onMetered()
 
     /** Whether the phone is on mobile data (a metered network) right now: Play's Auto resolution goes lighter. */
     fun metered(): Boolean = ::app.isInitialized && onMetered()

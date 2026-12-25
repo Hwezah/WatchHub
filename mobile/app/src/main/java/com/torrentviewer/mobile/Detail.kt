@@ -536,7 +536,8 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
     }
 
     /** The resolution Play aims for now: the preferred streaming one (Settings → Playback), Auto by the connection. */
-    fun streamAim() = com.torrentviewer.core.streamTarget(com.torrentviewer.core.SettingsStore.value.value.streamQuality, Downloads.metered())
+    fun streamAim() = Downloads.maxStreamDataSaverQuality()
+        ?: com.torrentviewer.core.streamTarget(com.torrentviewer.core.SettingsStore.value.value.streamQuality, Downloads.metered())
 
     /**
      * The sources Play tries, in order: at the preferred streaming resolution first (not the download one), then the
