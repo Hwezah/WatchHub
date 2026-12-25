@@ -581,8 +581,10 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
     var activeInlineItem by remember(title.imdb) { mutableStateOf<InlinePlayItem?>(null) }
     var inlineLoadingEp by remember(title.imdb) { mutableStateOf<Ep?>(null) }
     var inlineJob by remember(title.imdb) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var inlinePlayToken by remember(title.imdb) { mutableStateOf(0L) }
     LaunchedEffect(settingsNow.largeEpisodeCards) {
         if (!settingsNow.largeEpisodeCards) {
+            inlinePlayToken++
             inlineJob?.cancel()
             inlineJob = null
             InlineEpisodeSlot.stopAll()
@@ -603,6 +605,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
 
     DisposableEffect(title.imdb) {
         onDispose {
+            inlinePlayToken++
             inlineJob?.cancel()
             // Keep pendingReturnItem intact when expanding into fullscreen so tilt-back can restore it.
             if (!InlineEpisodeSlot.expandedFromInline) {
@@ -618,6 +621,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
             return
         }
         val key = Ep(ep.season, ep.episode)
+        val myToken = ++inlinePlayToken
         inlineJob?.cancel()
         InlineEpisodeSlot.stopAll()
         activeInlineItem = null
@@ -672,6 +676,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                     orderDirects(com.torrentviewer.core.streamOrder(raw.filter { !it.external && !deadTorrent(it) && !placeholderStream(it) && it.direct }, streamAim()))
 
                 fun launchInlineCandidate(candidate: Hit, knownPool: List<Hit>, allLine: List<Hit>) {
+                    if (myToken != inlinePlayToken) return
                     triedUris.add(candidate.uri)
                     val isHls = candidate.mime?.contains("mpegurl", ignoreCase = true) == true ||
                         Regex("(?i)\\.m3u8($|\\?)").containsMatchIn(candidate.uri)
@@ -700,12 +705,12 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                             playFrom(expandLine, episodeTag(ep.season, ep.episode), ep)
                         },
                         onPausedDispose = {
-                            if (activeInlineItem?.ep?.season == ep.season && activeInlineItem?.ep?.episode == ep.episode) {
+                            if (myToken == inlinePlayToken && activeInlineItem?.ep?.season == ep.season && activeInlineItem?.ep?.episode == ep.episode) {
                                 activeInlineItem = null
                             }
                         },
                         onError = {
-                            if (activeInlineItem?.uri == candidate.uri) {
+                            if (myToken == inlinePlayToken && activeInlineItem?.uri == candidate.uri) {
                                 // Pull any newly-arrived streams from live hits (not capped at 12) before giving up.
                                 val freshHits = if (episode?.id == ep.id) hits.orEmpty() else emptyList()
                                 val mergedPool = (knownPool + allDirectsFrom(freshHits)).distinctBy { it.uri }
@@ -722,6 +727,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                                         inlineJob = scope.launch {
                                             try {
                                                 val all = d.await()
+                                                if (myToken != inlinePlayToken) return@launch
                                                 activeDeferred = null
                                                 val moreDirects = allDirectsFrom(all)
                                                 val morePool = (mergedPool + moreDirects).distinctBy { it.uri }
@@ -781,12 +787,14 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                     }
                     if (directQueue.isEmpty()) {
                         val all = deferred.await()
+                        if (myToken != inlinePlayToken) return@launch
                         activeDeferred = null
                         pickedLine = playLine(all)
                         directQueue = allDirectsFrom(all)
                     }
                 }
 
+                if (myToken != inlinePlayToken) return@launch
                 val line = pickedLine
                 val first = directQueue.firstOrNull()
                 if (first != null) {

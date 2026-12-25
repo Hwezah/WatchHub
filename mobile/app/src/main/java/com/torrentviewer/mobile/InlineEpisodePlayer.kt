@@ -175,7 +175,12 @@ object InlineEpisodeSlot {
     private fun releaseHosted() {
         hostedPlayer?.let { p ->
             hostedKey?.let { k -> savePosition(k, p.currentPosition) }
-            runCatching { p.release() }
+            runCatching {
+                p.playWhenReady = false
+                p.stop()
+                p.clearMediaItems()
+                p.release()
+            }
         }
         hostedPlayer = null
         hostedSelector = null
@@ -395,7 +400,7 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
     // If a stream stalls before rendering its very first frame, fall through to the next available source.
     LaunchedEffect(player, item.uri) {
         kotlinx.coroutines.delay(9_000L)
-        if (!latestShown.value && player.playbackState != Player.STATE_READY) {
+        if (InlineEpisodeSlot.activeId == slotKey && !latestShown.value && player.playbackState != Player.STATE_READY) {
             latestOnError.value?.invoke()
         }
     }
@@ -435,7 +440,9 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                latestOnError.value?.invoke()
+                if (InlineEpisodeSlot.activeId == slotKey) {
+                    latestOnError.value?.invoke()
+                }
             }
         }
         // Refresh tracks immediately when re-attaching after scroll-back.
