@@ -148,6 +148,10 @@ object Vpn {
     val state: StateFlow<VpnState> = _state
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error
+    private val _blockAds = MutableStateFlow(false)
+    val blockAdsFlow: StateFlow<Boolean> = _blockAds
+    private val _onlyApp = MutableStateFlow(true)
+    val onlyAppFlow: StateFlow<Boolean> = _onlyApp
 
     private val tunnel = object : Tunnel {
         override fun getName() = "watchhub"
@@ -169,6 +173,8 @@ object Vpn {
             Kv.setGlobal(BLOCK_ADS, "0")
             runCatching { AdShield.stop(app) }
         }
+        _blockAds.value = blockAds
+        _onlyApp.value = onlyApp
         if (Kv.global(ON) == "1" && hasConfig() && VpnService.prepare(app) == null) connect()
         // No WireGuard to bring back, but ad blocking left on: the DNS-only shield comes up (if Android still allows it).
         else if (blockAds && AdShield.ready(app)) AdShield.start(app)
@@ -186,6 +192,7 @@ object Vpn {
         get() = Kv.global(ONLY_APP) != "0"
         set(v) {
             Kv.setGlobal(ONLY_APP, if (v) "1" else "0")
+            _onlyApp.value = v
             if (_state.value == VpnState.ON) connect()
         }
 
@@ -199,6 +206,7 @@ object Vpn {
         get() = Kv.global(BLOCK_ADS) == "1"
         set(v) {
             Kv.setGlobal(BLOCK_ADS, if (v) "1" else "0")
+            _blockAds.value = v
             // VPN on: reconnect so the tunnel's DNS changes. VPN off: start or stop the DNS-only shield.
             if (_state.value == VpnState.ON) connect() else syncAdShield()
         }

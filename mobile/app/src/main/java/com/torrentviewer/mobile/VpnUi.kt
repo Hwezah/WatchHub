@@ -47,6 +47,58 @@ fun VpnSwitch(label: String = "VPN", onNoConfig: () -> Unit = {}, modifier: Modi
     }, modifier)
 }
 
+
+/**
+ * Compact VPN + whole-device ad-blocking switch for the Stream sources sheet (left of ThemeSwitch).
+ * Syncs live with Settings → VPN:
+ * - On: enables whole-device routing (`onlyApp = false`) + system-wide ad blocking (`blockAds = true`),
+ *   connects WireGuard if configured, or runs DNS-only AdShield when no config is imported yet.
+ * - Off: disconnects WireGuard and stops AdShield.
+ */
+@Composable
+fun QuickVpnSwitch(onNote: (String) -> Unit = {}) {
+    val context = LocalContext.current
+    val vpnState by Vpn.state.collectAsState()
+    val blockAds by Vpn.blockAdsFlow.collectAsState()
+    val on = vpnState == VpnState.ON || vpnState == VpnState.CONNECTING || blockAds
+
+    fun enableAll() {
+        Vpn.onlyApp = false
+        Vpn.blockAds = true
+        if (Vpn.hasConfig()) {
+            Vpn.connect()
+        } else {
+            onNote("Ad blocking DNS on across your phone. Import a WireGuard config in Settings → VPN for full VPN tunneling.")
+        }
+    }
+
+    val allow = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        if (r.resultCode == Activity.RESULT_OK) enableAll()
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(end = 10.dp),
+    ) {
+        Text(
+            "VPN",
+            style = Type.meta.copy(
+                color = if (on) Ink.download else Ink.muted,
+                fontWeight = FontWeight.SemiBold,
+            ),
+            modifier = Modifier.padding(end = 6.dp),
+        )
+        Toggle(on, { want ->
+            if (!want) {
+                Vpn.disconnect()
+                Vpn.blockAds = false
+            } else {
+                android.net.VpnService.prepare(context)?.let { allow.launch(it) } ?: enableAll()
+            }
+        })
+    }
+}
+
 /**
  * Settings → VPN: the WireGuard config (imported from a file), whether only this app goes through it, the switch,
  * and where it connects.
@@ -57,8 +109,8 @@ fun VpnSettings(say: (String) -> Unit) {
     val state by Vpn.state.collectAsState()
     val error by Vpn.error.collectAsState()
     var has by remember { mutableStateOf(Vpn.hasConfig()) }
-    var onlyApp by remember { mutableStateOf(Vpn.onlyApp) }
-    var blockAds by remember { mutableStateOf(Vpn.blockAds) }
+    val onlyApp by Vpn.onlyAppFlow.collectAsState()
+    val blockAds by Vpn.blockAdsFlow.collectAsState()
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         val text = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull().orEmpty()
@@ -68,7 +120,7 @@ fun VpnSettings(say: (String) -> Unit) {
     }
     // Turning on ad blocking needs the same one-time "allow this VPN" leave WireGuard uses.
     val allowAd = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        if (r.resultCode == Activity.RESULT_OK) { blockAds = true; Vpn.blockAds = true }
+        if (r.resultCode == Activity.RESULT_OK) { Vpn.blockAds = true }
     }
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -98,8 +150,8 @@ fun VpnSettings(say: (String) -> Unit) {
                 )
             }
             Toggle(blockAds, { want ->
-                if (!want) { blockAds = false; Vpn.blockAds = false }
-                else android.net.VpnService.prepare(context)?.let { allowAd.launch(it) } ?: run { blockAds = true; Vpn.blockAds = true }
+                if (!want) { Vpn.blockAds = false }
+                else android.net.VpnService.prepare(context)?.let { allowAd.launch(it) } ?: run { Vpn.blockAds = true }
             })
         }
         if (has) Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -107,7 +159,7 @@ fun VpnSettings(say: (String) -> Unit) {
                 Text("Only WatchHub", style = Type.label.copy(fontWeight = FontWeight.SemiBold))
                 Text("Streams, downloads and the Browser go through it; the rest of the phone doesn't. Off: the whole phone.", style = Type.meta.copy(color = Ink.faint))
             }
-            Toggle(onlyApp, { onlyApp = it; Vpn.onlyApp = it })
+            Toggle(onlyApp, { Vpn.onlyApp = it })
         }
         Button(if (has) "Replace Config File" else "Import Config File", { pick.launch(arrayOf("*/*")) }, Modifier.padding(top = 16.dp).fillMaxWidth(), icon = L.drawable.lucide_ic_upload, compact = true)
         // Or the config's text, copied from the provider's page and pasted (the file can't be picked, or won't open).

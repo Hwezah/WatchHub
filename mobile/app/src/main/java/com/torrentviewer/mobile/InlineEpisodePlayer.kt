@@ -90,6 +90,9 @@ object InlineEpisodeSlot {
     var activeId by mutableStateOf<String?>(null)
         private set
     private var pauseCurrent: (() -> Unit)? = null
+    /** Tracks episodes paused (or scrolled away while paused) so LazyColumn recycling never auto-resumes them. */
+    private val pausedIds = mutableSetOf<String>()
+    private val savedPositions = mutableMapOf<String, Long>()
 
     fun claim(id: String, pause: () -> Unit) {
         if (activeId != null && activeId != id) {
@@ -106,10 +109,24 @@ object InlineEpisodeSlot {
         }
     }
 
+    fun markPaused(id: String, paused: Boolean) {
+        if (paused) pausedIds.add(id) else pausedIds.remove(id)
+    }
+
+    fun isPaused(id: String): Boolean = id in pausedIds
+
+    fun savePosition(id: String, posMs: Long) {
+        if (posMs > 0L) savedPositions[id] = posMs
+    }
+
+    fun positionOf(id: String): Long = savedPositions[id] ?: 0L
+
     fun stopAll() {
         pauseCurrent?.invoke()
         activeId = null
         pauseCurrent = null
+        pausedIds.clear()
+        savedPositions.clear()
     }
 }
 
@@ -156,14 +173,16 @@ internal fun DancingDots(color: Color = Color.White, modifier: Modifier = Modifi
 @Composable
 fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val trackSelector = remember(item.epId, item.uri) {
+    // Always key slot state by season/episode so addons with duplicate ep.id never collide.
+    val slotKey = "${item.ep.season}x${item.ep.episode}"
+    val trackSelector = remember(slotKey, item.uri) {
         DefaultTrackSelector(context).apply {
             Downloads.maxDataSaverHeight()?.let { maxH ->
                 setParameters(buildUponParameters().setMaxVideoSize(Int.MAX_VALUE, maxH))
             }
         }
     }
-    val player = remember(item.epId, item.uri) {
+    val player = remember(slotKey, item.uri) {
         ExoPlayer.Builder(context).setTrackSelector(trackSelector).build().apply {
             val mediaItem = MediaItem.fromUri(
                 if (item.isLocal) Uri.fromFile(java.io.File(item.uri)) else Uri.parse(item.uri),
@@ -178,12 +197,15 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
                 else ProgressiveMediaSource.Factory(http).createMediaSource(mediaItem)
             }
             setMediaSource(source)
+            // Set playWhenReady BEFORE prepare() so a paused episode never emits a single play frame on scroll-back.
+            playWhenReady = !InlineEpisodeSlot.isPaused(slotKey)
+            val resumePos = InlineEpisodeSlot.positionOf(slotKey)
+            if (resumePos > 0L) seekTo(resumePos)
             prepare()
-            playWhenReady = true
         }
     }
 
-    var playing by remember(player) { mutableStateOf(true) }
+    var playing by remember(player) { mutableStateOf(!InlineEpisodeSlot.isPaused(slotKey)) }
     var shown by remember(player) { mutableStateOf(false) }
     var buffering by remember(player) { mutableStateOf(true) }
     var ratio by remember(player) { mutableStateOf(16f / 9f) }
@@ -216,7 +238,7 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
     val expandToFull: () -> Unit = {
         tracksOpen = false
         player.playWhenReady = false
-        InlineEpisodeSlot.release(item.epId)
+        InlineEpisodeSlot.release(slotKey)
         item.onExpand()
     }
 
@@ -233,8 +255,8 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
     }
 
     // Claim the single active slot — pauses any previously playing inline episode immediately.
-    LaunchedEffect(player, item.epId) {
-        InlineEpisodeSlot.claim(item.epId) {
+    LaunchedEffect(player, slotKey) {
+        InlineEpisodeSlot.claim(slotKey) {
             player.playWhenReady = false
         }
     }
@@ -263,10 +285,14 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
                 refreshTracks(tracks)
             }
 
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                InlineEpisodeSlot.markPaused(slotKey, !playWhenReady)
+            }
+
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 playing = isPlaying
                 if (isPlaying) {
-                    InlineEpisodeSlot.claim(item.epId) { player.playWhenReady = false }
+                    InlineEpisodeSlot.claim(slotKey) { player.playWhenReady = false }
                 }
             }
 
@@ -276,8 +302,10 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
         }
         player.addListener(listener)
         onDispose {
+            InlineEpisodeSlot.savePosition(slotKey, player.currentPosition)
+            InlineEpisodeSlot.markPaused(slotKey, !player.playWhenReady)
             player.removeListener(listener)
-            InlineEpisodeSlot.release(item.epId)
+            InlineEpisodeSlot.release(slotKey)
             player.release()
         }
     }
@@ -303,10 +331,14 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
 
         // Exact YouTube frame controls & icons reused from TrailerSheet.kt (play/pause, rewind/forward, scrubbing bar).
         if (shown) {
+            val frameSource = remember(item.uri, item.isLocal, item.headers, item.hls) {
+                if (item.hls) null else SeekFrameSource(item.uri, item.isLocal, item.headers)
+            }
             TrailerControls(
                 playback = remember(player) { ExoPlayback(player) },
                 keepVisible = tracksOpen,
                 onVisibilityChanged = { controlsVisible = it },
+                frameSource = frameSource,
             )
         }
 
@@ -329,9 +361,9 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
                 ) {
                     Lc(
                         L.drawable.lucide_ic_captions,
-                        Modifier.padding(10.dp),
+                        Modifier.padding(6.dp),
                         tint = if (tracksOpen || hasActiveSub) Ink.accent else Color.White,
-                        size = 20.dp,
+                        size = 28.dp,
                     )
                 }
                 Tap(expandToFull, shape = CircleShape) {
@@ -350,16 +382,20 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Row(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .fillMaxHeight(0.84f)
                         .clip(RoundedCornerShape(10.dp))
                         .background(Color(0xE6121214))
-                        .clickable { /* consume click inside panel */ }
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        .clickable { /* consume click inside panel */ },
                 ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
                     Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                         Text(
                             "Audio",
@@ -445,6 +481,23 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
                                     }
                                     .padding(vertical = 5.dp, horizontal = 4.dp),
                             )
+                        }
+                    }
+                    }
+                    Tap(
+                        onClick = { tracksOpen = false },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 4.dp, end = 4.dp),
+                        shape = CircleShape,
+                    ) {
+                        Box(
+                            Modifier
+                                .size(34.dp)
+                                .background(Color.White.copy(alpha = 0.14f), CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Lc(L.drawable.lucide_ic_x, tint = Color.White, size = 20.dp)
                         }
                     }
                 }

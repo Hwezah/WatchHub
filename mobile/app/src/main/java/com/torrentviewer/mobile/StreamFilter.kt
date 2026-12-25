@@ -185,8 +185,21 @@ fun StreamSourceSheet(onDismiss: () -> Unit, onPicked: () -> Unit) {
     }
     // The light/dark flip rides here now, at the far right of the heading: it used to be a dot on the tab bar, and
     // this sheet is within reach of nearly every page (the owner's ask).
-    BottomSheet("Stream sources", onDismiss, trailing = { ThemeSwitch() }, rail = Ink.accent) {
+    var vpnNote by remember { mutableStateOf<String?>(null) }
+    BottomSheet("Stream sources", onDismiss, trailing = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            QuickVpnSwitch(onNote = { vpnNote = it })
+            ThemeSwitch()
+        }
+    }, rail = Ink.accent) {
         Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 10.dp)) {
+            vpnNote?.let { note ->
+                Text(
+                    note,
+                    Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                    style = Type.meta.copy(color = Ink.download, fontSize = 12.sp),
+                )
+            }
             Text(
                 "Pick any number of sources for this list. Your catalogues, Home and search are not affected.",
                 Modifier.padding(horizontal = 20.dp, vertical = 6.dp),

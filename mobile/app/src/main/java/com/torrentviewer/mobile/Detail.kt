@@ -578,66 +578,85 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
         else watch.notes.tryEmit(noneToStream(ready, episodeTag(ep.season, ep.episode)))
     }
 
-    val inlineItems = remember(title.imdb) { androidx.compose.runtime.mutableStateMapOf<String, InlinePlayItem>() }
-    var inlineLoadingId by remember(title.imdb) { mutableStateOf<String?>(null) }
+    var activeInlineItem by remember(title.imdb) { mutableStateOf<InlinePlayItem?>(null) }
+    var inlineLoadingEp by remember(title.imdb) { mutableStateOf<Ep?>(null) }
+    var inlineJob by remember(title.imdb) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     LaunchedEffect(settingsNow.largeEpisodeCards) {
         if (!settingsNow.largeEpisodeCards) {
+            inlineJob?.cancel()
+            inlineJob = null
             InlineEpisodeSlot.stopAll()
-            inlineItems.clear()
-            inlineLoadingId = null
+            activeInlineItem = null
+            inlineLoadingEp = null
         }
     }
 
     DisposableEffect(title.imdb) {
-        onDispose { InlineEpisodeSlot.stopAll() }
+        onDispose {
+            inlineJob?.cancel()
+            InlineEpisodeSlot.stopAll()
+            activeInlineItem = null
+        }
     }
 
-    fun playEpisodeInline(ep: Episode) = scope.launch {
+    fun playEpisodeInline(ep: Episode) {
         if (!settingsNow.largeEpisodeCards) {
             playEpisode(ep)
-            return@launch
+            return
         }
+        val key = Ep(ep.season, ep.episode)
+        inlineJob?.cancel()
+        InlineEpisodeSlot.stopAll()
+        activeInlineItem = null
         // Downloaded: play the saved copy right inside the episode card frame.
-        Downloads.copyOf(title.imdb, Ep(ep.season, ep.episode))?.let { saved ->
-            inlineItems[ep.id] = InlinePlayItem(
-                epId = ep.id,
+        Downloads.copyOf(title.imdb, key)?.let { saved ->
+            inlineLoadingEp = null
+            activeInlineItem = InlinePlayItem(
+                epId = "${ep.season}x${ep.episode}",
                 uri = saved.path,
                 isLocal = true,
                 hls = false,
                 headers = emptyMap(),
                 ep = ep,
-                onExpand = { InlineEpisodeSlot.stopAll(); playSaved(saved) },
+                onExpand = {
+                    InlineEpisodeSlot.stopAll()
+                    activeInlineItem = null
+                    playSaved(saved)
+                },
             )
-            return@launch
+            return
         }
-        inlineLoadingId = ep.id
-        try {
-            val ready = if (episode?.id == ep.id && shown.isNotEmpty()) shown else findSources(ep).await()
-            val line = playLine(ready)
-            val directHit = line.firstOrNull { it.direct }
-            if (directHit != null) {
-                val isHls = directHit.mime?.contains("mpegurl", ignoreCase = true) == true ||
-                    Regex("(?i)\\.m3u8($|\\?)").containsMatchIn(directHit.uri)
-                inlineItems[ep.id] = InlinePlayItem(
-                    epId = ep.id,
-                    uri = directHit.uri,
-                    isLocal = false,
-                    hls = isHls,
-                    headers = directHit.headers,
-                    ep = ep,
-                    onExpand = {
-                        InlineEpisodeSlot.stopAll()
-                        playFrom(line, episodeTag(ep.season, ep.episode), ep)
-                    },
-                )
-            } else if (line.isNotEmpty()) {
-                // Only torrent sources available: open full-screen in-app player.
-                playFrom(line, episodeTag(ep.season, ep.episode), ep)
-            } else {
-                watch.notes.tryEmit(noneToStream(ready, episodeTag(ep.season, ep.episode)))
+        inlineLoadingEp = key
+        inlineJob = scope.launch {
+            try {
+                val ready = if (episode?.id == ep.id && shown.isNotEmpty()) shown else findSources(ep).await()
+                val line = playLine(ready)
+                val directHit = line.firstOrNull { it.direct }
+                if (directHit != null) {
+                    val isHls = directHit.mime?.contains("mpegurl", ignoreCase = true) == true ||
+                        Regex("(?i)\\.m3u8($|\\?)").containsMatchIn(directHit.uri)
+                    activeInlineItem = InlinePlayItem(
+                        epId = "${ep.season}x${ep.episode}",
+                        uri = directHit.uri,
+                        isLocal = false,
+                        hls = isHls,
+                        headers = directHit.headers,
+                        ep = ep,
+                        onExpand = {
+                            InlineEpisodeSlot.stopAll()
+                            activeInlineItem = null
+                            playFrom(line, episodeTag(ep.season, ep.episode), ep)
+                        },
+                    )
+                } else if (line.isNotEmpty()) {
+                    // Only torrent sources available: open full-screen in-app player.
+                    playFrom(line, episodeTag(ep.season, ep.episode), ep)
+                } else {
+                    watch.notes.tryEmit(noneToStream(ready, episodeTag(ep.season, ep.episode)))
+                }
+            } finally {
+                if (inlineLoadingEp == key) inlineLoadingEp = null
             }
-        } finally {
-            if (inlineLoadingId == ep.id) inlineLoadingId = null
         }
     }
 
@@ -847,8 +866,8 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         seen = progress[Ep(ep.season, ep.episode)] ?: 0.0,
                         saved = Ep(ep.season, ep.episode) in savedEps,
                         modifier = Modifier.widthIn(max = 720.dp),
-                        inlineItem = if (settingsNow.largeEpisodeCards) inlineItems[ep.id] else null,
-                        inlineLoading = settingsNow.largeEpisodeCards && inlineLoadingId == ep.id,
+                        inlineItem = if (settingsNow.largeEpisodeCards && activeInlineItem?.ep?.season == ep.season && activeInlineItem?.ep?.episode == ep.episode) activeInlineItem else null,
+                        inlineLoading = settingsNow.largeEpisodeCards && inlineLoadingEp == Ep(ep.season, ep.episode),
                         onPlay = { if (settingsNow.largeEpisodeCards) playEpisodeInline(ep) else playEpisode(ep) },
                         onSources = {
                             if (episode?.id != ep.id || hits == null) findSources(ep)
@@ -936,8 +955,8 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         seen = progress[Ep(ep.season, ep.episode)] ?: 0.0,
                         saved = Ep(ep.season, ep.episode) in savedEps,
                         modifier = Modifier.widthIn(max = 720.dp),
-                        inlineItem = if (settingsNow.largeEpisodeCards) inlineItems[ep.id] else null,
-                        inlineLoading = settingsNow.largeEpisodeCards && inlineLoadingId == ep.id,
+                        inlineItem = if (settingsNow.largeEpisodeCards && activeInlineItem?.ep?.season == ep.season && activeInlineItem?.ep?.episode == ep.episode) activeInlineItem else null,
+                        inlineLoading = settingsNow.largeEpisodeCards && inlineLoadingEp == Ep(ep.season, ep.episode),
                         onPlay = { if (settingsNow.largeEpisodeCards) playEpisodeInline(ep) else playEpisode(ep) },
                         onSources = {
                             if (episode?.id != ep.id || hits == null) findSources(ep)

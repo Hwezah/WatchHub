@@ -19,8 +19,26 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
+import android.os.Build
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -394,26 +412,191 @@ private fun NativeTrailer(ways: List<TrailerStream>, zoom: Zoom, onGiveUp: () ->
  * The app's own controls over the trailer: a tap on the picture shows them and plays or pauses; a thin bar to
  * scrub, with the time. Gone again a few seconds into playing.
  */
+/** Source descriptor for seek-bar preview frame extraction. */
+data class SeekFrameSource(
+    val uri: String,
+    val isLocal: Boolean,
+    val headers: Map<String, String> = emptyMap(),
+)
+
+/**
+ * Lightweight, cached frame extractor using Android's MediaMetadataRetriever.
+ * Works best on local files and progressive HTTP streams; safely returns null for HLS/unsupported sources.
+ */
+internal class SeekFrameLoader(
+    private val source: SeekFrameSource,
+    private val targetWidth: Int,
+    private val targetHeight: Int,
+) {
+    private val retriever = MediaMetadataRetriever()
+    private var prepared = false
+    private var failed = false
+    private val cache = LinkedHashMap<Int, Bitmap?>(24, 0.75f, true)
+
+    @Synchronized
+    private fun ensurePrepared(): Boolean {
+        if (prepared) return true
+        if (failed) return false
+        return runCatching {
+            val cleanUri = source.uri.trim()
+            if (cleanUri.isEmpty() || cleanUri.contains(".m3u8", ignoreCase = true) || cleanUri.contains(".mpd", ignoreCase = true)) {
+                failed = true
+                return false
+            }
+            if (source.isLocal) {
+                val path = if (cleanUri.startsWith("file://")) android.net.Uri.parse(cleanUri).path ?: cleanUri else cleanUri
+                retriever.setDataSource(path)
+            } else {
+                val hdrs = LinkedHashMap<String, String>(source.headers)
+                if (hdrs.keys.none { it.equals("User-Agent", ignoreCase = true) }) {
+                    hdrs["User-Agent"] = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36"
+                }
+                retriever.setDataSource(cleanUri, hdrs)
+            }
+            prepared = true
+            true
+        }.getOrElse { err ->
+            android.util.Log.w("SeekThumb", "setDataSource failed for ${source.uri.take(80)}: ${err.message}")
+            failed = true
+            false
+        }
+    }
+
+    suspend fun frameAt(seconds: Float): Bitmap? = withContext(Dispatchers.IO) {
+        val bucket = (seconds.coerceAtLeast(0f) / 2f).toInt()
+        synchronized(cache) {
+            if (cache.containsKey(bucket)) return@withContext cache[bucket]
+        }
+        if (!ensurePrepared()) return@withContext null
+        val timeUs = (bucket * 2L) * 1_000_000L
+        fun grab(option: Int): Bitmap? = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                retriever.getScaledFrameAtTime(timeUs, option, targetWidth, targetHeight)
+            } else {
+                retriever.getFrameAtTime(timeUs, option)?.let { bm ->
+                    Bitmap.createScaledBitmap(bm, targetWidth, targetHeight, true)
+                }
+            }
+        }.getOrNull()
+        val raw = grab(MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            ?: grab(MediaMetadataRetriever.OPTION_PREVIOUS_SYNC)
+        synchronized(cache) {
+            cache[bucket] = raw
+            if (cache.size > 32) {
+                val first = cache.keys.firstOrNull()
+                if (first != null) cache.remove(first)
+            }
+        }
+        raw
+    }
+
+    fun release() {
+        runCatching { retriever.release() }
+    }
+}
+
+@Composable
+internal fun rememberSeekFrameLoader(source: SeekFrameSource?, widthDp: Dp, heightDp: Dp): SeekFrameLoader? {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val wPx = with(density) { widthDp.roundToPx() }.coerceAtLeast(64)
+    val hPx = with(density) { heightDp.roundToPx() }.coerceAtLeast(36)
+    val loader = remember(source?.uri, source?.isLocal, wPx, hPx) {
+        source?.let { SeekFrameLoader(it, wPx, hPx) }
+    }
+    DisposableEffect(loader) {
+        onDispose { loader?.release() }
+    }
+    return loader
+}
+
+@Composable
+internal fun SeekThumbnailCard(
+    bitmap: Bitmap?,
+    label: String,
+    thumbWidth: Dp,
+    thumbHeight: Dp,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        if (bitmap != null) {
+            Box(
+                Modifier
+                    .width(thumbWidth)
+                    .height(thumbHeight)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color.Black)
+                    .border(1.dp, Color.White.copy(alpha = 0.65f), RoundedCornerShape(6.dp)),
+            ) {
+                Image(
+                    bitmap = bitmap.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        Text(
+            label,
+            Modifier
+                .padding(top = if (bitmap != null) 4.dp else 0.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(Color.Black.copy(alpha = 0.78f))
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+            style = Type.meta.copy(color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 11.sp),
+        )
+    }
+}
+
 @Composable
 internal fun TrailerControls(
     playback: TrailerPlayback?,
     keepVisible: Boolean = false,
     onVisibilityChanged: ((Boolean) -> Unit)? = null,
+    frameSource: SeekFrameSource? = null,
 ) {
     var at by remember { mutableStateOf(0f) }
     var length by remember { mutableStateOf(0f) }
     var paused by remember { mutableStateOf(false) }
     /** While a finger is on the bar: where it is, so the thumb doesn't jump back to the video's own time. */
     var dragging by remember { mutableStateOf<Float?>(null) }
+    /** Guard so asynchronous ExoPlayer seeks don't snap back to the old position on the next 300ms poll. */
+    var seekGuardUntil by remember { mutableLongStateOf(0L) }
     var shownAt by remember { mutableStateOf(0L) }
     var visible by remember { mutableStateOf(false) }
     // A brief seek flash after a double tap: -1 rewound, +1 jumped ahead; cleared after a moment.
     var seekFlash by remember { mutableStateOf(0) }
+    val thumbW = 96.dp
+    val thumbH = 54.dp
+    val frameLoader = rememberSeekFrameLoader(frameSource, thumbW, thumbH)
+    var previewBitmap by remember(frameLoader) { mutableStateOf<Bitmap?>(null) }
+
+    val latestDrag = rememberUpdatedState(dragging)
+    val isDragging = dragging != null
+    LaunchedEffect(isDragging, frameLoader) {
+        if (!isDragging || frameLoader == null) {
+            previewBitmap = null
+            return@LaunchedEffect
+        }
+        var lastBucket = -1
+        while (true) {
+            val target = latestDrag.value ?: break
+            val bucket = (target.coerceAtLeast(0f) / 2f).toInt()
+            if (bucket != lastBucket) {
+                lastBucket = bucket
+                val bm = frameLoader.frameAt(target)
+                if (bm != null) previewBitmap = bm
+            }
+            kotlinx.coroutines.delay(140)
+        }
+    }
+
     LaunchedEffect(playback) {
         while (true) {
             playback?.poll { now, total, stopped ->
-                at = now
-                length = total
+                if (dragging == null && System.currentTimeMillis() > seekGuardUntil) {
+                    at = now
+                }
+                if (total > 0f) length = total
                 paused = stopped
             }
             val nextVis = keepVisible || paused || dragging != null || System.currentTimeMillis() - shownAt < 3000
@@ -426,8 +609,8 @@ internal fun TrailerControls(
     }
     LaunchedEffect(seekFlash) { if (seekFlash != 0) { kotlinx.coroutines.delay(500); seekFlash = 0 } }
     // Current time read live inside the gesture, so a double tap seeks from where the video is now.
-    val liveAt = androidx.compose.runtime.rememberUpdatedState(dragging ?: at)
-    val liveLength = androidx.compose.runtime.rememberUpdatedState(length)
+    val liveAt = rememberUpdatedState(dragging ?: at)
+    val liveLength = rememberUpdatedState(length)
     Box(
         Modifier.fillMaxSize().pointerInput(playback) {
             detectTapGestures(
@@ -436,8 +619,20 @@ internal fun TrailerControls(
                     val third = size.width / 3f
                     when {
                         liveLength.value <= 0f -> playback?.toggle()
-                        o.x < third -> { val to = (liveAt.value - 10f).coerceAtLeast(0f); playback?.seek(to); at = to; seekFlash = -1 }
-                        o.x > third * 2 -> { val to = (liveAt.value + 10f).coerceAtMost(liveLength.value); playback?.seek(to); at = to; seekFlash = 1 }
+                        o.x < third -> {
+                            val to = (liveAt.value - 10f).coerceAtLeast(0f)
+                            playback?.seek(to)
+                            at = to
+                            seekGuardUntil = System.currentTimeMillis() + 1500L
+                            seekFlash = -1
+                        }
+                        o.x > third * 2 -> {
+                            val to = (liveAt.value + 10f).coerceAtMost(liveLength.value)
+                            playback?.seek(to)
+                            at = to
+                            seekGuardUntil = System.currentTimeMillis() + 1500L
+                            seekFlash = 1
+                        }
                         else -> playback?.toggle()
                     }
                     shownAt = System.currentTimeMillis()
@@ -459,8 +654,10 @@ internal fun TrailerControls(
             Lc(if (seekFlash < 0) L.drawable.lucide_ic_rewind else L.drawable.lucide_ic_fast_forward, tint = Color.White, size = 26.dp)
         }
         if (visible && length > 0f) {
-            Box(Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = 0.45f), CircleShape).padding(14.dp)) {
-                Lc(if (paused) L.drawable.lucide_ic_play else R.drawable.ic_pause_bars, tint = Color.White, size = 28.dp)
+            if (dragging == null) {
+                Box(Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = 0.45f), CircleShape).padding(14.dp)) {
+                    Lc(if (paused) L.drawable.lucide_ic_play else R.drawable.ic_pause_bars, tint = Color.White, size = 28.dp)
+                }
             }
             Row(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = 12.dp),
@@ -468,14 +665,22 @@ internal fun TrailerControls(
             ) {
                 Text(clock(dragging ?: at), style = Type.meta.copy(color = Color.White))
                 ThinBar(
-                    (dragging ?: at).coerceIn(0f, length), length,
-                    onDrag = { dragging = it; shownAt = System.currentTimeMillis() },
-                    onDone = {
-                        dragging?.let { to ->
-                            playback?.seek(to)
-                            at = to
-                        }
+                    value = (dragging ?: at).coerceIn(0f, length),
+                    length = length,
+                    scrubbing = dragging != null,
+                    previewBitmap = previewBitmap,
+                    thumbWidth = thumbW,
+                    thumbHeight = thumbH,
+                    onDrag = {
+                        dragging = it
+                        shownAt = System.currentTimeMillis()
+                    },
+                    onDone = { to ->
+                        playback?.seek(to)
+                        at = to
+                        seekGuardUntil = System.currentTimeMillis() + 1500L
                         dragging = null
+                        shownAt = System.currentTimeMillis()
                     },
                     modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                 )
@@ -486,34 +691,67 @@ internal fun TrailerControls(
 }
 
 /**
- * The trailer's scrubber: a thin line, red as far as it has played, with a short upright line where it is.
- * Tapped or dragged anywhere along its (taller, unseen) touch strip, it seeks there.
+ * The trailer / inline scrubber: a thin line, red as far as it has played, with a short upright line where it is.
+ * Uses a single awaitEachGesture so taps and drags never compete or leak through to the parent play/pause handler.
  */
 @Composable
-private fun ThinBar(value: Float, length: Float, onDrag: (Float) -> Unit, onDone: () -> Unit, modifier: Modifier) {
-    val latest = androidx.compose.runtime.rememberUpdatedState(length)
-    fun at(x: Float, width: Int) = (x / width.coerceAtLeast(1)).coerceIn(0f, 1f) * latest.value
-    androidx.compose.foundation.Canvas(
-        modifier.height(28.dp)
-            .pointerInput(Unit) {
-                detectTapGestures { onDrag(at(it.x, size.width)); onDone() }
-            }
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures(
-                    onDragStart = { onDrag(at(it.x, size.width)) },
-                    onDragEnd = onDone,
-                    onDragCancel = onDone,
-                ) { change, _ -> onDrag(at(change.position.x, size.width)) }
-            },
-    ) {
-        val y = size.height / 2
-        val line = 3.dp.toPx()
-        val x = if (length > 0f) size.width * (value / length).coerceIn(0f, 1f) else 0f
-        drawLine(Color.White.copy(alpha = 0.3f), androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(size.width, y), line)
-        drawLine(Ink.accent, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(x, y), line)
-        // The seeker: an upright line across the bar.
-        val half = 8.dp.toPx()
-        drawLine(Color.White, androidx.compose.ui.geometry.Offset(x, y - half), androidx.compose.ui.geometry.Offset(x, y + half), 2.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
+private fun ThinBar(
+    value: Float,
+    length: Float,
+    scrubbing: Boolean,
+    previewBitmap: Bitmap?,
+    thumbWidth: Dp,
+    thumbHeight: Dp,
+    onDrag: (Float) -> Unit,
+    onDone: (Float) -> Unit,
+    modifier: Modifier,
+) {
+    val latestLength = rememberUpdatedState(length)
+    val latestOnDrag = rememberUpdatedState(onDrag)
+    val latestOnDone = rememberUpdatedState(onDone)
+    fun at(x: Float, width: Int) = (x / width.coerceAtLeast(1)).coerceIn(0f, 1f) * latestLength.value
+    BoxWithConstraints(modifier.height(28.dp), contentAlignment = Alignment.CenterStart) {
+        val barWidth = maxWidth
+        val frac = if (length > 0f) (value / length).coerceIn(0f, 1f) else 0f
+        androidx.compose.foundation.Canvas(
+            Modifier.fillMaxSize()
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        var last = at(down.position.x, size.width)
+                        latestOnDrag.value(last)
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) break
+                            change.consume()
+                            last = at(change.position.x, size.width)
+                            latestOnDrag.value(last)
+                        }
+                        latestOnDone.value(last)
+                    }
+                },
+        ) {
+            val y = size.height / 2
+            val line = 3.dp.toPx()
+            val x = size.width * frac
+            drawLine(Color.White.copy(alpha = 0.3f), androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(size.width, y), line)
+            drawLine(Ink.accent, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(x, y), line)
+            val half = 8.dp.toPx()
+            drawLine(Color.White, androidx.compose.ui.geometry.Offset(x, y - half), androidx.compose.ui.geometry.Offset(x, y + half), 2.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
+        }
+        if (scrubbing) {
+            val cardW = thumbWidth
+            val targetX = (barWidth * frac - cardW / 2).coerceIn(0.dp, (barWidth - cardW).coerceAtLeast(0.dp))
+            SeekThumbnailCard(
+                bitmap = previewBitmap,
+                label = clock(value),
+                thumbWidth = thumbWidth,
+                thumbHeight = thumbHeight,
+                modifier = Modifier.align(Alignment.BottomStart).offset(x = targetX, y = -(32.dp)).wrapContentHeight(Alignment.Bottom, unbounded = true),
+            )
+        }
     }
 }
 

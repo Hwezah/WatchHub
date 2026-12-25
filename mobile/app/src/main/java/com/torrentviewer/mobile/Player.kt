@@ -93,6 +93,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -1033,11 +1034,18 @@ private fun Player(watch: Watch, sleepState: MutableState<Int>, sleepEndsState: 
                         RoundIcon(L.drawable.lucide_ic_rotate_cw, { skip(SKIP); show() }, size = 52.dp)
                     }
                     Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
+                        val seekFrameSource = remember(ready?.url, ready?.mime, ready?.headers) {
+                            ready?.let { r ->
+                                if (r.mime?.contains("mpegurl", ignoreCase = true) == true || r.url.contains(".m3u8", ignoreCase = true) || r.url.contains(".mpd", ignoreCase = true)) null
+                                else SeekFrameSource(r.url, r.url.startsWith("file:") || r.url.startsWith("/"), r.headers)
+                            }
+                        }
                         SeekBar(
                             at = { scrub ?: at },
                             playing = { at },
                             duration = duration,
                             scrubbing = scrub != null,
+                            frameSource = seekFrameSource,
                             onScrub = {
                                 scrub = it
                                 lastTouch = System.currentTimeMillis()
@@ -1688,11 +1696,41 @@ private fun BarButton(@DrawableRes icon: Int, label: String, on: Boolean = false
  * time so far and left either side, and while dragging a bubble with the target and the jump.
  */
 @Composable
-fun SeekBar(at: () -> Double, playing: () -> Double, duration: Double, scrubbing: Boolean, onScrub: (Double) -> Unit, onCommit: () -> Unit) {
+fun SeekBar(
+    at: () -> Double,
+    playing: () -> Double,
+    duration: Double,
+    scrubbing: Boolean,
+    onScrub: (Double) -> Unit,
+    onCommit: () -> Unit,
+    frameSource: SeekFrameSource? = null,
+) {
     val fraction = if (duration > 0) (at() / duration).toFloat().coerceIn(0f, 1f) else 0f
     val shown by animateFloatAsState(fraction, if (scrubbing) tween(60) else tween(420, easing = FastOutSlowInEasing), label = "head")
     val lift by animateFloatAsState(if (scrubbing) 1f else 0.4f, tween(200, easing = FastOutSlowInEasing), label = "lift")
     val red = Ink.accent
+    val thumbW = 160.dp
+    val thumbH = 90.dp
+    val frameLoader = rememberSeekFrameLoader(frameSource, thumbW, thumbH)
+    var previewBitmap by remember(frameLoader) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    val latestAt = rememberUpdatedState(at())
+    LaunchedEffect(scrubbing, frameLoader) {
+        if (!scrubbing || frameLoader == null) {
+            previewBitmap = null
+            return@LaunchedEffect
+        }
+        var lastBucket = -1
+        while (true) {
+            val pos = latestAt.value
+            val bucket = (pos.coerceAtLeast(0.0) / 2.0).toInt()
+            if (bucket != lastBucket) {
+                lastBucket = bucket
+                val bm = frameLoader.frameAt(pos.toFloat())
+                if (bm != null) previewBitmap = bm
+            }
+            delay(140)
+        }
+    }
     Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(clock(at()), Modifier.padding(start = 6.dp, end = 12.dp), style = Type.meta.copy(color = Color.White, fontWeight = FontWeight.SemiBold))
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
@@ -1726,14 +1764,35 @@ fun SeekBar(at: () -> Double, playing: () -> Double, duration: Double, scrubbing
             }
             // Qualified: inside the Row the RowScope overload would be picked and refused.
             // Unbounded: the bubble is taller than the 40dp bar, which squashed its last line.
+            val bubbleW = if (previewBitmap != null) thumbW else 110.dp
             androidx.compose.animation.AnimatedVisibility(
                 scrubbing,
-                Modifier.align(Alignment.BottomStart).offset(x = (width * shown - 55.dp).coerceIn(0.dp, width - 110.dp), y = (-44).dp).width(110.dp)
+                Modifier.align(Alignment.BottomStart)
+                    .offset(x = (width * shown - bubbleW / 2).coerceIn(0.dp, (width - bubbleW).coerceAtLeast(0.dp)), y = (-44).dp)
+                    .width(bubbleW)
                     .wrapContentHeight(Alignment.Bottom, unbounded = true),
                 enter = fadeIn(tween(140)) + scaleIn(tween(180, easing = FastOutSlowInEasing), 0.8f, TransformOrigin(0.5f, 1f)),
                 exit = fadeOut(tween(220)) + scaleOut(tween(220), 0.9f, TransformOrigin(0.5f, 1f)),
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (previewBitmap != null) {
+                        Box(
+                            Modifier
+                                .width(thumbW)
+                                .height(thumbH)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color.Black)
+                                .border(1.5.dp, Color.White.copy(alpha = 0.65f), RoundedCornerShape(8.dp)),
+                        ) {
+                            androidx.compose.foundation.Image(
+                                bitmap = previewBitmap!!.asImageBitmap(),
+                                contentDescription = null,
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                    }
                     Text(clock(at()), Modifier.clip(RoundedCornerShape(4.dp)).background(Color.White).padding(horizontal = 10.dp, vertical = 3.dp), style = Type.label.copy(color = Color.Black, fontWeight = FontWeight.Bold))
                     Text(delta(at() - playing()), Modifier.padding(top = 2.dp), style = Type.meta.copy(color = Color.White, fontWeight = FontWeight.SemiBold))
                 }
