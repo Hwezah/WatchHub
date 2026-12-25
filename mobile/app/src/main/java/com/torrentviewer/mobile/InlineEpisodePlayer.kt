@@ -64,6 +64,7 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
@@ -83,6 +84,7 @@ data class InlinePlayItem(
     val headers: Map<String, String>,
     val ep: Episode,
     val onExpand: () -> Unit,
+    val onPausedDispose: (() -> Unit)? = null,
 )
 
 /** Ensures only one inline episode player plays at a time: starting another auto-pauses the previous one. */
@@ -183,7 +185,10 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
         }
     }
     val player = remember(slotKey, item.uri) {
-        ExoPlayer.Builder(context).setTrackSelector(trackSelector).build().apply {
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(10_000, 30_000, 1_000, 2_000)
+            .build()
+        ExoPlayer.Builder(context).setTrackSelector(trackSelector).setLoadControl(loadControl).build().apply {
             val mediaItem = MediaItem.fromUri(
                 if (item.isLocal) Uri.fromFile(java.io.File(item.uri)) else Uri.parse(item.uri),
             )
@@ -237,6 +242,10 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
 
     val expandToFull: () -> Unit = {
         tracksOpen = false
+        val posSec = (player.currentPosition / 1000.0).coerceAtLeast(0.0)
+        if (posSec > 0.5) {
+            runCatching { com.torrentviewer.core.History.setPosition(item.uri, 0, posSec) }
+        }
         player.playWhenReady = false
         InlineEpisodeSlot.release(slotKey)
         item.onExpand()
@@ -302,11 +311,14 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
         }
         player.addListener(listener)
         onDispose {
+            val wasPaused = !player.playWhenReady
             InlineEpisodeSlot.savePosition(slotKey, player.currentPosition)
-            InlineEpisodeSlot.markPaused(slotKey, !player.playWhenReady)
+            InlineEpisodeSlot.markPaused(slotKey, wasPaused)
             player.removeListener(listener)
             InlineEpisodeSlot.release(slotKey)
             player.release()
+            // If scrolled off-screen while paused, reset cleanly to the poster so it never shows a black loader or auto-resumes.
+            if (wasPaused) item.onPausedDispose?.invoke()
         }
     }
 
@@ -360,10 +372,10 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
                     shape = CircleShape,
                 ) {
                     Lc(
-                        L.drawable.lucide_ic_captions,
-                        Modifier.padding(6.dp),
+                        R.drawable.ic_captions_thin,
+                        Modifier.padding(6.5.dp),
                         tint = if (tracksOpen || hasActiveSub) Ink.accent else Color.White,
-                        size = 28.dp,
+                        size = 27.dp,
                     )
                 }
                 Tap(expandToFull, shape = CircleShape) {
@@ -492,9 +504,7 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
                         shape = CircleShape,
                     ) {
                         Box(
-                            Modifier
-                                .size(34.dp)
-                                .background(Color.White.copy(alpha = 0.14f), CircleShape),
+                            Modifier.size(34.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Lc(L.drawable.lucide_ic_x, tint = Color.White, size = 20.dp)

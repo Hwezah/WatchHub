@@ -623,15 +623,72 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                     activeInlineItem = null
                     playSaved(saved)
                 },
+                onPausedDispose = {
+                    if (activeInlineItem?.ep?.season == ep.season && activeInlineItem?.ep?.episode == ep.episode) {
+                        activeInlineItem = null
+                    }
+                },
             )
             return
         }
         inlineLoadingEp = key
         inlineJob = scope.launch {
             try {
-                val ready = if (episode?.id == ep.id && shown.isNotEmpty()) shown else findSources(ep).await()
-                val line = playLine(ready)
-                val directHit = line.firstOrNull { it.direct }
+                val maxH = Downloads.maxDataSaverHeight()
+                fun parsedHeight(h: Hit): Int? {
+                    val m = Regex("(?i)(2160|1440|1080|720|480|360)p").find(h.name)
+                        ?: Regex("(?i)4k").find(h.name)?.let { return 2160 }
+                    return m?.groupValues?.getOrNull(1)?.toIntOrNull()
+                }
+                fun pickBestDirect(line: List<Hit>): Hit? {
+                    val directs = line.filter { it.direct }
+                    if (directs.isEmpty()) return null
+                    if (maxH == null) return directs.first()
+                    // Prefer highest quality <= Data Saver cap, then unknown/HLS (capped by ExoPlayer), then smallest above cap.
+                    val within = directs.filter { val h = parsedHeight(it); h != null && h <= maxH }
+                        .sortedByDescending { parsedHeight(it) ?: 0 }
+                    if (within.isNotEmpty()) return within.first()
+                    val adaptive = directs.filter { parsedHeight(it) == null }
+                    if (adaptive.isNotEmpty()) return adaptive.first()
+                    return directs.minByOrNull { parsedHeight(it) ?: Int.MAX_VALUE }
+                }
+
+                // Fast path: if matching sources are already on screen, start immediately without awaiting slow addons.
+                val cachedHits = if (episode?.id == ep.id && shown.isNotEmpty()) shown else emptyList()
+                var pickedLine = if (cachedHits.isNotEmpty()) playLine(cachedHits) else emptyList()
+                var directHit = pickBestDirect(pickedLine)
+
+                if (directHit == null) {
+                    val deferred = findSources(ep)
+                    // Race incoming partial hits: launch as soon as a direct HTTP stream arrives (prefer <= Data Saver cap for ~1.5s).
+                    val startedAt = System.currentTimeMillis()
+                    while (!deferred.isCompleted) {
+                        val partial = hits.orEmpty()
+                        if (partial.isNotEmpty()) {
+                            val candLine = playLine(partial)
+                            val candDirect = pickBestDirect(candLine)
+                            if (candDirect != null) {
+                                val candH = parsedHeight(candDirect)
+                                val goodMatch = maxH == null || (candH != null && candH <= maxH) ||
+                                    candDirect.mime?.contains("mpegurl", ignoreCase = true) == true ||
+                                    Regex("(?i)\\.m3u8($|\\?)").containsMatchIn(candDirect.uri)
+                                if (goodMatch || System.currentTimeMillis() - startedAt > 1500L) {
+                                    pickedLine = candLine
+                                    directHit = candDirect
+                                    break
+                                }
+                            }
+                        }
+                        kotlinx.coroutines.delay(150)
+                    }
+                    if (directHit == null) {
+                        val all = deferred.await()
+                        pickedLine = playLine(all)
+                        directHit = pickBestDirect(pickedLine)
+                    }
+                }
+
+                val line = pickedLine
                 if (directHit != null) {
                     val isHls = directHit.mime?.contains("mpegurl", ignoreCase = true) == true ||
                         Regex("(?i)\\.m3u8($|\\?)").containsMatchIn(directHit.uri)
@@ -645,14 +702,20 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         onExpand = {
                             InlineEpisodeSlot.stopAll()
                             activeInlineItem = null
-                            playFrom(line, episodeTag(ep.season, ep.episode), ep)
+                            val expandLine = listOf(directHit) + line.filterNot { it.uri == directHit.uri }
+                            playFrom(expandLine, episodeTag(ep.season, ep.episode), ep)
+                        },
+                        onPausedDispose = {
+                            if (activeInlineItem?.ep?.season == ep.season && activeInlineItem?.ep?.episode == ep.episode) {
+                                activeInlineItem = null
+                            }
                         },
                     )
                 } else if (line.isNotEmpty()) {
                     // Only torrent sources available: open full-screen in-app player.
                     playFrom(line, episodeTag(ep.season, ep.episode), ep)
                 } else {
-                    watch.notes.tryEmit(noneToStream(ready, episodeTag(ep.season, ep.episode)))
+                    watch.notes.tryEmit(noneToStream(line, episodeTag(ep.season, ep.episode)))
                 }
             } finally {
                 if (inlineLoadingEp == key) inlineLoadingEp = null
@@ -712,7 +775,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         badges(Modifier.padding(top = 10.dp))
                     }
                 } else if (!wide) {
-                    Box(Modifier.fillMaxWidth().aspectRatio(1.1f).onGloballyPositioned { heroPx = it.size.height }) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(0.80f).onGloballyPositioned { heroPx = it.size.height }) {
                         art?.let { Artwork(it, title.title, Modifier.fillMaxSize().heroShade(0.6f), fill = false) }
                         // Centred under the art, which is cropped from its centre.
                         TitleMark(title, Modifier.align(Alignment.BottomCenter).padding(horizontal = EDGE).widthIn(max = 280.dp), maxHeight = 72.dp, style = Type.display, centred = true)
