@@ -959,12 +959,11 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
                     ),
                     listOf(
                         Entry(L.drawable.lucide_ic_play, "Playback & Streaming", "Quality, subtitles, buffer, cache & trackers", "streaming playback cache magnet buffer trackers vlc media3 skip intro audio resolution quality 720p 1080p 480p") { page = "Playback & Streaming" },
-                        Entry(R.drawable.ic_download, "Downloads", "Network, order and storage", "wi-fi sd card battery") { page = "Downloads" },
+                        Entry(R.drawable.ic_download, "Downloads", "Data saver, quality, network & storage", "wi-fi sd card battery 720p x265 hevc mkv mp4 quality codec data saver") { page = "Downloads" },
                         Entry(L.drawable.lucide_ic_youtube, "YouTube", "Sign-in and the mini player", "youtube google login sign in account subscriptions tube mini player") { page = "YouTube" },
                         Entry(L.drawable.lucide_ic_shield, "VPN", "WireGuard: Mullvad, Proton… for this app or the whole phone", "vpn wireguard mullvad proton privacy") { page = "VPN" },
                         Entry(L.drawable.lucide_ic_globe, "Browser", "Search engine, ads, pop-ups, redirects", "google duckduckgo bing brave ads popups redirects dark cookies") { page = "Browser" },
                         Entry(L.drawable.lucide_ic_shield, "Secure DNS", "For plugins: look sites up past your provider's blocks", "doh dns over https cloudflare google blocked network") { page = "Secure DNS" },
-                        Entry(L.drawable.lucide_ic_sliders_horizontal, "Preferred download", "What one-tap Download picks: resolution, codec, format…", "720p x265 hevc mkv mp4 quality codec") { page = "Preferred download" },
                     ),
                     listOfNotNull(
                         // Addons was its own tab; it lives here now (hidden for a kids profile, as the tab was).
@@ -1106,8 +1105,6 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
         if (page == "Playback & Streaming") Panel {
         var streamSaver by remember { mutableStateOf(Downloads.dataSaver) }
         var streamSaverRes by remember { mutableStateOf(Downloads.dataSaverResolution) }
-        var dlSaver by remember { mutableStateOf(Downloads.downloadDataSaver) }
-        var dlSaverRes by remember { mutableStateOf(Downloads.downloadDataSaverResolution) }
 
         Text("DATA SAVER", Modifier.padding(bottom = 10.dp), style = Type.overline.copy(color = Ink.accent))
         ToggleSection(
@@ -1123,22 +1120,6 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
                 PipeChoices(listOf("360p" to "360p", "480p" to "480p", "720p" to "720p"), streamSaverRes) { sel ->
                     streamSaverRes = sel
                     Downloads.dataSaverResolution = sel
-                }
-            }
-        }
-        ToggleSection(
-            "Data Saver (Downloads)",
-            "Limits downloads to $dlSaverRes and trims season scans on mobile data. Overrides Download resolution in Preferred download.",
-            dlSaver,
-        ) {
-            dlSaver = it
-            Downloads.downloadDataSaver = it
-        }
-        if (dlSaver) {
-            Box(Modifier.padding(bottom = 18.dp)) {
-                PipeChoices(listOf("360p" to "360p", "480p" to "480p", "720p" to "720p"), dlSaverRes) { sel ->
-                    dlSaverRes = sel
-                    Downloads.downloadDataSaverResolution = sel
                 }
             }
         }
@@ -1391,6 +1372,94 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
         }
 
         if (page == "Downloads") Panel {
+        var dlSaver by remember { mutableStateOf(Downloads.downloadDataSaver) }
+        var dlSaverRes by remember { mutableStateOf(Downloads.downloadDataSaverResolution) }
+
+        Text("DATA SAVER", Modifier.padding(bottom = 10.dp), style = Type.overline.copy(color = Ink.accent))
+        ToggleSection(
+            "Data Saver (Downloads)",
+            "Limits downloads to $dlSaverRes and trims season scans on mobile data. Overrides Download resolution below.",
+            dlSaver,
+        ) {
+            dlSaver = it
+            Downloads.downloadDataSaver = it
+        }
+        if (dlSaver) {
+            Box(Modifier.padding(bottom = 18.dp)) {
+                PipeChoices(listOf("360p" to "360p", "480p" to "480p", "720p" to "720p"), dlSaverRes) { sel ->
+                    dlSaverRes = sel
+                    Downloads.downloadDataSaverResolution = sel
+                }
+            }
+        }
+
+        Text("PREFERRED DOWNLOAD", Modifier.padding(top = 8.dp, bottom = 10.dp), style = Type.overline.copy(color = Ink.accent))
+        Text(
+            "One-tap and season downloads pick one release for you: your resolution (or the next one up), a single file before HLS, " +
+                "a healthy swarm (20+ seeds), then your codec, format, subtitles and source, then the lightest. Nothing under 25 MB is picked.",
+            Modifier.padding(bottom = 14.dp), style = Type.meta.copy(color = Ink.faint),
+        )
+        Box(Modifier.alpha(if (dlSaver) 0.38f else 1f)) {
+            Column {
+                if (dlSaver) {
+                    Text(
+                        "Overridden by Data Saver (Downloads) — capped at $dlSaverRes. Turn it off above to change this.",
+                        Modifier.padding(bottom = 6.dp), style = Type.meta.copy(color = Ink.accent),
+                    )
+                }
+                PipeRow(
+                    "Download resolution", listOf("4K" to "4K", "1080p" to "1080p", "720p" to "720p", "480p" to "480p", "360p" to "360p", "240p" to "240p", "144p" to "144p"), settings.dlQuality,
+                    info = "The resolution the one-tap Download button grabs on films and episodes, and the one each episode gets in a season download. " +
+                        "It is separate from Streaming resolution (Settings → Playback & Streaming), so you can stream high and keep lighter files on the phone.",
+                ) { if (!dlSaver) set(settings.copy(dlQuality = it)) }
+            }
+        }
+        PipeRow(
+            "Codec", listOf("" to "Any", "x265" to "x265 (HEVC)", "x264" to "x264 (AVC)", "AV1" to "AV1"), settings.dlCodec,
+            info = "Which video codec a download prefers. x265 (HEVC) and AV1 make smaller files at the same quality but need a newer phone to " +
+                "play smoothly; x264 (AVC) is the most compatible and plays anywhere.",
+        ) { set(settings.copy(dlCodec = it)) }
+        PipeRow(
+            "Format", listOf("" to "Any", "MKV" to "MKV", "MP4" to "MP4"), settings.dlFormat,
+            info = "The container a download prefers. MP4 plays on almost anything and casts most reliably; MKV holds more (multiple audio and " +
+                "subtitle tracks) but some players and TVs are fussier about it.",
+        ) { set(settings.copy(dlFormat = it)) }
+        PipeRow(
+            "Subtitles", listOf("" to "Any", "subs" to "With subs"), if (settings.dlSubs) "subs" else "",
+            info = "With subs prefers a release that already carries subtitles, so they're saved beside the video.",
+        ) { set(settings.copy(dlSubs = it == "subs")) }
+        PipeRow(
+            "Source", listOf("" to "Any", "Torrent" to "Torrent", "Link" to "Direct link"), settings.dlSource,
+            info = "Where a download prefers to come from. Direct link starts at once with no seeders to wait on, but links can expire; Torrent " +
+                "keeps working as long as the swarm is healthy.",
+        ) { set(settings.copy(dlSource = it)) }
+        OverlineTitle(
+            "Resolutions",
+            info = "The resolutions WatchHub shows you and uses everywhere: in each title's Sources list, in the season-download sheet, and as " +
+                "the pool the Streaming and Download resolutions pick from. Tap the ones you want; Any shows them all.",
+            modifier = Modifier.padding(top = 6.dp, bottom = 6.dp),
+        )
+        Text(
+            "Shown in every Sources list and the season sheet. Tap the ones you want; Any shows them all.",
+            Modifier.padding(bottom = 8.dp), style = Type.meta.copy(color = Ink.faint),
+        )
+        SpreadRow {
+            Chip("Any", settings.batchResolutions.isEmpty(), onClick = { set(settings.copy(batchResolutions = emptySet())) })
+            listOf("4K", "1080p", "720p", "480p", "360p", "240p", "144p").forEach { q ->
+                Chip(q, q in settings.batchResolutions, onClick = {
+                    set(settings.copy(batchResolutions = if (q in settings.batchResolutions) settings.batchResolutions - q else settings.batchResolutions + q))
+                })
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        ToggleSection(
+            "Prefer Direct Links",
+            "A direct link downloads at once, with no seeds to wait on: it's taken before a torrent of the same resolution — " +
+                "unless it's over 1.5× the size of the lightest torrent.",
+            settings.dlDirect,
+        ) { set(settings.copy(dlDirect = it)) }
+
+        Text("NETWORK & STORAGE", Modifier.padding(top = 8.dp, bottom = 10.dp), style = Type.overline.copy(color = Ink.accent))
         // Each setting here reads title first, then its description, then the control (the owner's ask: the old layout
         // put the description above the title, so it wasn't clear which was which).
         Section("Network", "How downloads use the network and the phone.",
@@ -1495,87 +1564,6 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
         }
         }
 
-        if (page == "Preferred download") Panel {
-        Text(
-            "The download buttons on films and episodes pick one release for you: your resolution, or the next one up when it isn't there, a single " +
-                "file before a streaming playlist (HLS), a torrent with 20+ seeds before a thinner one, then your codec, format, subtitles and source, then the lightest. " +
-                "Season downloads pick the same way for each episode. Nothing under 25 MB (trailers, samples) is ever picked.",
-            Modifier.padding(bottom = 18.dp), style = Type.meta.copy(color = Ink.faint),
-        )
-        val dlSaverOn = Downloads.downloadDataSaver
-        val dlSaverCap = Downloads.downloadDataSaverResolution
-        Box(Modifier.alpha(if (dlSaverOn) 0.38f else 1f)) {
-            Column {
-                if (dlSaverOn) {
-                    Text(
-                        "Overridden by Data Saver (Downloads) in Playback & Streaming — capped at $dlSaverCap.",
-                        Modifier.padding(bottom = 6.dp), style = Type.meta.copy(color = Ink.accent),
-                    )
-                }
-                PipeRow(
-                    "Download resolution", listOf("4K" to "4K", "1080p" to "1080p", "720p" to "720p", "480p" to "480p", "360p" to "360p", "240p" to "240p", "144p" to "144p"), settings.dlQuality,
-                    info = "The resolution the one-tap Download button grabs on films and episodes, and the one each episode gets in a season download. " +
-                        "It is separate from the Streaming resolution (Settings → Playback), so you can stream high and keep lighter files on the phone.\n\n" +
-                        "WatchHub looks for a release at this resolution; if none is found it takes the next one up. Only resolutions you allow under " +
-                        "Resolutions below are ever picked.",
-                ) { if (!dlSaverOn) set(settings.copy(dlQuality = it)) }
-            }
-        }
-        PipeRow(
-            "Codec", listOf("" to "Any", "x265" to "x265 (HEVC)", "x264" to "x264 (AVC)", "AV1" to "AV1"), settings.dlCodec,
-            info = "Which video codec a download prefers. x265 (HEVC) and AV1 make smaller files at the same quality but need a newer phone to " +
-                "play smoothly; x264 (AVC) is the most compatible and plays anywhere. Any lets WatchHub take whichever fits the other rules best.",
-        ) { set(settings.copy(dlCodec = it)) }
-        PipeRow(
-            "Format", listOf("" to "Any", "MKV" to "MKV", "MP4" to "MP4"), settings.dlFormat,
-            info = "The container a download prefers. MP4 plays on almost anything and casts most reliably; MKV holds more (multiple audio and " +
-                "subtitle tracks) but some players and TVs are fussier about it. Any takes whichever fits your other preferences.",
-        ) { set(settings.copy(dlFormat = it)) }
-        PipeRow(
-            "Subtitles", listOf("" to "Any", "subs" to "With subs"), if (settings.dlSubs) "subs" else "",
-            info = "With subs prefers a release that already carries subtitles, so they're saved beside the video. Any ignores subtitles when " +
-                "picking. Either way you can still fetch subtitles separately from a source's ⋮ menu or the player.",
-        ) { set(settings.copy(dlSubs = it == "subs")) }
-        PipeRow(
-            "Source", listOf("" to "Any", "Torrent" to "Torrent", "Link" to "Direct link"), settings.dlSource,
-            info = "Where a download prefers to come from. Direct link starts at once with no seeders to wait on, but links can expire; Torrent " +
-                "keeps working as long as the swarm is healthy. Any lets WatchHub choose, guided by Prefer Direct Links below.",
-        ) { set(settings.copy(dlSource = it)) }
-        // The master set of resolutions WatchHub shows and uses everywhere — each title's Sources list and the season sheet (the owner's ask).
-        OverlineTitle(
-            "Resolutions",
-            info = "The resolutions WatchHub shows you and uses everywhere: in each title's Sources list, in the season-download sheet, and as " +
-                "the pool the Streaming and Download resolutions pick from. Tap the ones you want.\n\n" +
-                "With some chosen, source lists show only those resolutions (sources with no stated resolution are still shown, so the list " +
-                "isn't emptied), and a season download starts set to them. Choose Any to show every resolution and let each download fall to " +
-                "your Download resolution above.\n\n" +
-                "This is only about which resolutions you want to see and keep — it never hides a title, just the releases at resolutions you " +
-                "don't want.",
-            modifier = Modifier.padding(top = 12.dp, bottom = 6.dp),
-        )
-        Text(
-            "Shown in every Sources list and the season sheet. Tap the ones you want; Any shows them all.",
-            Modifier.padding(bottom = 8.dp), style = Type.meta.copy(color = Ink.faint),
-        )
-        SpreadRow {
-            Chip("Any", settings.batchResolutions.isEmpty(), onClick = { set(settings.copy(batchResolutions = emptySet())) })
-            listOf("4K", "1080p", "720p", "480p", "360p", "240p", "144p").forEach { q ->
-                Chip(q, q in settings.batchResolutions, onClick = {
-                    set(settings.copy(batchResolutions = if (q in settings.batchResolutions) settings.batchResolutions - q else settings.batchResolutions + q))
-                })
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        ToggleSection(
-            "Prefer Direct Links",
-            "A direct link downloads at once, with no seeds to wait on: it's taken before a torrent of the same resolution — " +
-                "unless it's over 1.5× the size of the lightest torrent (or its size isn't known while the torrent's is).",
-            settings.dlDirect,
-            info = "When on, a direct link is taken ahead of a torrent at the same resolution, because it starts downloading immediately with no " +
-                "seeders to wait for. The exception: a link bigger than 1.5× the lightest torrent (or whose size is unknown while the torrent's " +
-                "is known) is passed over, so you don't pull a much heavier file just to skip the wait. Off treats links and torrents evenly.",
-        ) { set(settings.copy(dlDirect = it)) }
-        }
 
         if (page == "AI Search") Panel {
         Text(
