@@ -454,14 +454,25 @@ fun ItemBatchSheet(
                     Button("Add", { queue(paused = true) }, Modifier.weight(1f), icon = L.drawable.lucide_ic_plus, primary = true)
                     Button("Download", { confirming = true }, Modifier.weight(1f), icon = R.drawable.ic_download, fill = Ink.download)
                 }
+            } else if (picks.isEmpty()) {
+                // Plain borderless status text with a small dash underneath instead of a heavy boxed button.
+                Column(
+                    Modifier.padding(top = 18.dp, bottom = 6.dp).fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        if (scan?.done == true) "Nothing matches" else "Nothing matches yet",
+                        style = Type.label.copy(color = Ink.muted, fontWeight = FontWeight.Medium),
+                    )
+                    Spacer(Modifier.height(7.dp))
+                    Box(Modifier.width(28.dp).height(2.dp).clip(RoundedCornerShape(50)).background(Ink.faint.copy(alpha = 0.55f)))
+                }
             } else Button(
-                // "yet" until every ticked one has been answered for: before Start, and while the scan is still out,
-                // nothing matching means nothing has been looked for — not that there is nothing to find.
-                if (picks.isEmpty()) (if (scan?.done == true) "Nothing matches" else "Nothing matches yet") else "Send $many to Downloader",
-                { if (picks.isNotEmpty() && external) send(sendTo) },
+                "Send $many to Downloader",
+                { if (external) send(sendTo) },
                 Modifier.padding(top = 16.dp).fillMaxWidth(), icon = if (external) L.drawable.lucide_ic_external_link else R.drawable.ic_download,
-                fill = Ink.download.takeIf { picks.isNotEmpty() },
-                onLongClick = { if (external && picks.isNotEmpty()) choosing = true },
+                fill = Ink.download,
+                onLongClick = { if (external) choosing = true },
             )
             if (external && picks.isNotEmpty()) Text(
                 "Long tap for share and download options!",

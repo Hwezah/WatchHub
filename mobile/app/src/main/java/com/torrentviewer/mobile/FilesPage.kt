@@ -295,7 +295,7 @@ fun FilesScreen(watch: Watch, onBack: (() -> Unit)? = null) {
         // Where we are: Grabber! › Video › Shows › 1923, each part a step back up.
         Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (trail.isNotEmpty()) Tap({ trail = trail.dropLast(1) }, Modifier.semantics { contentDescription = "Up a folder" }, shape = CircleShape) {
-                Lc(L.drawable.lucide_ic_arrow_left, Modifier.padding(8.dp), tint = Ink.text, size = 24.dp)
+                Lc(L.drawable.lucide_ic_arrow_left, Modifier.padding(7.dp), tint = Ink.text, size = 27.dp)
             }
             // Spread across the width (the owner's choice), each part a tap back to that folder; the one here in bold.
             val parts = listOf(root.name) + trail

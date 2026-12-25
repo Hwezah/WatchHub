@@ -247,10 +247,12 @@ fun DownloadsScreen(
         // What's on the phone, folded away until its chevron opens it (the owner's choice).
         if (showOnPhone && finished.isNotEmpty()) item {
             if (mode == DownloadsTabMode.ON_PHONE) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f).padding(start = 4.dp)) { Label("On this phone  ·  ${bytes(finished.sumOf { it.size })}") }
-                    if (binItems.isNotEmpty()) Tap({ binOpen = true }, shape = CircleShape) {
-                        Lc(L.drawable.lucide_ic_trash_2, Modifier.padding(6.dp), tint = Ink.muted, size = 22.dp)
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Label("On this phone  ·  ${bytes(finished.sumOf { it.size })}")
+                    if (binItems.isNotEmpty()) {
+                        Tap({ binOpen = true }, Modifier.align(Alignment.CenterEnd), shape = CircleShape) {
+                            Lc(L.drawable.lucide_ic_trash_2, Modifier.padding(6.dp), tint = Ink.muted, size = 22.dp)
+                        }
                     }
                 }
             } else {
@@ -266,7 +268,7 @@ fun DownloadsScreen(
             }
         }
         if (showOnPhone && savedShown && finished.isNotEmpty()) item {
-            Text("Swipe a file — right to play, left for Bin or Delete", Modifier.padding(start = 14.dp, bottom = 8.dp), style = Type.meta.copy(color = Ink.faint))
+            Text("Swipe a file — right to play, left for Bin or Delete", Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp).padding(bottom = 6.dp), style = Type.meta.copy(color = Ink.faint), textAlign = TextAlign.Center)
         }
         // A show's episodes fold under one card; the most recently finished show first.
         val shows = if (!showOnPhone || !savedShown) emptyList() else finished.groupBy { it.imdb ?: it.label.substringBefore(" · ") }.values.sortedByDescending { g -> g.maxOf { it.at } }

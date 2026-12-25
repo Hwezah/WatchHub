@@ -957,8 +957,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
                         Entry(L.drawable.lucide_ic_palette, "Appearance", "Theme, navigation and home screen genres", "light dark pill bar tabs") { page = "Appearance" },
                     ),
                     listOf(
-                        Entry(L.drawable.lucide_ic_radio, "Streaming", "Storage, buffer and trackers", "cache magnet") { page = "Streaming" },
-                        Entry(L.drawable.lucide_ic_play, "Playback", "Streaming resolution, languages and subtitles", "vlc media3 skip intro audio resolution quality 720p 1080p 480p stream") { page = "Playback" },
+                        Entry(L.drawable.lucide_ic_play, "Playback & Streaming", "Quality, subtitles, buffer, cache & trackers", "streaming playback cache magnet buffer trackers vlc media3 skip intro audio resolution quality 720p 1080p 480p") { page = "Playback & Streaming" },
                         Entry(R.drawable.ic_download, "Downloads", "Network, order and storage", "wi-fi sd card battery") { page = "Downloads" },
                         Entry(L.drawable.lucide_ic_youtube, "YouTube", "Sign-in and the mini player", "youtube google login sign in account subscriptions tube mini player") { page = "YouTube" },
                         Entry(L.drawable.lucide_ic_shield, "VPN", "WireGuard: Mullvad, Proton… for this app or the whole phone", "vpn wireguard mullvad proton privacy") { page = "VPN" },
@@ -1103,80 +1102,8 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
         if (Stremio.available) StremioSection(me)
         }
 
-        if (page == "Streaming") Panel {
-        Section(
-            "Storage for one film",
-            "How much of a film may sit on this phone at once. When it fills, what you've watched is let go to make room. Auto uses the free space, keeping a few GB spare.",
-            info = "While streaming a torrent, WatchHub keeps a rolling window of the film on the phone. This caps that window: once it " +
-                "fills, the parts you've already watched are dropped to make room for what's ahead, so a long film never fills your " +
-                "storage. Auto sizes it to the free space and keeps a few GB spare. It doesn't limit downloads, which are kept in full.",
-        ) {
-            PipeChoices(CACHE_CAPS.map { it.toString() to cacheCapLabel(it) }, settings.cacheCapMb.toString()) { set(settings.copy(cacheCapMb = it.toInt())) }
-        }
-
-        Section("Cached pages", "Home rows, genres and charts kept on the phone so they open at once. Trimmed on its own; clear it to free space now.",
-            info = "To open instantly, WatchHub keeps the browse lists it has fetched — catalogues, genres, their filtered views and the top " +
-                "charts — on the phone for about a week. It is trimmed automatically at launch (old and least-used lists first), so it never " +
-                "grows without bound. Clearing it now frees that space; the lists simply refetch the next time you open them. It is separate " +
-                "from the film storage above and does not touch your profiles, downloads or addons.",
-        ) {
-            var size by remember { mutableStateOf(com.torrentviewer.core.Kv.metaCacheBytes()) }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (size > 0) com.torrentviewer.core.bytes(size) else "Empty", Modifier.weight(1f), style = Type.meta.copy(color = Ink.muted))
-                Tap(
-                    { com.torrentviewer.core.Kv.clearMetaCache(); com.torrentviewer.core.Meta.clearMemory(); size = 0; watch.notes.tryEmit("Cached pages cleared") },
-                    shape = RoundedCornerShape(8.dp),
-                ) {
-                    Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Lc(L.drawable.lucide_ic_trash_2, tint = Ink.danger, size = 18.dp)
-                        Spacer(Modifier.width(6.dp))
-                        Text("Clear!", style = Type.label.copy(fontWeight = FontWeight.SemiBold, color = Ink.text))
-                    }
-                }
-            }
-        }
-
-        Section("Buffer before playing", "Larger starts slower but is steadier on a weak swarm.",
-            info = "How much of a torrent to gather before playback starts. A larger buffer takes a little longer to begin but is steadier " +
-                "on a weak or slow swarm, so it's less likely to pause and rebuffer. A smaller one starts faster on a healthy swarm.",
-        ) {
-            PipeChoices(listOf(1, 4, 8, 16).map { it.toString() to "$it MB" }, settings.prepareMb.toString()) { set(settings.copy(prepareMb = it.toInt())) }
-        }
-
-        // Left out everywhere: tapped ones (red) never show, and a download never picks them.
-        Text("Leave out", style = Type.title.copy(fontWeight = FontWeight.Bold))
-        Text(
-            "Tapped ones never show in sources lists or Search, and downloads never pick them. Careful with \"Not stated\": " +
-                "many plugin links don't say their codec or format.",
-            Modifier.padding(top = 4.dp, bottom = 6.dp), style = Type.meta.copy(color = Ink.faint),
-        )
-        LEAVE_OUT.forEach { (heading, choices) ->
-            Text(heading, Modifier.padding(top = 8.dp, bottom = 6.dp), style = Type.overline.copy(color = Ink.faint))
-            PillRow {
-                choices.forEach { (key, label) ->
-                    val out = key in settings.leaveOut
-                    Chip(label, out, onClick = { set(settings.copy(leaveOut = if (out) settings.leaveOut - key else settings.leaveOut + key)) }, icon = if (out) L.drawable.lucide_ic_x else null, compact = true)
-                }
-            }
-        }
-        Spacer(Modifier.height(22.dp))
-        ToggleSection(
-            "Hide torrents under $MIN_SEEDS seeds", "Torrents with $DEAD_SEEDS to ${MIN_SEEDS - 1} seeds are left out of the sources lists and never picked for a download: they rarely finish. A tap under the list still shows them. Under $DEAD_SEEDS seeds they never show.",
-            settings.hideFewSeeds,
-            info = "Seeds are the people sharing a torrent; the more there are, the faster and more reliably it plays. This hides the " +
-                "barely-alive ones (under $MIN_SEEDS seeds) from sources lists and never auto-picks them, since they often stall. You can " +
-                "still reveal them with a tap under the list. The truly dead (under $DEAD_SEEDS) are never shown.",
-        ) { set(settings.copy(hideFewSeeds = it)) }
-        ToggleSection("Extra trackers", "Attach public trackers to bare magnet links so they resolve faster.", settings.addTrackers,
-            info = "Trackers are servers that help a torrent find the people sharing it. Some magnet links carry none or only a few; this " +
-                "attaches a list of well-known public trackers to them so they find peers and start playing sooner. No effect on links " +
-                "that already name their own trackers.",
-        ) {
-            set(settings.copy(addTrackers = it))
-        }
-        }
-
-        if (page == "Playback") Panel {
+        if (page == "Playback & Streaming") Panel {
+        Text("QUALITY & PLAYER", Modifier.padding(bottom = 10.dp), style = Type.overline.copy(color = Ink.accent))
         // What Play picks for a film or an episode, apart from what Download picks (Settings → Preferred download).
         Section(
             "Streaming resolution",
@@ -1224,6 +1151,8 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
             set(settings.copy(playExternal = it))
         }
 
+
+        Text("AUDIO & SUBTITLES", Modifier.padding(top = 18.dp, bottom = 10.dp), style = Type.overline.copy(color = Ink.accent))
         Section(
             "Languages",
             "A matching track comes on by itself when a video opens; picking one yourself wins. Online subtitle search looks in the subtitle language.",
@@ -1248,6 +1177,80 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
         }
         ToggleSection("Yellow subtitles", "Off for white.", settings.subtitles.yellow, info = "Shows subtitles in yellow instead of white. Yellow can be easier to read over bright or pale scenes; off keeps them white.") { set(settings.copy(subtitles = settings.subtitles.copy(yellow = it))) }
         ToggleSection("Box behind subtitles", "A dark band behind the words, for bright scenes.", settings.subtitles.box, info = "Puts a dark band behind the subtitle text so it stays readable over bright backgrounds. Off shows the words with no background.") { set(settings.copy(subtitles = settings.subtitles.copy(box = it))) }
+
+        Text("BUFFER & STORAGE", Modifier.padding(top = 18.dp, bottom = 10.dp), style = Type.overline.copy(color = Ink.accent))
+        Section("Buffer before playing", "Larger starts slower but is steadier on a weak swarm.",
+            info = "How much of a torrent to gather before playback starts. A larger buffer takes a little longer to begin but is steadier " +
+                "on a weak or slow swarm, so it's less likely to pause and rebuffer. A smaller one starts faster on a healthy swarm.",
+        ) {
+            PipeChoices(listOf(1, 4, 8, 16).map { it.toString() to "$it MB" }, settings.prepareMb.toString()) { set(settings.copy(prepareMb = it.toInt())) }
+        }
+
+        Section(
+            "Storage for one film",
+            "How much of a film may sit on this phone at once. When it fills, what you've watched is let go to make room. Auto uses the free space, keeping a few GB spare.",
+            info = "While streaming a torrent, WatchHub keeps a rolling window of the film on the phone. This caps that window: once it " +
+                "fills, the parts you've already watched are dropped to make room for what's ahead, so a long film never fills your " +
+                "storage. Auto sizes it to the free space and keeps a few GB spare. It doesn't limit downloads, which are kept in full.",
+        ) {
+            PipeChoices(CACHE_CAPS.map { it.toString() to cacheCapLabel(it) }, settings.cacheCapMb.toString()) { set(settings.copy(cacheCapMb = it.toInt())) }
+        }
+
+        Section("Cached pages", "Home rows, genres and charts kept on the phone so they open at once. Trimmed on its own; clear it to free space now.",
+            info = "To open instantly, WatchHub keeps the browse lists it has fetched — catalogues, genres, their filtered views and the top " +
+                "charts — on the phone for about a week. It is trimmed automatically at launch (old and least-used lists first), so it never " +
+                "grows without bound. Clearing it now frees that space; the lists simply refetch the next time you open them. It is separate " +
+                "from the film storage above and does not touch your profiles, downloads or addons.",
+        ) {
+            var size by remember { mutableStateOf(com.torrentviewer.core.Kv.metaCacheBytes()) }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (size > 0) com.torrentviewer.core.bytes(size) else "Empty", Modifier.weight(1f), style = Type.meta.copy(color = Ink.muted))
+                Tap(
+                    { com.torrentviewer.core.Kv.clearMetaCache(); com.torrentviewer.core.Meta.clearMemory(); size = 0; watch.notes.tryEmit("Cached pages cleared") },
+                    shape = RoundedCornerShape(8.dp),
+                ) {
+                    Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Lc(L.drawable.lucide_ic_trash_2, tint = Ink.danger, size = 18.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Clear!", style = Type.label.copy(fontWeight = FontWeight.SemiBold, color = Ink.text))
+                    }
+                }
+            }
+        }
+
+
+        Text("SOURCES & TRACKERS", Modifier.padding(top = 18.dp, bottom = 10.dp), style = Type.overline.copy(color = Ink.accent))
+        // Left out everywhere: tapped ones (red) never show, and a download never picks them.
+        Text("Leave out", style = Type.title.copy(fontWeight = FontWeight.Bold))
+        Text(
+            "Tapped ones never show in sources lists or Search, and downloads never pick them. Careful with \"Not stated\": " +
+                "many plugin links don't say their codec or format.",
+            Modifier.padding(top = 4.dp, bottom = 6.dp), style = Type.meta.copy(color = Ink.faint),
+        )
+        LEAVE_OUT.forEach { (heading, choices) ->
+            Text(heading, Modifier.padding(top = 8.dp, bottom = 6.dp), style = Type.overline.copy(color = Ink.faint))
+            PillRow {
+                choices.forEach { (key, label) ->
+                    val out = key in settings.leaveOut
+                    Chip(label, out, onClick = { set(settings.copy(leaveOut = if (out) settings.leaveOut - key else settings.leaveOut + key)) }, icon = if (out) L.drawable.lucide_ic_x else null, compact = true)
+                }
+            }
+        }
+        Spacer(Modifier.height(22.dp))
+        ToggleSection(
+            "Hide torrents under $MIN_SEEDS seeds", "Torrents with $DEAD_SEEDS to ${MIN_SEEDS - 1} seeds are left out of the sources lists and never picked for a download: they rarely finish. A tap under the list still shows them. Under $DEAD_SEEDS seeds they never show.",
+            settings.hideFewSeeds,
+            info = "Seeds are the people sharing a torrent; the more there are, the faster and more reliably it plays. This hides the " +
+                "barely-alive ones (under $MIN_SEEDS seeds) from sources lists and never auto-picks them, since they often stall. You can " +
+                "still reveal them with a tap under the list. The truly dead (under $DEAD_SEEDS) are never shown.",
+        ) { set(settings.copy(hideFewSeeds = it)) }
+        ToggleSection("Extra trackers", "Attach public trackers to bare magnet links so they resolve faster.", settings.addTrackers,
+            info = "Trackers are servers that help a torrent find the people sharing it. Some magnet links carry none or only a few; this " +
+                "attaches a list of well-known public trackers to them so they find peers and start playing sooner. No effect on links " +
+                "that already name their own trackers.",
+        ) {
+            set(settings.copy(addTrackers = it))
+        }
         }
 
         if (page == "Services") Panel {

@@ -134,7 +134,8 @@ object InlineEpisodeSlot {
             }
         }
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(10_000, 30_000, 1_000, 2_000)
+            .setBufferDurationsMs(15_000, 45_000, 500, 1_200)
+            .setPrioritizeTimeOverSizeThresholds(true)
             .build()
         val player = ExoPlayer.Builder(appCtx)
             .setTrackSelector(selector)

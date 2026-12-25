@@ -463,9 +463,21 @@ fun leaveOutKeys(hit: Hit): List<String> {
     return listOf("q:${hit.quality ?: "Auto"}", "c:${t.codec}", "f:$format")
 }
 
-/** Whether [hit] may show at all: not a [deadTorrent], and none of its keys among those left out. */
+/** Known fake/promo placeholder streams returned when an addon lacks the real episode (e.g. framextv stub clips). */
+private val PLACEHOLDER_MARKERS = listOf(
+    "framextv",
+    "unavailable here",
+    "watch on framextv",
+)
+
+fun placeholderStream(hit: Hit): Boolean {
+    val hay = "${hit.uri} ${hit.name}".lowercase()
+    return PLACEHOLDER_MARKERS.any { it in hay }
+}
+
+/** Whether [hit] may show at all: not a [deadTorrent], not a [placeholderStream], and none of its keys among those left out. */
 fun allowed(hit: Hit, leaveOut: Collection<String>, cached: Set<String> = emptySet()) =
-    !deadTorrent(hit, cached) && (leaveOut.isEmpty() || leaveOutKeys(hit).none { it in leaveOut })
+    !deadTorrent(hit, cached) && !placeholderStream(hit) && (leaveOut.isEmpty() || leaveOutKeys(hit).none { it in leaveOut })
 
 /** TorBox's cached torrents, lower-case: they download whatever the swarm, so no seed rule rules them out. */
 fun torboxCached(): Set<String> = com.torrentviewer.core.TorBox.cached.value.mapTo(HashSet()) { it.lowercase() }

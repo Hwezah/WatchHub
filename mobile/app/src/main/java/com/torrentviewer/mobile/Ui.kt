@@ -439,7 +439,7 @@ fun Action(
 @Composable
 fun RoundIcon(@DrawableRes icon: Int, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 40.dp) {
     Tap(onClick, modifier.size(size), CircleShape) {
-        Box(Modifier.background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) { Lc(icon, tint = Color.White, size = size * 0.5f) }
+        Box(Modifier.background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) { Lc(icon, tint = Color.White, size = if (icon == L.drawable.lucide_ic_arrow_left) size * 0.625f else size * 0.5f) }
     }
 }
 

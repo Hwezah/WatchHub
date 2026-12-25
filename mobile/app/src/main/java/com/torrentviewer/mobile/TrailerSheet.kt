@@ -348,7 +348,14 @@ private fun Waiting(id: String) {
 private fun NativeTrailer(ways: List<TrailerStream>, zoom: Zoom, onGiveUp: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val player = remember {
-        androidx.media3.exoplayer.ExoPlayer.Builder(ctx).build().apply {
+        androidx.media3.exoplayer.ExoPlayer.Builder(ctx)
+            .setLoadControl(
+                androidx.media3.exoplayer.DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(10_000, 30_000, 500, 1_200)
+                    .setPrioritizeTimeOverSizeThresholds(true)
+                    .build()
+            )
+            .build().apply {
             // A phone-sized picture: YouTube's stream offers 1080p and more, at twice the data and more.
             trackSelectionParameters = trackSelectionParameters.buildUpon().setMaxVideoSize(1280, 720).build()
         }
