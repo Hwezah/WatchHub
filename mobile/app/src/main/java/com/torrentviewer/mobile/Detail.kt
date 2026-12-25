@@ -665,8 +665,14 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                     return (within + adaptive + above).distinctBy { it.uri }
                 }
 
-                fun launchInlineCandidate(directList: List<Hit>, index: Int, allLine: List<Hit>) {
-                    val candidate = directList.getOrNull(index) ?: return
+                val triedUris = mutableSetOf<String>()
+                var activeDeferred: Deferred<List<Hit>>? = null
+
+                fun allDirectsFrom(raw: List<Hit>): List<Hit> =
+                    orderDirects(com.torrentviewer.core.streamOrder(raw.filter { !it.external && !deadTorrent(it) && !placeholderStream(it) && it.direct }, streamAim()))
+
+                fun launchInlineCandidate(candidate: Hit, knownPool: List<Hit>, allLine: List<Hit>) {
+                    triedUris.add(candidate.uri)
                     val isHls = candidate.mime?.contains("mpegurl", ignoreCase = true) == true ||
                         Regex("(?i)\\.m3u8($|\\?)").containsMatchIn(candidate.uri)
                     activeInlineItem = InlinePlayItem(
@@ -699,14 +705,41 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                             }
                         },
                         onError = {
-                            // Try the next available direct stream immediately instead of stalling on a black screen.
                             if (activeInlineItem?.uri == candidate.uri) {
-                                val nextIdx = index + 1
-                                if (nextIdx < directList.size) {
-                                    launchInlineCandidate(directList, nextIdx, allLine)
+                                // Pull any newly-arrived streams from live hits (not capped at 12) before giving up.
+                                val freshHits = if (episode?.id == ep.id) hits.orEmpty() else emptyList()
+                                val mergedPool = (knownPool + allDirectsFrom(freshHits)).distinctBy { it.uri }
+                                val nextCand = mergedPool.firstOrNull { it.uri !in triedUris }
+                                if (nextCand != null) {
+                                    val updatedLine = (listOf(nextCand) + allLine + mergedPool).distinctBy { it.uri }
+                                    launchInlineCandidate(nextCand, mergedPool, updatedLine)
                                 } else {
-                                    activeInlineItem = null
-                                    watch.notes.tryEmit(noneToStream(allLine, episodeTag(ep.season, ep.episode)))
+                                    val d = activeDeferred
+                                    if (d != null && !d.isCompleted) {
+                                        // Keep spinner visible while remaining addons finish, then try their streams.
+                                        activeInlineItem = null
+                                        inlineLoadingEp = key
+                                        inlineJob = scope.launch {
+                                            try {
+                                                val all = d.await()
+                                                activeDeferred = null
+                                                val moreDirects = allDirectsFrom(all)
+                                                val morePool = (mergedPool + moreDirects).distinctBy { it.uri }
+                                                val afterWait = morePool.firstOrNull { it.uri !in triedUris }
+                                                if (afterWait != null) {
+                                                    val updatedLine = (playLine(all) + morePool).distinctBy { it.uri }
+                                                    launchInlineCandidate(afterWait, morePool, updatedLine)
+                                                } else {
+                                                    watch.notes.tryEmit(noneToStream(playLine(all), episodeTag(ep.season, ep.episode)))
+                                                }
+                                            } finally {
+                                                if (inlineLoadingEp == key) inlineLoadingEp = null
+                                            }
+                                        }
+                                    } else {
+                                        activeInlineItem = null
+                                        watch.notes.tryEmit(noneToStream(allLine, episodeTag(ep.season, ep.episode)))
+                                    }
                                 }
                             }
                         },
@@ -719,17 +752,18 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                     SourcesCache.get(title.imdb, ep.id)
                 }
                 var pickedLine = if (cachedHits.isNotEmpty()) playLine(cachedHits) else emptyList()
-                var directQueue = orderDirects(pickedLine)
+                var directQueue = allDirectsFrom(cachedHits)
 
                 if (directQueue.isEmpty()) {
                     val deferred = findSources(ep)
+                    activeDeferred = deferred
                     // Race incoming partial hits: play as soon as a direct stream arrives (brief 300ms grace for preferred res).
                     val startedAt = System.currentTimeMillis()
                     while (!deferred.isCompleted) {
                         val partial = hits.orEmpty()
                         if (partial.isNotEmpty()) {
                             val candLine = playLine(partial)
-                            val candDirects = orderDirects(candLine)
+                            val candDirects = allDirectsFrom(partial)
                             if (candDirects.isNotEmpty()) {
                                 val candDirect = candDirects.first()
                                 val candH = parsedHeight(candDirect)
@@ -747,14 +781,16 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                     }
                     if (directQueue.isEmpty()) {
                         val all = deferred.await()
+                        activeDeferred = null
                         pickedLine = playLine(all)
-                        directQueue = orderDirects(pickedLine)
+                        directQueue = allDirectsFrom(all)
                     }
                 }
 
                 val line = pickedLine
-                if (directQueue.isNotEmpty()) {
-                    launchInlineCandidate(directQueue, 0, line)
+                val first = directQueue.firstOrNull()
+                if (first != null) {
+                    launchInlineCandidate(first, directQueue, line)
                 } else if (line.isNotEmpty()) {
                     // Only torrent sources available: open full-screen in-app player.
                     playFrom(line, episodeTag(ep.season, ep.episode), ep)
