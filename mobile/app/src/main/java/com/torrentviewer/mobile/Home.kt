@@ -643,51 +643,35 @@ private fun Hero(pager: PagerState, slides: List<com.torrentviewer.core.HeroSlid
                         HeroButtons(t, inList, openTarget, slide.order, Modifier.padding(top = 16.dp))
                     }
                 }
-            } else if (!HeaderEdge.fade) {
-                // Clean line (Settings → Appearance): as a title's page lays out — the picture with its logo at its foot,
-                // ending on a straight edge, and the facts and buttons below it on the page itself.
+            } else {
+                // Identical layout for both Fade ON and Fade OFF: poster with logo + pagination dots inside,
+                // facts and buttons cleanly outside underneath. Only the bottom fade shader toggles.
                 Column(open, horizontalAlignment = Alignment.CenterHorizontally) {
-                    // The picture runs down to where the buttons start: the logo and facts sit on its foot.
                     Box(Modifier.fillMaxWidth().weight(1f)) {
-                        art?.let { Artwork(it, t.title, Modifier.fillMaxSize(), fill = false) }
+                        art?.let {
+                            val artMod = Modifier.fillMaxSize().then(if (HeaderEdge.fade) Modifier.heroShade(0.35f, topFade = false) else Modifier)
+                            Artwork(it, t.title, artMod, fill = false)
+                        }
                         slide.order?.let { FranchiseTag(it, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(EDGE)) }
                         Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = EDGE, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(Modifier.widthIn(max = 280.dp), contentAlignment = Alignment.Center) {
                                 TitleMark(t, maxHeight = 84.dp, style = Type.display.copy(textAlign = TextAlign.Center), centred = true)
                             }
-                            // The carousel's dots on the poster, under the logo (the owner's choice). Off on a portrait
-                            // phone, where they read as clutter and the swipe is plain enough without them (the owner's ask).
                             if (count > 1) HeroTwoDots(
                                 onNext = { heroScope.launch { pager.animateScrollToPage((pager.currentPage + 1) % count) } },
                                 modifier = Modifier.padding(top = 8.dp),
                                 onDark = true,
                             )
                         }
-                        // The play on the poster, in the accent (the owner's choice), as a title's page does it.
                         if (isPortraitPhone()) Tap(openTarget, Modifier.align(Alignment.Center), shape = CircleShape) { Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Color.White, size = 112.dp) }
                     }
-                    // The facts on the page, under the picture's edge, not over the picture (the owner's choice).
                     Facts(t.copy(genres = t.genres.take(2)), Modifier.padding(start = EDGE, end = EDGE, top = 14.dp), centred = isPortraitPhone(), release = release)
                     HeroButtons(t, inList, openTarget, slide.order, Modifier.padding(start = EDGE, end = EDGE, top = 14.dp))
                 }
-            } else {
-                Box(open) {
-                    art?.let { Artwork(it, t.title, Modifier.fillMaxSize().heroShade(0.35f, topFade = false), fill = false) }
-                    if (isPortraitPhone()) Tap(openTarget, Modifier.align(Alignment.Center), shape = CircleShape) { Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Color.White, size = 112.dp) }
-                    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = EDGE, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.widthIn(max = 280.dp), contentAlignment = Alignment.Center) {
-                            TitleMark(t, maxHeight = 84.dp, style = Type.display.copy(textAlign = TextAlign.Center), centred = true)
-                        }
-                        Facts(t.copy(genres = t.genres.take(2)), Modifier.padding(top = 12.dp), centred = isPortraitPhone(), onDark = true)
-                        HeroFootnote(slide.order, release)
-                        HeroButtons(t, inList, openTarget, slide.order, Modifier.padding(top = 16.dp))
-                    }
-                }
             }
         }
-        // The clean layout carries its dots on the poster (above); the fade and wide ones keep them at the foot — but
-        // not on a portrait phone, where the owner asked for no dots in the header.
-        if (count > 1 && (wide || HeaderEdge.fade)) HeroTwoDots(
+        // Only the wide/landscape layout puts dots at the very bottom; portrait keeps them inside the poster.
+        if (count > 1 && wide) HeroTwoDots(
             onNext = { heroScope.launch { pager.animateScrollToPage((pager.currentPage + 1) % count) } },
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp),
         )

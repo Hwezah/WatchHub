@@ -37,7 +37,10 @@ object AdShield {
     }
 
     fun stop(context: Context) {
-        runCatching { context.startService(Intent(context, AdShieldService::class.java).setAction(AdShieldService.STOP)) }
+        // Close the live TUN fd directly first (instant kernel disconnect), then stopService cleanly.
+        AdShieldService.forceStopActive()
+        mark(false)
+        runCatching { context.stopService(Intent(context, AdShieldService::class.java)) }
     }
 }
 
@@ -53,10 +56,10 @@ class AdShieldService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            STOP -> { teardown(); stopSelf(); return START_NOT_STICKY }
-            else -> bringUp()
+            START -> bringUp()
+            else -> { teardown(); stopSelf() }
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     private fun bringUp() {
@@ -72,6 +75,7 @@ class AdShieldService : VpnService() {
         }.getOrNull() ?: return
         pfd = fd
         running = true
+        activeInstance = this
         pool = Executors.newFixedThreadPool(8)
         AdShield.mark(true)
         Thread { pump(fd) }.apply { isDaemon = true }.start()
@@ -130,6 +134,7 @@ class AdShieldService : VpnService() {
 
     private fun teardown() {
         running = false
+        if (activeInstance === this) activeInstance = null
         AdShield.mark(false)
         runCatching { pool?.shutdownNow() }
         pool = null
@@ -142,6 +147,15 @@ class AdShieldService : VpnService() {
     override fun onDestroy() { teardown(); super.onDestroy() }
 
     companion object {
+        @Volatile private var activeInstance: AdShieldService? = null
+
+        fun forceStopActive() {
+            activeInstance?.let { svc ->
+                svc.teardown()
+                runCatching { svc.stopSelf() }
+            }
+        }
+
         const val START = "com.torrentviewer.mobile.ADSHIELD_START"
         const val STOP = "com.torrentviewer.mobile.ADSHIELD_STOP"
         private const val TUN_SELF = "10.111.222.1"

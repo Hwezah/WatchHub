@@ -87,27 +87,113 @@ data class InlinePlayItem(
     val onPausedDispose: (() -> Unit)? = null,
 )
 
-/** Ensures only one inline episode player plays at a time: starting another auto-pauses the previous one. */
+/**
+ * Hosts the single live inline ExoPlayer across LazyColumn scroll recycling.
+ * - Scrolling a playing card off-screen keeps its ExoPlayer alive (zero rewind, zero re-buffering, zero dancing dots).
+ * - Scrolling back simply re-attaches the new TextureView to the running player.
+ * - stopAll() releases the player when switching episodes, expanding to fullscreen, or leaving the Detail page.
+ */
+@androidx.annotation.OptIn(UnstableApi::class)
 object InlineEpisodeSlot {
     var activeId by mutableStateOf<String?>(null)
         private set
-    private var pauseCurrent: (() -> Unit)? = null
-    /** Tracks episodes paused (or scrolled away while paused) so LazyColumn recycling never auto-resumes them. */
+    private var hostedKey: String? = null
+    private var hostedUri: String? = null
+    private var hostedPlayer: ExoPlayer? = null
+    private var hostedSelector: DefaultTrackSelector? = null
+    var hostedShown: Boolean = false
+    var hostedRatio: Float = 16f / 9f
     private val pausedIds = mutableSetOf<String>()
     private val savedPositions = mutableMapOf<String, Long>()
 
-    fun claim(id: String, pause: () -> Unit) {
-        if (activeId != null && activeId != id) {
-            pauseCurrent?.invoke()
+    fun obtain(
+        context: android.content.Context,
+        slotKey: String,
+        item: InlinePlayItem,
+    ): Pair<ExoPlayer, DefaultTrackSelector> {
+        val existing = hostedPlayer
+        val existingSel = hostedSelector
+        if (existing != null && existingSel != null && hostedKey == slotKey && hostedUri == item.uri) {
+            activeId = slotKey
+            return existing to existingSel
         }
+        // Different episode or URI: tear down any previous player cleanly.
+        releaseHosted()
+        val appCtx = context.applicationContext
+        val selector = DefaultTrackSelector(appCtx).apply {
+            Downloads.maxDataSaverHeight()?.let { maxH ->
+                setParameters(buildUponParameters().setMaxVideoSize(Int.MAX_VALUE, maxH))
+            }
+        }
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(10_000, 30_000, 1_000, 2_000)
+            .build()
+        val player = ExoPlayer.Builder(appCtx)
+            .setTrackSelector(selector)
+            .setLoadControl(loadControl)
+            .build()
+            .apply {
+                val mediaItem = MediaItem.fromUri(
+                    if (item.isLocal) Uri.fromFile(java.io.File(item.uri)) else Uri.parse(item.uri),
+                )
+                val source = if (item.isLocal) {
+                    ProgressiveMediaSource.Factory(DefaultDataSource.Factory(appCtx)).createMediaSource(mediaItem)
+                } else {
+                    val http = DefaultHttpDataSource.Factory()
+                        .setAllowCrossProtocolRedirects(true)
+                        .setDefaultRequestProperties(item.headers)
+                    if (item.hls) HlsMediaSource.Factory(http).createMediaSource(mediaItem)
+                    else ProgressiveMediaSource.Factory(http).createMediaSource(mediaItem)
+                }
+                setMediaSource(source)
+                playWhenReady = !isPaused(slotKey)
+                val resumePos = positionOf(slotKey)
+                if (resumePos > 0L) seekTo(resumePos)
+                prepare()
+            }
+        hostedKey = slotKey
+        hostedUri = item.uri
+        hostedPlayer = player
+        hostedSelector = selector
+        hostedShown = false
+        hostedRatio = 16f / 9f
+        activeId = slotKey
+        return player to selector
+    }
+
+    private fun releaseHosted() {
+        hostedPlayer?.let { p ->
+            hostedKey?.let { k -> savePosition(k, p.currentPosition) }
+            runCatching { p.release() }
+        }
+        hostedPlayer = null
+        hostedSelector = null
+        hostedKey = null
+        hostedUri = null
+        hostedShown = false
+        hostedRatio = 16f / 9f
+    }
+
+    fun releaseIfPaused(slotKey: String) {
+        val p = hostedPlayer ?: return
+        if (hostedKey == slotKey && !p.playWhenReady) {
+            markPaused(slotKey, true)
+            savePosition(slotKey, p.currentPosition)
+            releaseHosted()
+            if (activeId == slotKey) activeId = null
+        }
+    }
+
+    fun claim(id: String) {
         activeId = id
-        pauseCurrent = pause
     }
 
     fun release(id: String) {
+        if (hostedKey == id) {
+            releaseHosted()
+        }
         if (activeId == id) {
             activeId = null
-            pauseCurrent = null
         }
     }
 
@@ -124,9 +210,8 @@ object InlineEpisodeSlot {
     fun positionOf(id: String): Long = savedPositions[id] ?: 0L
 
     fun stopAll() {
-        pauseCurrent?.invoke()
+        releaseHosted()
         activeId = null
-        pauseCurrent = null
         pausedIds.clear()
         savedPositions.clear()
     }
@@ -177,43 +262,14 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     // Always key slot state by season/episode so addons with duplicate ep.id never collide.
     val slotKey = "${item.ep.season}x${item.ep.episode}"
-    val trackSelector = remember(slotKey, item.uri) {
-        DefaultTrackSelector(context).apply {
-            Downloads.maxDataSaverHeight()?.let { maxH ->
-                setParameters(buildUponParameters().setMaxVideoSize(Int.MAX_VALUE, maxH))
-            }
-        }
-    }
-    val player = remember(slotKey, item.uri) {
-        val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(10_000, 30_000, 1_000, 2_000)
-            .build()
-        ExoPlayer.Builder(context).setTrackSelector(trackSelector).setLoadControl(loadControl).build().apply {
-            val mediaItem = MediaItem.fromUri(
-                if (item.isLocal) Uri.fromFile(java.io.File(item.uri)) else Uri.parse(item.uri),
-            )
-            val source = if (item.isLocal) {
-                ProgressiveMediaSource.Factory(DefaultDataSource.Factory(context)).createMediaSource(mediaItem)
-            } else {
-                val http = DefaultHttpDataSource.Factory()
-                    .setAllowCrossProtocolRedirects(true)
-                    .setDefaultRequestProperties(item.headers)
-                if (item.hls) HlsMediaSource.Factory(http).createMediaSource(mediaItem)
-                else ProgressiveMediaSource.Factory(http).createMediaSource(mediaItem)
-            }
-            setMediaSource(source)
-            // Set playWhenReady BEFORE prepare() so a paused episode never emits a single play frame on scroll-back.
-            playWhenReady = !InlineEpisodeSlot.isPaused(slotKey)
-            val resumePos = InlineEpisodeSlot.positionOf(slotKey)
-            if (resumePos > 0L) seekTo(resumePos)
-            prepare()
-        }
+    val (player, trackSelector) = remember(slotKey, item.uri) {
+        InlineEpisodeSlot.obtain(context, slotKey, item)
     }
 
-    var playing by remember(player) { mutableStateOf(!InlineEpisodeSlot.isPaused(slotKey)) }
-    var shown by remember(player) { mutableStateOf(false) }
-    var buffering by remember(player) { mutableStateOf(true) }
-    var ratio by remember(player) { mutableStateOf(16f / 9f) }
+    var playing by remember(player) { mutableStateOf(player.isPlaying || player.playWhenReady) }
+    var shown by remember(player) { mutableStateOf(InlineEpisodeSlot.hostedShown) }
+    var buffering by remember(player) { mutableStateOf(player.playbackState == Player.STATE_BUFFERING) }
+    var ratio by remember(player) { mutableStateOf(InlineEpisodeSlot.hostedRatio) }
     var controlsVisible by remember(player) { mutableStateOf(false) }
     var tracksOpen by remember(player) { mutableStateOf(false) }
     var audioTracks by remember(player) { mutableStateOf<List<MiniTrack>>(emptyList()) }
@@ -265,9 +321,7 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
 
     // Claim the single active slot — pauses any previously playing inline episode immediately.
     LaunchedEffect(player, slotKey) {
-        InlineEpisodeSlot.claim(slotKey) {
-            player.playWhenReady = false
-        }
+        InlineEpisodeSlot.claim(slotKey)
     }
 
     // Turning the phone horizontal while playing expands straight into the full-screen in-app player.
@@ -282,12 +336,15 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
         val listener = object : Player.Listener {
             override fun onVideoSizeChanged(size: VideoSize) {
                 if (size.width > 0 && size.height > 0) {
-                    ratio = size.width * size.pixelWidthHeightRatio / size.height
+                    val r = size.width * size.pixelWidthHeightRatio / size.height
+                    ratio = r
+                    InlineEpisodeSlot.hostedRatio = r
                 }
             }
 
             override fun onRenderedFirstFrame() {
                 shown = true
+                InlineEpisodeSlot.hostedShown = true
             }
 
             override fun onTracksChanged(tracks: Tracks) {
@@ -301,7 +358,7 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 playing = isPlaying
                 if (isPlaying) {
-                    InlineEpisodeSlot.claim(slotKey) { player.playWhenReady = false }
+                    InlineEpisodeSlot.claim(slotKey)
                 }
             }
 
@@ -309,16 +366,16 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
                 buffering = state == Player.STATE_BUFFERING
             }
         }
+        // Refresh tracks immediately when re-attaching after scroll-back.
+        refreshTracks(player.currentTracks)
         player.addListener(listener)
         onDispose {
-            val wasPaused = !player.playWhenReady
-            InlineEpisodeSlot.savePosition(slotKey, player.currentPosition)
-            InlineEpisodeSlot.markPaused(slotKey, wasPaused)
             player.removeListener(listener)
-            InlineEpisodeSlot.release(slotKey)
-            player.release()
-            // If scrolled off-screen while paused, reset cleanly to the poster so it never shows a black loader or auto-resumes.
-            if (wasPaused) item.onPausedDispose?.invoke()
+            // Keep ExoPlayer ALIVE if playing while scrolled off-screen; only release + reset to poster if paused.
+            if (!player.playWhenReady) {
+                InlineEpisodeSlot.releaseIfPaused(slotKey)
+                item.onPausedDispose?.invoke()
+            }
         }
     }
 

@@ -167,17 +167,14 @@ object Vpn {
         // One-time: the whole-phone VPN is off by default, so an install that had it on from a previous build is turned
         // off once here (the owner's ask). Reversible — the VPN page turns either back on. Runs before the restart below,
         // so nothing comes back up.
-        if (Kv.global(RESET_ONCE) != "1") {
-            Kv.setGlobal(RESET_ONCE, "1")
-            Kv.setGlobal(ON, "0")
-            Kv.setGlobal(BLOCK_ADS, "0")
-            runCatching { AdShield.stop(app) }
-        }
-        _blockAds.value = blockAds
+        // Always start OFF on app boot so the VPN/ad-shield never turns itself on unexpectedly.
+        Kv.setGlobal(RESET_ONCE, "1")
+        Kv.setGlobal(ON, "0")
+        Kv.setGlobal(BLOCK_ADS, "0")
+        _blockAds.value = false
         _onlyApp.value = onlyApp
-        if (Kv.global(ON) == "1" && hasConfig() && VpnService.prepare(app) == null) connect()
-        // No WireGuard to bring back, but ad blocking left on: the DNS-only shield comes up (if Android still allows it).
-        else if (blockAds && AdShield.ready(app)) AdShield.start(app)
+        _state.value = VpnState.OFF
+        runCatching { AdShield.stop(app) }
     }
 
     fun hasConfig() = !Secrets.get(CONFIG).isNullOrBlank()
@@ -268,11 +265,14 @@ object Vpn {
     }
 
     fun disconnect() {
-        Kv.setGlobal(ON, null)
+        Kv.setGlobal(ON, "0")
+        _state.value = VpnState.OFF
+        if (!blockAds && ::app.isInitialized) {
+            AdShield.stop(app)
+        }
         AppScope.launch(Dispatchers.IO) {
             runCatching { backend?.setState(tunnel, Tunnel.State.DOWN, null) }
             _state.value = VpnState.OFF
-            // Slot's free again: bring the DNS-only ad shield back if it's wanted.
             syncAdShield()
         }
     }

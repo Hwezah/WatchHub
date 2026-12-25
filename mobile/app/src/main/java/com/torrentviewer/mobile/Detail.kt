@@ -778,13 +778,13 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                     Box(Modifier.fillMaxWidth().aspectRatio(0.80f).onGloballyPositioned { heroPx = it.size.height }) {
                         art?.let { Artwork(it, title.title, Modifier.fillMaxSize().heroShade(0.6f), fill = false) }
                         // Centred under the art, which is cropped from its centre.
-                        TitleMark(title, Modifier.align(Alignment.BottomCenter).padding(horizontal = EDGE).widthIn(max = 280.dp), maxHeight = 72.dp, style = Type.display, centred = true)
+                        TitleMark(title, Modifier.align(Alignment.BottomCenter).padding(horizontal = EDGE, vertical = 16.dp).widthIn(max = 280.dp), maxHeight = 84.dp, style = Type.display.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), centred = true)
                         if (heroPlay) Tap(heroPlayAction, Modifier.align(Alignment.Center), shape = CircleShape) { Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Color.White, size = 112.dp) }
                     }
                 }
                 Column(
                     Modifier.padding(horizontal = EDGE).then(
-                        if (wide) Modifier.statusBarsPadding().padding(top = 56.dp).widthIn(max = 460.dp) else if (clean) Modifier else Modifier.padding(top = 10.dp),
+                        if (wide) Modifier.statusBarsPadding().padding(top = 56.dp).widthIn(max = 460.dp) else if (clean) Modifier else Modifier.padding(top = 14.dp),
                     ),
                 ) {
                     if (wide) TitleMark(title, Modifier.widthIn(max = 320.dp).padding(bottom = 12.dp), maxHeight = 80.dp, style = Type.display)
