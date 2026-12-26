@@ -174,7 +174,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
         val t = title
         if (t.isSeries && (t.episodes.isEmpty() || t.episodes.any { it.runtime == null || it.rating == null })) {
             val tmdbEps = com.torrentviewer.core.Tmdb.episodes(t.imdb).ifEmpty {
-                if (t.episodes.isEmpty()) Meta.cinemetaEpisodes(t.imdb) else emptyList()
+                if (t.episodes.isEmpty()) Meta.title(t.imdb, "tv")?.episodes.orEmpty() else emptyList()
             }
             if (tmdbEps.isNotEmpty()) {
                 title = t.copy(episodes = if (t.episodes.isEmpty()) tmdbEps else com.torrentviewer.core.withEpisodeMeta(t.episodes, tmdbEps))
@@ -576,13 +576,13 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
     fun playFrom(line: List<Hit>, tag: String? = null, ep: Episode? = null) {
         com.torrentviewer.core.streamNote(line.firstOrNull(), streamAim())?.let { watch.notes.tryEmit(it) }
         // The page's whole list goes along, for the player's Sources panel (only when it's this episode's).
-        watch.streamFirstOf(line, title, tag, ep, among = hits?.takeIf { episode?.id == ep?.id }.orEmpty().ifEmpty { line })
+        watch.streamFirstOf(line, title, tag, ep, among = kept?.takeIf { episode?.id == ep?.id }.orEmpty().ifEmpty { line })
     }
 
     fun playEpisode(ep: Episode) = scope.launch {
         // Downloaded: the saved copy, no search.
         Downloads.copyOf(title.imdb, Ep(ep.season, ep.episode))?.let { playSaved(it); return@launch }
-        val ready = if (episode?.id == ep.id && hits.orEmpty().isNotEmpty()) hits.orEmpty() else findSources(ep).await()
+        val ready = if (episode?.id == ep.id && shown.isNotEmpty()) shown else findSources(ep).await()
         val line = playLine(ready)
         if (line.isNotEmpty()) playFrom(line, episodeTag(ep.season, ep.episode), ep)
         else watch.notes.tryEmit(noneToStream(ready, episodeTag(ep.season, ep.episode)))
