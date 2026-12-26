@@ -441,8 +441,13 @@ fun RoundIcon(@DrawableRes icon: Int, onClick: () -> Unit, modifier: Modifier = 
     val isBack = icon == L.drawable.lucide_ic_chevron_left
     val btnSize = if (isBack) 46.dp else size
     Tap(onClick, modifier.size(btnSize), CircleShape) {
-        Box(Modifier.background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
-            Lc(icon, tint = Color.White, size = if (isBack) 32.dp else size * 0.5f)
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
+            Lc(
+                icon,
+                modifier = if (isBack) Modifier.offset(x = (-1.5).dp) else Modifier,
+                tint = Color.White,
+                size = if (isBack) 32.dp else size * 0.5f,
+            )
         }
     }
 }
