@@ -1146,15 +1146,15 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
             }
         }
 
-        Section(
-            "Link resolve wait time (seconds)",
-            null,
-            info = "How long players wait for addons and plugins to finish resolving links before falling back to another resolution.",
-        ) {
+        Column(Modifier.padding(bottom = 22.dp)) {
+            SettingTitle(
+                "Link resolve wait time (seconds)",
+                "How long players wait for addons and plugins to finish resolving links before falling back to another resolution.",
+            )
             var waitText by remember(settings.streamWaitSeconds) { mutableStateOf(settings.streamWaitSeconds.toString()) }
             Text(
                 "Longer wait time resolves more links (so your preferred resolution is found) before falling back, but delays when playback starts. Enter time in seconds (3–120).",
-                Modifier.padding(bottom = 8.dp),
+                Modifier.padding(top = 4.dp, bottom = 8.dp),
                 style = Type.meta.copy(color = Color(0xFFFF9800)),
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
