@@ -1058,7 +1058,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                             "Awards",
                             { awardsOpen = true },
                             modifier = share,
-                            badgeDash = if (hasAwardWin) Color(0xFFFF8C00) else null,
+                            badgeDash = if (hasAwardWin) Ink.imdb else null,
                         )
                         Action(L.drawable.lucide_ic_message_square_text, "Reviews", { reviews = true }, modifier = share)
                     }

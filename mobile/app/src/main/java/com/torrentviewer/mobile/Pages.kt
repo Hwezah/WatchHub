@@ -1163,6 +1163,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
                     { v -> waitText = v.filter { it.isDigit() }.take(3) },
                     "15",
                     Modifier.weight(1f),
+                    height = 44.dp,
                 )
                 Spacer(Modifier.width(10.dp))
                 Button("Save", {

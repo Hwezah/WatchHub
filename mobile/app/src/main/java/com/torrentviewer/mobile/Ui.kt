@@ -437,7 +437,7 @@ fun Action(
                             .align(Alignment.BottomCenter)
                             .padding(bottom = 7.dp)
                             .width(14.dp)
-                            .height(2.5.dp)
+                            .height(1.8.dp)
                             .clip(CircleShape)
                             .background(badgeDash),
                     )
