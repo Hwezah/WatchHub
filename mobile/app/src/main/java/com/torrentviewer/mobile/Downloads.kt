@@ -1990,6 +1990,7 @@ object Downloads {
 
     /** Pixel height cap for inline/stream playback when Streaming Data Saver is active, or null if uncapped. */
     fun maxDataSaverHeight(): Int? = if (!::app.isInitialized || !dataSaver) null else when (dataSaverResolution) {
+        "240p" -> 240
         "360p" -> 360
         "720p" -> 720
         else -> 480

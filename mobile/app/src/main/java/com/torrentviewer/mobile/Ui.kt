@@ -1450,15 +1450,20 @@ fun SeasonTabs(
                     ) {
                         Text(
                             "Season $s",
-                            style = words.copy(color = if (on) Ink.text else Ink.text.copy(alpha = 0.55f)),
+                            style = Type.label.copy(
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                lineHeight = 20.sp,
+                                color = if (on) Ink.text else Ink.text.copy(alpha = 0.55f),
+                            ),
                             maxLines = 1,
                         )
                         if (on) {
-                            Text(
-                                "*",
+                            Lc(
+                                L.drawable.lucide_ic_asterisk,
                                 Modifier.padding(start = 2.dp),
-                                style = words.copy(color = Ink.accent),
-                                maxLines = 1,
+                                tint = Ink.accent,
+                                size = 18.dp,
                             )
                         }
                     }

@@ -1118,7 +1118,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
         }
         if (streamSaver) {
             Box(Modifier.padding(bottom = 18.dp)) {
-                PipeChoices(listOf("360p" to "360p", "480p" to "480p", "720p" to "720p"), streamSaverRes) { sel ->
+                PipeChoices(listOf("240p" to "240p", "360p" to "360p", "480p" to "480p", "720p" to "720p"), streamSaverRes) { sel ->
                     streamSaverRes = sel
                     Downloads.dataSaverResolution = sel
                 }
@@ -1388,7 +1388,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
         }
         if (dlSaver) {
             Box(Modifier.padding(bottom = 18.dp)) {
-                PipeChoices(listOf("360p" to "360p", "480p" to "480p", "720p" to "720p"), dlSaverRes) { sel ->
+                PipeChoices(listOf("240p" to "240p", "360p" to "360p", "480p" to "480p", "720p" to "720p"), dlSaverRes) { sel ->
                     dlSaverRes = sel
                     Downloads.downloadDataSaverResolution = sel
                 }
