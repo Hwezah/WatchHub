@@ -358,7 +358,8 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                 if (mine == ticket) busy = false
             }
         }
-        return scope.quickest(run) { partial -> if (mine == ticket) hits = partial }.also { d ->
+        val waitMs = com.torrentviewer.core.SettingsStore.value.value.streamWaitSeconds.coerceIn(3, 120) * 1000L
+        return scope.quickest(run, onHits = { partial -> if (mine == ticket) hits = partial }, graceMs = waitMs).also { d ->
             scope.launch { val all = d.await(); if (mine == ticket && hits.isNullOrEmpty()) hits = all }
         }
     }
@@ -598,7 +599,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
     fun playEpisode(ep: Episode) = scope.launch {
         // Downloaded: the saved copy, no search.
         Downloads.copyOf(title.imdb, Ep(ep.season, ep.episode))?.let { playSaved(it); return@launch }
-        val waitMs = settingsNow.streamWaitSeconds.coerceIn(3, 120) * 1000L
+        val waitMs = com.torrentviewer.core.SettingsStore.value.value.streamWaitSeconds.coerceIn(3, 120) * 1000L
         val ready = if (episode?.id == ep.id && hits.orEmpty().isNotEmpty()) hits.orEmpty() else {
             val d = findSources(ep)
             kotlinx.coroutines.withTimeoutOrNull(waitMs) { d.await() } ?: hits.orEmpty()
@@ -836,7 +837,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                                 val candDirect = candDirects.first()
                                 val candH = parsedHeight(candDirect)
                                 val goodMatch = maxH == null || (candH != null && candH <= maxH)
-                                if (goodMatch || System.currentTimeMillis() - startedAt > settingsNow.streamWaitSeconds.coerceIn(3, 120) * 1000L) {
+                                if (goodMatch || System.currentTimeMillis() - startedAt > com.torrentviewer.core.SettingsStore.value.value.streamWaitSeconds.coerceIn(3, 120) * 1000L) {
                                     pickedLine = candLine
                                     directQueue = candDirects
                                     break

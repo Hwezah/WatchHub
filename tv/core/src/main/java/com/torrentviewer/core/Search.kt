@@ -741,7 +741,7 @@ suspend fun searchEpisode(title: Title, season: Int, episode: Int, onHits: OnHit
  * The answer as soon as it is good enough to act on: [PLAY_GRACE_MS] after the first
  * rows land, or when the search ends if sooner. [onHits] keeps hearing every update.
  */
-fun CoroutineScope.quickest(run: suspend (OnHits) -> List<Hit>, onHits: OnHits): Deferred<List<Hit>> {
+fun CoroutineScope.quickest(run: suspend (OnHits) -> List<Hit>, onHits: OnHits, graceMs: Long = PLAY_GRACE_MS): Deferred<List<Hit>> {
     val result = CompletableDeferred<List<Hit>>()
     var latest = emptyList<Hit>()
     launch {
@@ -750,7 +750,7 @@ fun CoroutineScope.quickest(run: suspend (OnHits) -> List<Hit>, onHits: OnHits):
             run { hits ->
                 latest = hits
                 onHits(hits)
-                if (hits.isNotEmpty() && timer == null) timer = launch { delay(PLAY_GRACE_MS); result.complete(latest) }
+                if (hits.isNotEmpty() && timer == null) timer = launch { delay(graceMs); result.complete(latest) }
             }
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e

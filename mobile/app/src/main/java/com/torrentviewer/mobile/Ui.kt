@@ -1470,6 +1470,15 @@ fun SeasonTabs(
                         Modifier.height(26.dp).padding(end = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        if (on) {
+                            Box(
+                                Modifier
+                                    .padding(end = 6.dp)
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(Ink.accent),
+                            )
+                        }
                         Text(
                             "Season $s",
                             style = Type.label.copy(
@@ -1480,14 +1489,6 @@ fun SeasonTabs(
                             ),
                             maxLines = 1,
                         )
-                        if (on) {
-                            Lc(
-                                L.drawable.lucide_ic_asterisk,
-                                Modifier.padding(start = 2.dp),
-                                tint = Ink.accent,
-                                size = 18.dp,
-                            )
-                        }
                     }
                 }
             } else {

@@ -1518,12 +1518,22 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
                 unrestricted = Downloads.unrestricted(context)
                 onPauseOrDispose { }
             }
-            if (!unrestricted) {
-                Text(
-                    "Battery saving can slow or stop downloads with the screen off. Let WatchHub run in the background to keep them going.",
-                    Modifier.padding(top = 14.dp, bottom = 8.dp), style = Type.meta.copy(color = Ink.faint),
-                )
-                Solo { m -> Chip("Allow Background Downloads", false, onClick = { Downloads.askUnrestricted(context) }, m.padding(top = 12.dp, bottom = 14.dp), tall = true) }
+            SettingBody(
+                "Allow background downloads",
+                "Battery saving can slow or stop downloads with the screen off. Let WatchHub run in the background to keep them going.",
+            ) {
+                Toggle(unrestricted, { on ->
+                    if (on) {
+                        Downloads.askUnrestricted(context)
+                    } else {
+                        runCatching {
+                            context.startActivity(
+                                android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }
+                    }
+                })
             }
             // Hide finished downloads from the Gallery and file managers (the owner's ask): shown by default, in the shared folder.
             SettingBody(
@@ -1709,28 +1719,43 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
                 row("Block Redirects", "Stops pages jumping to ad and betting sites; a bar offers Open Anyway", { Browser.blockRedirects }, { Browser.blockRedirects = it })
                 row("Spot Videos and Files", "Watches what pages load and offers it to download", { Browser.sniffMedia }, { Browser.sniffMedia = it })
             }
-            Section("Ad Blocking", "StevenBlack's and AdGuard's lists of ad, tracker, pop-up and video-ad sites (updated weekly), leftover ad boxes hidden, pop-up ads caught without leaving the page, video ads skipped, and YouTube's ads removed before they play.",
+            val count by AdBlock.count.collectAsState()
+            val scope = rememberCoroutineScope()
+            var busy by remember { mutableStateOf(false) }
+            SettingBody(
+                "Ad Blocking",
+                "StevenBlack's and AdGuard's lists of ad, tracker, pop-up and video-ad sites (updated weekly), leftover ad boxes hidden, pop-up ads caught without leaving the page, video ads skipped, and YouTube's ads removed before they play.",
                 info = "WatchHub blocks ads using StevenBlack's and AdGuard's public lists of ad, tracker, pop-up and video-ad sites, " +
                     "refreshed about once a week. On top of the lists it hides leftover ad boxes, catches pop-up ads without leaving the " +
                     "page, skips video ads and strips YouTube's ads before they play. Update Now fetches the latest lists straight away.",
             ) {
-                val count by AdBlock.count.collectAsState()
-                val scope = rememberCoroutineScope()
-                var busy by remember { mutableStateOf(false) }
-                Text(if (count > 0) "${"%,d".format(count)} sites blocked" + (AdBlock.updatedAt().takeIf { it > 0 }?.let { " · updated ${com.torrentviewer.core.ago(it)}" } ?: "") else "Not downloaded yet",
-                    Modifier.padding(bottom = 10.dp), style = Type.label.copy(fontWeight = FontWeight.SemiBold))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    Button(if (busy) "Updating…" else "Update Now", {
-                        if (!busy) { busy = true; scope.launch { runCatching { AdBlock.update() }.onFailure { watch.notes.tryEmit(it.message ?: "Couldn't update the blocklist") }; busy = false } }
-                    }, icon = L.drawable.lucide_ic_refresh_cw, compact = true)
+                Tap({
+                    if (!busy) { busy = true; scope.launch { runCatching { AdBlock.update() }.onFailure { watch.notes.tryEmit(it.message ?: "Couldn't update the blocklist") }; busy = false } }
+                }, shape = RoundedCornerShape(4.dp)) {
+                    Row(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Lc(L.drawable.lucide_ic_refresh_cw, tint = Ink.text, size = 16.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (busy) "Updating…" else "Update Now", style = Type.label.copy(color = Ink.text, fontWeight = FontWeight.Medium), maxLines = 1)
+                    }
                 }
             }
-            Section("Browsing Data", "Forget cookies, sign-ins, the cache and history.",
+            Text(
+                if (count > 0) "${"%,d".format(count)} sites blocked" + (AdBlock.updatedAt().takeIf { it > 0 }?.let { " · updated ${com.torrentviewer.core.ago(it)}" } ?: "") else "Not downloaded yet",
+                Modifier.padding(bottom = 14.dp),
+                style = Type.label.copy(fontWeight = FontWeight.SemiBold),
+            )
+            SettingBody(
+                "Browsing Data",
+                "Forget cookies, sign-ins, the cache and history.",
                 info = "Clears the Browser tab's cookies, saved sign-ins, cached files and page history in one step. Use it to sign out of " +
                     "everything or start fresh; it doesn't touch your WatchHub profiles, addons or downloads.",
             ) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    Button("Clear Browsing Data", { Browser.clearData(); watch.notes.tryEmit("Browsing data cleared") }, icon = L.drawable.lucide_ic_trash_2, compact = true)
+                Tap({ Browser.clearData(); watch.notes.tryEmit("Browsing data cleared") }, shape = RoundedCornerShape(4.dp)) {
+                    Row(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Lc(L.drawable.lucide_ic_trash_2, tint = Ink.danger, size = 16.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Clear", style = Type.label.copy(color = Ink.text, fontWeight = FontWeight.Medium), maxLines = 1)
+                    }
                 }
             }
         }
