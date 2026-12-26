@@ -152,9 +152,15 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
     LaunchedEffect(initial.imdb) {
         // Some addon catalogues list a series as a film; Cinemeta then has no film by that id, but has the series.
         // And TMDB, when it knows the id only as a series: the page opens on its episodes, not a film's sources.
+        val isTmdbSeries = initial.kind == "movie" && com.torrentviewer.core.Tmdb.isSeries(initial.imdb)
         val found = Meta.title(initial.imdb, initial.kind)?.let { f ->
-            if (initial.kind == "movie" && f.runtime == null && com.torrentviewer.core.Tmdb.isSeries(initial.imdb)) Meta.title(initial.imdb, "tv")?.takeIf { it.isSeries } ?: f else f
-        } ?: if (initial.kind == "movie") Meta.title(initial.imdb, "tv")?.takeIf { it.isSeries } else null
+            if (!f.isSeries && isTmdbSeries) {
+                Meta.title(initial.imdb, "tv")?.takeIf { it.isSeries } ?: f.copy(kind = "tv", type = "series")
+            } else f
+        } ?: if (initial.kind == "movie") {
+            Meta.title(initial.imdb, "tv")?.takeIf { it.isSeries }
+                ?: if (isTmdbSeries) initial.copy(kind = "tv", type = "series") else null
+        } else null
         found?.let {
             title = it.copy(
                 poster = initial.poster ?: it.poster,
@@ -167,8 +173,11 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
         // rows show "42 min · 8.1" instead of a bare title. Both go through one cached TMDB lookup, off the main thread.
         val t = title
         if (t.isSeries && (t.episodes.isEmpty() || t.episodes.any { it.runtime == null || it.rating == null })) {
-            com.torrentviewer.core.Tmdb.episodes(t.imdb).takeIf { it.isNotEmpty() }?.let {
-                title = t.copy(episodes = if (t.episodes.isEmpty()) it else com.torrentviewer.core.withEpisodeMeta(t.episodes, it))
+            val tmdbEps = com.torrentviewer.core.Tmdb.episodes(t.imdb).ifEmpty {
+                if (t.episodes.isEmpty()) Meta.title(t.imdb, "tv")?.episodes.orEmpty() else emptyList()
+            }
+            if (tmdbEps.isNotEmpty()) {
+                title = t.copy(episodes = if (t.episodes.isEmpty()) tmdbEps else com.torrentviewer.core.withEpisodeMeta(t.episodes, tmdbEps))
             }
         }
         episodesChecked = true
@@ -654,8 +663,9 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
             try {
                 val maxH = Downloads.maxDataSaverHeight()
                 fun parsedHeight(h: Hit): Int? {
-                    val m = Regex("(?i)(2160|1440|1080|720|480|360|240)p").find(h.name)
-                        ?: Regex("(?i)4k").find(h.name)?.let { return 2160 }
+                    val hay = "${h.quality.orEmpty()} ${h.name} ${h.release}"
+                    val m = Regex("(?i)(2160|1440|1080|720|480|360|240)p").find(hay)
+                        ?: Regex("(?i)4k").find(hay)?.let { return 2160 }
                     return m?.groupValues?.getOrNull(1)?.toIntOrNull()
                 }
                 fun orderDirects(line: List<Hit>): List<Hit> {
@@ -807,7 +817,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                                 val goodMatch = maxH == null || (candH != null && candH <= maxH) ||
                                     candDirect.mime?.contains("mpegurl", ignoreCase = true) == true ||
                                     Regex("(?i)\\.m3u8($|\\?)").containsMatchIn(candDirect.uri)
-                                if (goodMatch || System.currentTimeMillis() - startedAt > 300L) {
+                                if (goodMatch || System.currentTimeMillis() - startedAt > 3_500L) {
                                     pickedLine = candLine
                                     directQueue = candDirects
                                     break
@@ -1159,7 +1169,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                     )
                 }
             } else {
-                sources(title, episode, kept, shown, busy, quality, { quality = it }, Modifier.widthIn(max = 720.dp), hiddenFew = hiddenFew, onShowFew = { showFew = true }, hiddenLeft = hiddenLeft, onShowLeft = { showLeft = true }, language = searchLang()?.name, onDownload = { downloadFor = it to null }, onMore = { actions = it to null }, onReload = { reloadSources(episode) }, onLoad = { findSources(episode) }, activeUri = watch.item?.uri, joined = settingsNow.joinedSources, settling = !episodesChecked) { hit -> if (com.torrentviewer.core.downloadOnly(hit)) downloadFor = hit to null else watch.stream(hit, title, among = kept.orEmpty()) }
+                sources(title, episode, kept, shown, busy, quality, { quality = it }, Modifier.widthIn(max = 720.dp), hiddenFew = hiddenFew, onShowFew = { showFew = true }, hiddenLeft = hiddenLeft, onShowLeft = { showLeft = true }, language = searchLang()?.name, onDownload = { downloadFor = it to null }, onMore = { actions = it to null }, onReload = { reloadSources(episode) }, onLoad = { findSources(episode) }, activeUri = watch.item?.uri, joined = settingsNow.joinedSources, settling = !episodesChecked && title.isSeries) { hit -> if (com.torrentviewer.core.downloadOnly(hit)) downloadFor = hit to null else watch.stream(hit, title, among = kept.orEmpty()) }
             }
         }
         }

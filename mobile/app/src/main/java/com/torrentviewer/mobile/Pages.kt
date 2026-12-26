@@ -1612,7 +1612,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
                     "newer one by itself if that model is ever retired. Type a model name only if you want a specific one your key can use.",
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Field(aiModel, { aiModel = it.trim() }, p.defaultModel, Modifier.weight(1f))
+                    Field(aiModel, { aiModel = it.trim() }, p.defaultModel, Modifier.weight(1f), height = 44.dp)
                     Spacer(Modifier.width(10.dp))
                     Button("Save", {
                         set(settings.copy(aiModel = aiModel))
