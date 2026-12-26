@@ -416,7 +416,7 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
 
     // If a stream stalls before rendering its very first frame, fall through to the next available source.
     LaunchedEffect(player, item.uri) {
-        kotlinx.coroutines.delay(9_000L)
+        kotlinx.coroutines.delay(18_000L)
         if (InlineEpisodeSlot.activeId == slotKey && !latestShown.value && player.playbackState != Player.STATE_READY) {
             latestOnError.value?.invoke()
         }
@@ -486,13 +486,16 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
             1f
         }
 
-        AndroidView(
-            factory = { ctx -> TextureView(ctx).also { player.setVideoTextureView(it) } },
-            modifier = Modifier
-                .aspectRatio(ratio)
-                .graphicsLayer { scaleX = scale; scaleY = scale },
-            onRelease = { player.clearVideoTextureView(it) },
-        )
+        androidx.compose.runtime.key(player) {
+            AndroidView(
+                factory = { ctx -> TextureView(ctx).also { player.setVideoTextureView(it) } },
+                update = { tv -> player.setVideoTextureView(tv) },
+                modifier = Modifier
+                    .aspectRatio(ratio)
+                    .graphicsLayer { scaleX = scale; scaleY = scale },
+                onRelease = { player.clearVideoTextureView(it) },
+            )
+        }
 
         // Exact YouTube frame controls & icons reused from TrailerSheet.kt (play/pause, rewind/forward, scrubbing bar).
         if (shown) {

@@ -840,6 +840,7 @@ private fun HistoryRow(item: Item, releases: Int, onPlay: () -> Unit, onMore: ()
 /** Three vibrant rounded pipes that start stacked as one and spring apart whenever a Settings page opens. */
 @Composable
 private fun SettingsPipes(key: String, modifier: Modifier = Modifier) {
+    val mono = SettingsStore.value.collectAsState().value.monoPipes
     val spread = remember(key) { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(key) {
         spread.snapTo(0f)
@@ -862,20 +863,20 @@ private fun SettingsPipes(key: String, modifier: Modifier = Modifier) {
                 .offset(x = -step)
                 .width(3.dp)
                 .height(26.dp)
-                .background(Color(0xFFFF4D6D)),
+                .background(if (mono) Ink.text else Color(0xFFFF4D6D)),
         )
         Box(
             Modifier
                 .width(3.dp)
                 .height(26.dp)
-                .background(Color(0xFFFFB703)),
+                .background(if (mono) Ink.text else Color(0xFFFFB703)),
         )
         Box(
             Modifier
                 .offset(x = step)
                 .width(3.dp)
                 .height(26.dp)
-                .background(Color(0xFF00D4AA)),
+                .background(if (mono) Ink.text else Color(0xFF00D4AA)),
         )
     }
 }
@@ -1879,6 +1880,15 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
         ) {
             PipeChoices(listOf("pills" to "Pills", "text" to "Text"), if (settings.seasonTextTabs) "text" else "pills") {
                 set(settings.copy(seasonTextTabs = it == "text"))
+            }
+        }
+
+        Section(
+            "Settings bars",
+            "The three vertical bars at the top of Settings: coloured or black & white.",
+        ) {
+            PipeChoices(listOf("colour" to "Colour", "mono" to "Mono"), if (settings.monoPipes) "mono" else "colour") {
+                set(settings.copy(monoPipes = it == "mono"))
             }
         }
 

@@ -158,6 +158,8 @@ private fun navTabs(allTabs: Boolean, combineWeb: Boolean = false) = tabs()
     .filter { allTabs || (it != Tab.FILES && it != Tab.ADDONS) }
     // Combined: the two web tabs share one slot, so drop whichever the slot isn't currently showing.
     .filter { !combineWeb || (it != Tab.YOUTUBE && it != Tab.BROWSER) || it == NavWebSlot.slot }
+    // Keep Search at the far right end across every nav layout (Gradient, Frosted, Glass, Pill, Rail).
+    .let { list -> if (Tab.SEARCH in list) list.filter { it != Tab.SEARCH } + Tab.SEARCH else list }
 
 /** What is stacked over the tabs: a title, a whole shelf, or the downloads (reached from Library). */
 sealed interface Page {
