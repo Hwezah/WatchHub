@@ -436,7 +436,6 @@ fun SearchScreen(watch: Watch, onOpen: (Title) -> Unit) {
                                 Row(
                                     Modifier
                                         .background(if (pressed) Ink.text.copy(alpha = 0.18f) else QUIET_FILL)
-                                        .grain()
                                         .height(44.dp)
                                         .padding(start = 10.dp, end = 14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
