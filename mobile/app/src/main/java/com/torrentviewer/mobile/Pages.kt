@@ -426,54 +426,65 @@ fun SearchScreen(watch: Watch, onOpen: (Title) -> Unit) {
                     Text("Recent searches", Modifier.weight(1f), style = Type.title.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold))
                     Tap({ recents = Searches.clear() }, shape = PILL) { Text("Clear", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = Type.meta) }
                 }
-                // Full-width (100% justified) collage: packs chips into rows by natural width, then expands
-                // every row flush left-to-right so there are no jagged gaps.
+                // Compact wrapped chips, flat left edge and fully rounded right edge, centered per row.
+                val recentShape = RoundedCornerShape(topStart = 0.dp, bottomStart = 0.dp, topEnd = 50.dp, bottomEnd = 50.dp)
                 androidx.compose.ui.layout.Layout(
                     modifier = Modifier.fillMaxWidth(),
                     content = {
-                        recents.forEach { r -> Chip(r, false, onClick = { query = r }, icon = L.drawable.lucide_ic_history, wide = true) }
+                        recents.forEach { r ->
+                            Tap({ query = r }, shape = recentShape) { pressed ->
+                                Row(
+                                    Modifier
+                                        .background(if (pressed) Ink.text.copy(alpha = 0.18f) else QUIET_FILL)
+                                        .grain()
+                                        .height(44.dp)
+                                        .padding(start = 10.dp, end = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Lc(L.drawable.lucide_ic_history, tint = Ink.muted, size = 16.dp)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        r,
+                                        style = Type.label.copy(fontSize = 14.sp, color = Ink.muted, fontWeight = FontWeight.Medium),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
                     },
                 ) { measurables, constraints ->
                     val hGap = 8.dp.roundToPx()
                     val vGap = 8.dp.roundToPx()
                     val maxW = constraints.maxWidth
-                    data class Entry(val m: androidx.compose.ui.layout.Measurable, val w: Int)
-                    val rows = mutableListOf<MutableList<Entry>>()
-                    var cur = mutableListOf<Entry>()
+                    val itemConstraints = constraints.copy(minWidth = 0, maxWidth = maxW)
+                    val placeables = measurables.map { it.measure(itemConstraints) }
+                    val rows = mutableListOf<MutableList<androidx.compose.ui.layout.Placeable>>()
+                    var cur = mutableListOf<androidx.compose.ui.layout.Placeable>()
                     var curW = 0
-                    for (m in measurables) {
-                        val natW = m.maxIntrinsicWidth(constraints.maxHeight).coerceIn(1, maxW)
-                        val needed = if (cur.isEmpty()) natW else curW + hGap + natW
+                    for (pl in placeables) {
+                        val needed = if (cur.isEmpty()) pl.width else curW + hGap + pl.width
                         if (cur.isNotEmpty() && needed > maxW) {
                             rows.add(cur)
                             cur = mutableListOf()
                             curW = 0
                         }
-                        curW = if (cur.isEmpty()) natW else curW + hGap + natW
-                        cur.add(Entry(m, natW))
+                        curW = if (cur.isEmpty()) pl.width else curW + hGap + pl.width
+                        cur.add(pl)
                     }
                     if (cur.isNotEmpty()) rows.add(cur)
-                    val placedRows = rows.map { row ->
-                        val gapsW = hGap * (row.size - 1)
-                        val sumNat = row.sumOf { it.w }
-                        val extra = (maxW - gapsW - sumNat).coerceAtLeast(0)
-                        val share = extra / row.size
-                        var rem = extra - share * row.size
-                        row.map { e ->
-                            val add = share + if (rem > 0) { rem--; 1 } else 0
-                            e.m.measure(androidx.compose.ui.unit.Constraints.fixedWidth((e.w + add).coerceIn(1, maxW)))
-                        }
-                    }
-                    val totalH = placedRows.sumOf { row -> row.maxOfOrNull { it.height } ?: 0 } +
-                        (placedRows.size - 1).coerceAtLeast(0) * vGap
+                    val totalH = rows.sumOf { row -> row.maxOfOrNull { it.height } ?: 0 } +
+                        (rows.size - 1).coerceAtLeast(0) * vGap
                     layout(maxW, totalH) {
                         var y = 0
-                        for (row in placedRows) {
-                            var x = 0
+                        for (row in rows) {
+                            val rowW = row.sumOf { it.width } + hGap * (row.size - 1)
+                            var x = ((maxW - rowW) / 2).coerceAtLeast(0)
                             val rowH = row.maxOfOrNull { it.height } ?: 0
-                            for (p in row) {
-                                p.placeRelative(x, y)
-                                x += p.width + hGap
+                            for (pl in row) {
+                                pl.placeRelative(x, y)
+                                x += pl.width + hGap
                             }
                             y += rowH + vGap
                         }
