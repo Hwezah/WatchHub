@@ -226,8 +226,11 @@ object Tmdb {
         episodeLists[imdb]?.let { return it }
         return withContext(Dispatchers.Default) {
             runCatching {
-                val id = JSONObject(get("/find/$imdb?external_source=imdb_id")).optJSONArray("tv_results")?.optJSONObject(0)?.optInt("id")
-                    ?: return@withContext emptyList()
+                val id = if (imdb.startsWith("tmdb:")) {
+                    imdb.removePrefix("tmdb:").toIntOrNull()
+                } else {
+                    JSONObject(get("/find/$imdb?external_source=imdb_id")).optJSONArray("tv_results")?.optJSONObject(0)?.optInt("id")
+                } ?: return@withContext emptyList()
                 val today = isoNow().take(10)
                 parseTmdbSeasons(get("/tv/$id")).flatMap { s -> runCatching { parseTmdbSeason(get("/tv/$id/season/$s"), imdb, today) }.getOrDefault(emptyList()) }
                     .also { if (it.isNotEmpty()) episodeLists[imdb] = it }

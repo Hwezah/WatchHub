@@ -442,6 +442,14 @@ object Meta {
         }
     }.getOrNull()
 
+    /** Fresh episodes directly from Cinemeta, bypassing meta addons and disk cache when a series opened empty. */
+    suspend fun cinemetaEpisodes(imdb: String): List<Episode> = runCatching {
+        if (!imdb.startsWith("tt")) return emptyList()
+        val meta = JSONObject(Net.get("$BASE/series/$imdb.json", 12_000, quiet = true)).getJSONObject("meta")
+        meta.put("imdb_id", imdb)
+        toTitles(JSONArray().put(meta), "tv", withEpisodes = true).firstOrNull()?.episodes.orEmpty()
+    }.getOrDefault(emptyList())
+
     /** Just a film's genres, for [WatchOrders.tag]: no addons asked, and nothing built or kept but the names. */
     suspend fun genresOf(imdb: String): List<String> = runCatching {
         val meta = JSONObject(Net.get("$BASE/movie/$imdb.json", quiet = true)).getJSONObject("meta")
