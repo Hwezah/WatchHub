@@ -152,32 +152,48 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
     LaunchedEffect(initial.imdb) {
         // Some addon catalogues list a series as a film; Cinemeta then has no film by that id, but has the series.
         // And TMDB, when it knows the id only as a series: the page opens on its episodes, not a film's sources.
-        val isTmdbSeries = initial.kind == "movie" && com.torrentviewer.core.Tmdb.isSeries(initial.imdb)
-        val found = Meta.title(initial.imdb, initial.kind)?.let { f ->
-            if (!f.isSeries && isTmdbSeries) {
+        val initialHintSeries = initial.kind.equals("series", ignoreCase = true) || initial.type.equals("series", ignoreCase = true)
+        val normalizedKind = if (initialHintSeries) "tv" else initial.kind
+        val isTmdbSeries = normalizedKind == "movie" && com.torrentviewer.core.Tmdb.isSeries(initial.imdb)
+        val found = Meta.title(initial.imdb, normalizedKind)?.let { f ->
+            if (!f.isSeries && (isTmdbSeries || initialHintSeries || f.type.equals("series", ignoreCase = true))) {
                 Meta.title(initial.imdb, "tv")?.takeIf { it.isSeries } ?: f.copy(kind = "tv", type = "series")
             } else f
-        } ?: if (initial.kind == "movie") {
+        } ?: if (normalizedKind == "movie") {
             Meta.title(initial.imdb, "tv")?.takeIf { it.isSeries }
                 ?: if (isTmdbSeries) initial.copy(kind = "tv", type = "series") else null
         } else null
-        found?.let {
-            title = it.copy(
-                poster = initial.poster ?: it.poster,
-                backdrop = initial.backdrop ?: it.backdrop,
+        if (found != null) {
+            title = found.copy(
+                poster = initial.poster ?: found.poster,
+                backdrop = initial.backdrop ?: found.backdrop,
             )
+        } else if (initialHintSeries && !title.isSeries) {
+            title = title.copy(kind = "tv", type = "series")
         }
         if (art == null) art = title.wide
-        // A new series Cinemeta lists no episodes for yet gets TMDB's outright; a series Cinemeta does list, but without
-        // a running time or score on each episode (its usual shape), has those filled in from TMDB's season data so the
-        // rows show "42 min · 8.1" instead of a bare title. Both go through one cached TMDB lookup, off the main thread.
+        // When a series opens with no episodes, try Cinemeta's single-request series endpoint FIRST (fast, uncached,
+        // bypasses meta-addon stubs), then fall back to TMDB's multi-request season lookup. When episodes already exist
+        // without runtime/rating, fill those in from TMDB.
         val t = title
-        if (t.isSeries && (t.episodes.isEmpty() || t.episodes.any { it.runtime == null || it.rating == null })) {
-            val tmdbEps = com.torrentviewer.core.Tmdb.episodes(t.imdb).ifEmpty {
-                if (t.episodes.isEmpty()) Meta.cinemetaEpisodes(t.imdb) else emptyList()
+        if (t.isSeries && t.episodes.isEmpty()) {
+            val freshEps = Meta.cinemetaEpisodes(t.imdb).ifEmpty {
+                com.torrentviewer.core.Tmdb.episodes(t.imdb)
             }
+            if (freshEps.isNotEmpty()) {
+                title = t.copy(episodes = freshEps)
+                // Enrich Cinemeta's episodes with TMDB runtime/rating if missing.
+                if (freshEps.any { it.runtime == null || it.rating == null }) {
+                    val tmdbMeta = com.torrentviewer.core.Tmdb.episodes(t.imdb)
+                    if (tmdbMeta.isNotEmpty()) {
+                        title = title.copy(episodes = com.torrentviewer.core.withEpisodeMeta(freshEps, tmdbMeta))
+                    }
+                }
+            }
+        } else if (t.isSeries && t.episodes.any { it.runtime == null || it.rating == null }) {
+            val tmdbEps = com.torrentviewer.core.Tmdb.episodes(t.imdb)
             if (tmdbEps.isNotEmpty()) {
-                title = t.copy(episodes = if (t.episodes.isEmpty()) tmdbEps else com.torrentviewer.core.withEpisodeMeta(t.episodes, tmdbEps))
+                title = t.copy(episodes = com.torrentviewer.core.withEpisodeMeta(t.episodes, tmdbEps))
             }
         }
         episodesChecked = true
@@ -815,7 +831,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                                 val candDirect = candDirects.first()
                                 val candH = parsedHeight(candDirect)
                                 val goodMatch = maxH == null || (candH != null && candH <= maxH)
-                                if (goodMatch || System.currentTimeMillis() - startedAt > 12_000L) {
+                                if (goodMatch || System.currentTimeMillis() - startedAt > 25_000L) {
                                     pickedLine = candLine
                                     directQueue = candDirects
                                     break
