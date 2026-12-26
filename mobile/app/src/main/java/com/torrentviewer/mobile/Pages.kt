@@ -1111,6 +1111,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
             "Data Saver (Streaming)",
             "Limits both mini and fullscreen playback to $streamSaverRes (unless you manually pick a higher-res source). Overrides Streaming resolution below.",
             streamSaver,
+            bottomGap = if (streamSaver) 6.dp else 22.dp,
         ) {
             streamSaver = it
             Downloads.dataSaver = it
@@ -1380,6 +1381,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
             "Data Saver (Downloads)",
             "Limits downloads to $dlSaverRes and trims season scans on mobile data. Overrides Download resolution below.",
             dlSaver,
+            bottomGap = if (dlSaver) 6.dp else 22.dp,
         ) {
             dlSaver = it
             Downloads.downloadDataSaver = it
@@ -1432,31 +1434,6 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
             info = "Where a download prefers to come from. Direct link starts at once with no seeders to wait on, but links can expire; Torrent " +
                 "keeps working as long as the swarm is healthy.",
         ) { set(settings.copy(dlSource = it)) }
-        OverlineTitle(
-            "Resolutions",
-            info = "The resolutions WatchHub shows you and uses everywhere: in each title's Sources list, in the season-download sheet, and as " +
-                "the pool the Streaming and Download resolutions pick from. Tap the ones you want; Any shows them all.",
-            modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
-        )
-        Text(
-            "Shown in every Sources list and the season sheet. Tap the ones you want; Any shows them all.",
-            Modifier.padding(bottom = 4.dp), style = Type.meta.copy(color = Ink.faint),
-        )
-        SpreadRow {
-            Chip("Any", settings.batchResolutions.isEmpty(), onClick = { set(settings.copy(batchResolutions = emptySet())) })
-            listOf("4K", "1080p", "720p", "480p", "360p", "240p", "144p").forEach { q ->
-                Chip(q, q in settings.batchResolutions, onClick = {
-                    set(settings.copy(batchResolutions = if (q in settings.batchResolutions) settings.batchResolutions - q else settings.batchResolutions + q))
-                })
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        ToggleSection(
-            "Prefer Direct Links",
-            "A direct link downloads at once, with no seeds to wait on: it's taken before a torrent of the same resolution — " +
-                "unless it's over 1.5× the size of the lightest torrent.",
-            settings.dlDirect,
-        ) { set(settings.copy(dlDirect = it)) }
 
         Text("NETWORK & STORAGE", Modifier.padding(top = 8.dp, bottom = 4.dp), style = Type.overline.copy(color = Ink.accent))
         // Each setting here reads title first, then its description, then the control (the owner's ask: the old layout
@@ -2615,8 +2592,8 @@ private fun PipeRow(name: String, options: List<Pair<String, String>>, chosen: S
 
 /** An on/off setting: its name and what it does on the left (with an optional ⓘ), the switch on the right. */
 @Composable
-private fun ToggleSection(title: String, hint: String, checked: Boolean, info: String? = null, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(bottom = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun ToggleSection(title: String, hint: String, checked: Boolean, info: String? = null, bottomGap: androidx.compose.ui.unit.Dp = 22.dp, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(bottom = bottomGap), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             SettingTitle(title, info)
             Text(hint, Modifier.padding(top = 4.dp), style = Type.meta.copy(color = Ink.faint))

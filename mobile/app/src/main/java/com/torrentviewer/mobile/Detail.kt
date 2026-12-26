@@ -257,7 +257,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
     // Only the resolutions picked in Settings → Preferred download → Resolutions are shown in the list and its pills (the
     // owner's ask): a known resolution left out is hidden; a source with no stated resolution stays, so a list of mostly
     // unlabelled plugin links isn't gutted. Empty set (Any) shows every resolution, as before.
-    val showRes = settingsNow.batchResolutions
+    val showRes = emptySet<String>()
     val keptShown = remember(kept, showRes) { if (showRes.isEmpty()) kept else kept?.filter { it.quality == null || it.quality in showRes } }
     val resNote = if (showRes.isEmpty()) null else "Only your resolutions (${showRes.sortedByDescending { com.torrentviewer.core.resolutionOf(it) ?: 0 }.joinToString(", ")}) · Settings → Preferred download"
     // How many Leave out took away: a plugin's "47 links" with far fewer listed was them (the owner asked) — most plugin
