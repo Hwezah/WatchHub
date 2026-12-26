@@ -671,6 +671,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                 }
 
                 val triedUris = mutableSetOf<String>()
+                var notedFallback = false
                 var activeDeferred: Deferred<List<Hit>>? = null
 
                 fun allDirectsFrom(raw: List<Hit>): List<Hit> =
@@ -683,6 +684,12 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                 fun launchInlineCandidate(candidate: Hit, knownPool: List<Hit>, allLine: List<Hit>) {
                     if (myToken != inlinePlayToken) return
                     triedUris.add(candidate.uri)
+                    if (!notedFallback) {
+                        com.torrentviewer.core.streamNote(candidate, streamAim())?.let {
+                            notedFallback = true
+                            watch.notes.tryEmit(it)
+                        }
+                    }
                     val isHls = candidate.mime?.contains("mpegurl", ignoreCase = true) == true ||
                         Regex("(?i)\\.m3u8($|\\?)").containsMatchIn(candidate.uri)
                     activeInlineItem = InlinePlayItem(
@@ -711,7 +718,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                             playFrom(expandLine, episodeTag(ep.season, ep.episode), ep)
                         },
                         onPausedDispose = {
-                            if (myToken == inlinePlayToken && activeInlineItem?.ep?.season == ep.season && activeInlineItem?.ep?.episode == ep.episode) {
+                            if (myToken == inlinePlayToken && inlineLoadingEp != key && activeInlineItem?.ep?.season == ep.season && activeInlineItem?.ep?.episode == ep.episode) {
                                 activeInlineItem = null
                             }
                         },
@@ -727,9 +734,13 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                                 } else {
                                     val d = activeDeferred
                                     if (d != null && !d.isCompleted) {
-                                        // Keep spinner visible while remaining addons finish, then try their streams.
-                                        activeInlineItem = null
+                                        // Set spinner BEFORE clearing player so the card never flashes back to the thumbnail.
                                         inlineLoadingEp = key
+                                        activeInlineItem = null
+                                        if (!notedFallback) {
+                                            notedFallback = true
+                                            watch.notes.tryEmit("No ${streamAim()} source found — looking for another…")
+                                        }
                                         inlineJob = scope.launch {
                                             try {
                                                 val all = d.await()
