@@ -1,6 +1,6 @@
 package com.torrentviewer.mobile
-import androidx.compose.runtime.DisposableEffect
 
+import androidx.compose.runtime.DisposableEffect
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloat
@@ -272,7 +272,7 @@ fun BrowserScreen(watch: Watch? = null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // Back, forward and reload between the title and the VPN switch (the owner's choice).
             listOf(
-                L.drawable.lucide_ic_arrow_left to { Browser.back() },
+                L.drawable.lucide_ic_chevron_left to { Browser.back() },
                 L.drawable.lucide_ic_arrow_right to { Browser.forward() },
                 L.drawable.lucide_ic_rotate_cw to { Browser.reload() },
             ).forEach { (icon, go) ->

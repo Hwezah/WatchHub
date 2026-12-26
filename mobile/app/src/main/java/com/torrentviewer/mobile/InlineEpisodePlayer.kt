@@ -130,8 +130,10 @@ object InlineEpisodeSlot {
             activeId = slotKey
             return existing to existingSel
         }
-        // Different episode or URI: tear down any previous player cleanly.
+        // Different episode or URI: tear down any previous player cleanly and ensure the new candidate auto-plays.
+        val isUriSwitch = hostedKey == slotKey && hostedUri != item.uri
         releaseHosted()
+        if (isUriSwitch) pausedIds.remove(slotKey)
         val appCtx = context.applicationContext
         val selector = DefaultTrackSelector(appCtx).apply {
             Downloads.maxDataSaverHeight()?.let { maxH ->
@@ -206,6 +208,8 @@ object InlineEpisodeSlot {
         hostedShown = false
         hostedRatio = 16f / 9f
     }
+
+    fun isCurrent(slotKey: String, uri: String): Boolean = hostedKey == slotKey && hostedUri == uri
 
     fun releaseIfPaused(slotKey: String) {
         val p = hostedPlayer ?: return
@@ -468,7 +472,8 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
         onDispose {
             player.removeListener(listener)
             // Keep ExoPlayer ALIVE if playing while scrolled off-screen; only release + reset to poster if paused.
-            if (!player.playWhenReady) {
+            // Guard with isCurrent so switching to a fallback candidate never triggers onPausedDispose for the new stream.
+            if (!player.playWhenReady && InlineEpisodeSlot.isCurrent(slotKey, item.uri)) {
                 InlineEpisodeSlot.releaseIfPaused(slotKey)
                 item.onPausedDispose?.invoke()
             }

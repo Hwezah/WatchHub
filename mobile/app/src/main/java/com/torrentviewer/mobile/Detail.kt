@@ -718,7 +718,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                             playFrom(expandLine, episodeTag(ep.season, ep.episode), ep)
                         },
                         onPausedDispose = {
-                            if (myToken == inlinePlayToken && inlineLoadingEp != key && activeInlineItem?.ep?.season == ep.season && activeInlineItem?.ep?.episode == ep.episode) {
+                            if (myToken == inlinePlayToken && inlineLoadingEp != key && activeInlineItem?.uri == candidate.uri) {
                                 activeInlineItem = null
                             }
                         },
@@ -780,16 +780,15 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                     )
                 }
 
-                // Fast path: use allowed hits already in memory (not restricted by batchResolutions) or disk cache.
-                val inMemory = if (episode?.id == ep.id) hits.orEmpty().ifEmpty { kept.orEmpty().ifEmpty { shown } } else emptyList()
-                val cachedHits = if (inMemory.isNotEmpty()) inMemory else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    SourcesCache.get(title.imdb, ep.id)
+                // Skip SourcesCache for inline large-card playback: stale/expired direct URLs cause dead loads.
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    SourcesCache.forget(title.imdb, ep.id)
                 }
-                var pickedLine = if (cachedHits.isNotEmpty()) playLine(cachedHits) else emptyList()
-                var directQueue = allDirectsFrom(cachedHits)
+                val cachedHits = emptyList<Hit>()
+                var pickedLine = emptyList<Hit>()
+                var directQueue = emptyList<Hit>()
 
-                // Always run the source seeker in the background (same as tapping the Sources icon),
-                // even when cached hits exist, so stale cached links can seamlessly fall back to live results.
+                // Always fetch fresh live streams for this episode.
                 val deferred = findSources(ep)
                 activeDeferred = deferred
 
@@ -1174,7 +1173,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
         StatusIconsOverArt(!wide && !scrolled)
         if (scrolled) {
             Row(Modifier.fillMaxWidth().background(Ink.bg).grain().statusBarsPadding().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                RoundIcon(L.drawable.lucide_ic_arrow_left, onBack)
+                RoundIcon(L.drawable.lucide_ic_chevron_left, onBack)
                 // Upright phone: the name in the middle, as the other pages' titles (the owner's choice).
                 val centred = isPortraitPhone()
                 Text(

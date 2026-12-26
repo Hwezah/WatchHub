@@ -439,14 +439,14 @@ fun Action(
 @Composable
 fun RoundIcon(@DrawableRes icon: Int, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 40.dp) {
     Tap(onClick, modifier.size(size), CircleShape) {
-        Box(Modifier.background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) { Lc(icon, tint = Color.White, size = if (icon == L.drawable.lucide_ic_arrow_left) size * 0.625f else size * 0.5f) }
+        Box(Modifier.background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) { Lc(icon, tint = Color.White, size = if (icon == L.drawable.lucide_ic_chevron_left) size * 0.72f else size * 0.5f) }
     }
 }
 
 /** Back, top-left under the status bar. */
 @Composable
 fun BoxScope.BackButton(onBack: () -> Unit) {
-    RoundIcon(L.drawable.lucide_ic_arrow_left, onBack, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 12.dp, top = 18.dp))
+    RoundIcon(L.drawable.lucide_ic_chevron_left, onBack, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 12.dp, top = 18.dp))
 }
 
 /** A text box; the ring shows where the keyboard is typing. */
@@ -1544,7 +1544,7 @@ fun BackTitle(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, 
     val centred = isPortraitPhone()
     val align = if (centred) TextAlign.Center else TextAlign.Start
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        RoundIcon(L.drawable.lucide_ic_arrow_left, onBack)
+        RoundIcon(L.drawable.lucide_ic_chevron_left, onBack)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp), horizontalAlignment = if (centred) Alignment.CenterHorizontally else Alignment.Start) {
             Text(title, style = Type.title.copy(fontWeight = FontWeight.Bold), textAlign = align, maxLines = 2, overflow = TextOverflow.Ellipsis)
             subtitle?.let { Text(it, style = Type.meta.copy(color = Ink.faint), textAlign = align, maxLines = 2) }

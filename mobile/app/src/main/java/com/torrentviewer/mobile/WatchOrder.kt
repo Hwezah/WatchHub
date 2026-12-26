@@ -299,7 +299,7 @@ fun WatchOrderScreen(order: WatchOrder, watch: com.torrentviewer.core.Watch, onO
                 )
             }
         }
-        RoundIcon(L.drawable.lucide_ic_arrow_left, onBack, Modifier.statusBarsPadding().padding(start = 12.dp, top = 8.dp))
+        RoundIcon(L.drawable.lucide_ic_chevron_left, onBack, Modifier.statusBarsPadding().padding(start = 12.dp, top = 8.dp))
         Tap(
             { if (loaded.size >= order.films.size) asking = true else watch.notes.tryEmit("Still loading the films — one moment") },
             Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 12.dp, top = 8.dp).size(40.dp),

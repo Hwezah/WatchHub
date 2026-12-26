@@ -1685,7 +1685,7 @@ private fun TopBar(
     onLock: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        RoundIcon(L.drawable.lucide_ic_arrow_left, onBack)
+        RoundIcon(L.drawable.lucide_ic_chevron_left, onBack)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(title?.title ?: searchableName(file?.name.orEmpty()).ifBlank { file?.name.orEmpty() }, style = Type.title.copy(fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             val ep = episode?.let { "${episodeLabel(title, it.season, it.episode)}  ${it.name}" } ?: file?.let { fileEpisodeLabel(title, it.name) }
@@ -1957,7 +1957,7 @@ private fun Loading(title: Title?, episode: Episode?, file: TorrentFile?, starti
     )
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 12.dp, vertical = 8.dp)) {
-            RoundIcon(L.drawable.lucide_ic_arrow_left, onBack)
+            RoundIcon(L.drawable.lucide_ic_chevron_left, onBack)
         }
         Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             repeat(3) { i ->
@@ -2031,7 +2031,7 @@ private fun CastingCard(
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.7f)))
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 12.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                RoundIcon(L.drawable.lucide_ic_arrow_left, onBack)
+                RoundIcon(L.drawable.lucide_ic_chevron_left, onBack)
                 Lc(L.drawable.lucide_ic_cast, Modifier.padding(start = 14.dp), tint = Ink.accent, size = 20.dp)
                 Text("  Playing on $device", style = Type.label.copy(fontWeight = FontWeight.SemiBold))
             }
