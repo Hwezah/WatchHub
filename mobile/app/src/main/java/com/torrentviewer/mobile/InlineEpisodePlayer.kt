@@ -55,6 +55,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -66,9 +67,10 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.hls.HlsMediaSource
-import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import com.torrentviewer.core.Episode
 import com.torrentviewer.core.Ink
@@ -83,6 +85,7 @@ data class InlinePlayItem(
     val isLocal: Boolean,
     val hls: Boolean,
     val headers: Map<String, String>,
+    val mime: String? = null,
     val ep: Episode,
     val onExpand: () -> Unit,
     val onPausedDispose: (() -> Unit)? = null,
@@ -139,24 +142,38 @@ object InlineEpisodeSlot {
             .setBufferDurationsMs(15_000, 45_000, 500, 1_200)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
-        val player = ExoPlayer.Builder(appCtx)
+        val http = DefaultHttpDataSource.Factory()
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(30_000)
+            .setAllowCrossProtocolRedirects(true)
+            .setDefaultRequestProperties(item.headers)
+        val dataSourceFactory = if (item.isLocal) DefaultDataSource.Factory(appCtx) else DefaultDataSource.Factory(appCtx, http)
+        val extractors = DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)
+        val renderers = DefaultRenderersFactory(appCtx)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+            .setEnableDecoderFallback(true)
+        val player = ExoPlayer.Builder(appCtx, renderers)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory, extractors))
             .setTrackSelector(selector)
             .setLoadControl(loadControl)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                    .build(),
+                true,
+            )
             .build()
             .apply {
-                val mediaItem = MediaItem.fromUri(
-                    if (item.isLocal) Uri.fromFile(java.io.File(item.uri)) else Uri.parse(item.uri),
-                )
-                val source = if (item.isLocal) {
-                    ProgressiveMediaSource.Factory(DefaultDataSource.Factory(appCtx)).createMediaSource(mediaItem)
-                } else {
-                    val http = DefaultHttpDataSource.Factory()
-                        .setAllowCrossProtocolRedirects(true)
-                        .setDefaultRequestProperties(item.headers)
-                    if (item.hls) HlsMediaSource.Factory(http).createMediaSource(mediaItem)
-                    else ProgressiveMediaSource.Factory(http).createMediaSource(mediaItem)
-                }
-                setMediaSource(source)
+                val uri = if (item.isLocal) Uri.fromFile(java.io.File(item.uri)) else Uri.parse(item.uri)
+                val mediaItem = MediaItem.Builder()
+                    .setUri(uri)
+                    .apply {
+                        val effectiveMime = item.mime ?: if (item.hls) androidx.media3.common.MimeTypes.APPLICATION_M3U8 else null
+                        effectiveMime?.let(::setMimeType)
+                    }
+                    .build()
+                setMediaItem(mediaItem)
                 playWhenReady = !isPaused(slotKey)
                 val resumePos = positionOf(slotKey)
                 if (resumePos > 0L) seekTo(resumePos)

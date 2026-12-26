@@ -654,7 +654,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
             try {
                 val maxH = Downloads.maxDataSaverHeight()
                 fun parsedHeight(h: Hit): Int? {
-                    val m = Regex("(?i)(2160|1440|1080|720|480|360)p").find(h.name)
+                    val m = Regex("(?i)(2160|1440|1080|720|480|360|240)p").find(h.name)
                         ?: Regex("(?i)4k").find(h.name)?.let { return 2160 }
                     return m?.groupValues?.getOrNull(1)?.toIntOrNull()
                 }
@@ -674,7 +674,11 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                 var activeDeferred: Deferred<List<Hit>>? = null
 
                 fun allDirectsFrom(raw: List<Hit>): List<Hit> =
-                    orderDirects(com.torrentviewer.core.streamOrder(raw.filter { !it.external && !deadTorrent(it) && !placeholderStream(it) && it.direct && it.uri.startsWith("http", ignoreCase = true) }, streamAim()))
+                    orderDirects(com.torrentviewer.core.streamOrder(raw.filter { !it.external && !placeholderStream(it) && it.direct && it.uri.startsWith("http", ignoreCase = true) }, streamAim()))
+
+                fun fallbackTorrentsFrom(raw: List<Hit>): List<Hit> =
+                    raw.filter { !it.external && !it.direct && !deadTorrent(it) && !placeholderStream(it) && it.seeders > 0 }
+                        .sortedWith(compareByDescending<Hit> { it.seeders })
 
                 fun launchInlineCandidate(candidate: Hit, knownPool: List<Hit>, allLine: List<Hit>) {
                     if (myToken != inlinePlayToken) return
@@ -687,6 +691,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         isLocal = false,
                         hls = isHls,
                         headers = candidate.headers,
+                        mime = candidate.mime,
                         ep = ep,
                         onExpand = {
                             val keepReturn = InlineEpisodeSlot.pendingReturnItem
@@ -737,7 +742,12 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                                                     val updatedLine = (playLine(all) + morePool).distinctBy { it.uri }
                                                     launchInlineCandidate(afterWait, morePool, updatedLine)
                                                 } else {
-                                                    watch.notes.tryEmit(noneToStream(playLine(all), episodeTag(ep.season, ep.episode)))
+                                                    val torrents = fallbackTorrentsFrom(all)
+                                                    if (torrents.isNotEmpty()) {
+                                                        playFrom(torrents, episodeTag(ep.season, ep.episode), ep)
+                                                    } else {
+                                                        watch.notes.tryEmit(noneToStream(all, episodeTag(ep.season, ep.episode)))
+                                                    }
                                                 }
                                             } finally {
                                                 if (inlineLoadingEp == key) inlineLoadingEp = null
@@ -745,7 +755,13 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                                         }
                                     } else {
                                         activeInlineItem = null
-                                        watch.notes.tryEmit(noneToStream(allLine, episodeTag(ep.season, ep.episode)))
+                                        val rawNow = if (episode?.id == ep.id) hits.orEmpty() else emptyList()
+                                        val torrents = fallbackTorrentsFrom((rawNow + allLine).distinctBy { it.uri })
+                                        if (torrents.isNotEmpty()) {
+                                            playFrom(torrents, episodeTag(ep.season, ep.episode), ep)
+                                        } else {
+                                            watch.notes.tryEmit(noneToStream(allLine, episodeTag(ep.season, ep.episode)))
+                                        }
                                     }
                                 }
                             }
@@ -754,7 +770,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                 }
 
                 // Fast path: use allowed hits already in memory (not restricted by batchResolutions) or disk cache.
-                val inMemory = if (episode?.id == ep.id) kept.orEmpty().ifEmpty { shown } else emptyList()
+                val inMemory = if (episode?.id == ep.id) hits.orEmpty().ifEmpty { kept.orEmpty().ifEmpty { shown } } else emptyList()
                 val cachedHits = if (inMemory.isNotEmpty()) inMemory else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     SourcesCache.get(title.imdb, ep.id)
                 }
@@ -804,11 +820,14 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                 val first = directQueue.firstOrNull()
                 if (first != null) {
                     launchInlineCandidate(first, directQueue, line)
-                } else if (line.isNotEmpty()) {
-                    // Only torrent sources available: open full-screen in-app player.
-                    playFrom(line, episodeTag(ep.season, ep.episode), ep)
                 } else {
-                    watch.notes.tryEmit(noneToStream(line, episodeTag(ep.season, ep.episode)))
+                    val rawNow = if (episode?.id == ep.id) hits.orEmpty() else emptyList()
+                    val fallback = line.ifEmpty { fallbackTorrentsFrom((rawNow + cachedHits).distinctBy { it.uri }) }
+                    if (fallback.isNotEmpty()) {
+                        playFrom(fallback, episodeTag(ep.season, ep.episode), ep)
+                    } else {
+                        watch.notes.tryEmit(noneToStream(fallback, episodeTag(ep.season, ep.episode)))
+                    }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
