@@ -598,7 +598,11 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
     fun playEpisode(ep: Episode) = scope.launch {
         // Downloaded: the saved copy, no search.
         Downloads.copyOf(title.imdb, Ep(ep.season, ep.episode))?.let { playSaved(it); return@launch }
-        val ready = if (episode?.id == ep.id && hits.orEmpty().isNotEmpty()) hits.orEmpty() else findSources(ep).await()
+        val waitMs = settingsNow.streamWaitSeconds.coerceIn(3, 120) * 1000L
+        val ready = if (episode?.id == ep.id && hits.orEmpty().isNotEmpty()) hits.orEmpty() else {
+            val d = findSources(ep)
+            kotlinx.coroutines.withTimeoutOrNull(waitMs) { d.await() } ?: hits.orEmpty()
+        }
         val line = playLine(ready)
         if (line.isNotEmpty()) playFrom(line, episodeTag(ep.season, ep.episode), ep)
         else watch.notes.tryEmit(noneToStream(ready, episodeTag(ep.season, ep.episode)))
@@ -678,6 +682,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
         inlineJob = scope.launch {
             try {
                 val maxH = Downloads.maxDataSaverHeight()
+                    ?: Regex("(?i)(2160|1440|1080|720|480|360|240)p").find(streamAim())?.groupValues?.getOrNull(1)?.toIntOrNull()
                 fun parsedHeight(h: Hit): Int? {
                     val hay = "${h.quality.orEmpty()} ${h.name} ${h.release}"
                     val m = Regex("(?i)(2160|1440|1080|720|480|360|240)p").find(hay)
@@ -831,7 +836,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                                 val candDirect = candDirects.first()
                                 val candH = parsedHeight(candDirect)
                                 val goodMatch = maxH == null || (candH != null && candH <= maxH)
-                                if (goodMatch || System.currentTimeMillis() - startedAt > 25_000L) {
+                                if (goodMatch || System.currentTimeMillis() - startedAt > settingsNow.streamWaitSeconds.coerceIn(3, 120) * 1000L) {
                                     pickedLine = candLine
                                     directQueue = candDirects
                                     break
@@ -1041,7 +1046,20 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                             }
                         }, modifier = share)
                         // Casts the default direct pick at the streaming resolution; absent on phones with no Cast.
-                        Action(L.drawable.lucide_ic_trophy, "Awards", { awardsOpen = true }, modifier = share)
+                        val hasAwardWin = remember(title.awards) {
+                            val raw = title.awards?.trim().orEmpty()
+                            if (raw.isEmpty()) false else {
+                                val a = awardsOf(raw)
+                                (a.wins ?: 0) > 0 || Regex("(?i)\\bwin(s|ner)?\\b|\\bwon\\b").containsMatchIn(raw)
+                            }
+                        }
+                        Action(
+                            L.drawable.lucide_ic_trophy,
+                            "Awards",
+                            { awardsOpen = true },
+                            modifier = share,
+                            badgeDash = if (hasAwardWin) Color(0xFFFF8C00) else null,
+                        )
                         Action(L.drawable.lucide_ic_message_square_text, "Reviews", { reviews = true }, modifier = share)
                     }
                     // No language chip: sources are searched in any language (the owner's choice); the batch sheet's filters narrow them.

@@ -1532,8 +1532,13 @@ private fun SourceRow(hit: Hit, here: Boolean, onMore: (() -> Unit)? = null, onC
                 Column(Modifier.weight(1f).padding(start = if (here) 18.dp else 8.dp, end = 4.dp, top = 9.dp, bottom = 9.dp)) {
                     // The title on one line, scrolling right to left when it's longer than the row (the owner's choice).
                     Text(hit.name, Modifier.fillMaxWidth().basicMarquee(), style = Type.label.copy(color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold), maxLines = 1)
-                    Text(about, Modifier.padding(top = 2.dp), style = Type.meta.copy(color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (here) Text("Now playing", Modifier.padding(top = 2.dp), style = Type.meta.copy(color = Ink.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
+                    Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(about, Modifier.weight(1f, fill = false), style = Type.meta.copy(color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (here) {
+                            Text(" · ", style = Type.meta.copy(color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp), maxLines = 1)
+                            Text("Now playing", style = Type.meta.copy(color = Ink.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold), maxLines = 1)
+                        }
+                    }
                 }
                 if (onMore != null) Tap(onMore, Modifier.padding(end = 2.dp).semantics { contentDescription = "Source options" }, CircleShape) {
                     Lc(L.drawable.lucide_ic_ellipsis_vertical, Modifier.padding(8.dp), tint = Color.White.copy(alpha = 0.7f), size = 20.dp)

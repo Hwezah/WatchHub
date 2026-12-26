@@ -1145,6 +1145,34 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
                 }
             }
         }
+
+        Section(
+            "Link resolve wait time (seconds)",
+            null,
+            info = "How long players wait for addons and plugins to finish resolving links before falling back to another resolution.",
+        ) {
+            var waitText by remember(settings.streamWaitSeconds) { mutableStateOf(settings.streamWaitSeconds.toString()) }
+            Text(
+                "Longer wait time resolves more links (so your preferred resolution is found) before falling back, but delays when playback starts. Enter time in seconds (3–120).",
+                Modifier.padding(bottom = 8.dp),
+                style = Type.meta.copy(color = Color(0xFFFF9800)),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Field(
+                    waitText,
+                    { v -> waitText = v.filter { it.isDigit() }.take(3) },
+                    "15",
+                    Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(10.dp))
+                Button("Save", {
+                    val secs = waitText.toIntOrNull()?.coerceIn(3, 120) ?: 15
+                    waitText = secs.toString()
+                    set(settings.copy(streamWaitSeconds = secs))
+                    watch.notes.tryEmit("Stream wait time set to ${secs}s")
+                })
+            }
+        }
         // Tube's own: what a YouTube video opens at (the owner's choice), Auto among them.
         Section(
             "YouTube Resolution",

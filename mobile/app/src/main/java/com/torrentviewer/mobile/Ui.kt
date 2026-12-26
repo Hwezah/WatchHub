@@ -398,6 +398,8 @@ fun Action(
     on: Boolean? = null,
     // The app's frosted dark green (the owner's choice): the download buttons' deep green, not a bright one.
     onColor: Color = FROSTED_GREEN,
+    /** Optional small horizontal indicator dash inside the bottom of the circle (e.g. orange for Awards won). */
+    badgeDash: Color? = null,
 ) {
     // Switched on: a disc of onColor springs in behind the icon, which dips and pops back
     // white. Switched off, the disc shrinks away. Every value starts where the last frame
@@ -429,6 +431,17 @@ fun Action(
                     scaleX = pop.value
                     scaleY = pop.value
                 }, tint = lerp(tint, Color.White, disc.coerceIn(0f, 1f)), size = 22.dp)
+                if (badgeDash != null) {
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 7.dp)
+                            .width(14.dp)
+                            .height(2.5.dp)
+                            .clip(CircleShape)
+                            .background(badgeDash),
+                    )
+                }
             }
             Text(label, Modifier.padding(top = 4.dp), style = Type.meta.copy(fontSize = 12.sp, color = if (filled) (if (onColor == FROSTED_GREEN) Ink.download else onColor) else Ink.muted, fontWeight = if (filled) FontWeight.SemiBold else FontWeight.Medium), maxLines = 1)
         }
