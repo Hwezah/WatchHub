@@ -1437,26 +1437,50 @@ fun SeasonTabs(
     tint: Color = Ink.pick,
     onPick: (Int) -> Unit,
 ) {
+    val textMode = com.torrentviewer.core.SettingsStore.value.collectAsState().value.seasonTextTabs
     val words = Type.label.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium)
     val content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
         seasons.forEach { s ->
             val on = s == at
-            Tap({ onPick(s) }, shape = CircleShape) { pressed ->
-                Box(
-                    // Frosted, as the app's other filled surfaces are: a flat white or black pill reads as a hole in
-                    // the page (the owner's ask). Settings → Plain surfaces takes the grain off here too.
-                    Modifier.background(if (on) tint else Ink.text.copy(alpha = if (pressed) 0.18f else 0.08f)).grain()
-                        .height(32.dp).padding(horizontal = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    // Two digits, as an episode tag has them (S01E01): one shape for a season wherever it is named.
-                    // One weight whether it is on or off (the owner's rule: an active button changes colour, not size).
-                    Text("S%02d".format(s), style = words.copy(color = if (on) Ink.onPick else Ink.muted), maxLines = 1)
+            if (textMode) {
+                Tap({ onPick(s) }, shape = RoundedCornerShape(4.dp)) {
+                    Row(
+                        Modifier.height(26.dp).padding(end = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "Season $s",
+                            style = words.copy(color = if (on) Ink.text else Ink.text.copy(alpha = 0.55f)),
+                            maxLines = 1,
+                        )
+                        if (on) {
+                            Text(
+                                "*",
+                                Modifier.padding(start = 2.dp),
+                                style = words.copy(color = Ink.accent),
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            } else {
+                Tap({ onPick(s) }, shape = CircleShape) { pressed ->
+                    Box(
+                        // Frosted, as the app's other filled surfaces are: a flat white or black pill reads as a hole in
+                        // the page (the owner's ask). Settings → Plain surfaces takes the grain off here too.
+                        Modifier.background(if (on) tint else Ink.text.copy(alpha = if (pressed) 0.18f else 0.08f)).grain()
+                            .height(32.dp).padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        // Two digits, as an episode tag has them (S01E01): one shape for a season wherever it is named.
+                        // One weight whether it is on or off (the owner's rule: an active button changes colour, not size).
+                        Text("S%02d".format(s), style = words.copy(color = if (on) Ink.onPick else Ink.muted), maxLines = 1)
+                    }
                 }
             }
         }
     }
-    SpreadRow(modifier, min = 10.dp, content = content)
+    SpreadRow(modifier, min = if (textMode) 14.dp else 10.dp, content = content)
 }
 
 /**

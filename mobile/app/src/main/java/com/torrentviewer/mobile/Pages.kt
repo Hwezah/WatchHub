@@ -1106,7 +1106,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
         var streamSaver by remember { mutableStateOf(Downloads.dataSaver) }
         var streamSaverRes by remember { mutableStateOf(Downloads.dataSaverResolution) }
 
-        Text("DATA SAVER", Modifier.padding(bottom = 10.dp), style = Type.overline.copy(color = Ink.accent))
+        Text("DATA SAVER", Modifier.padding(bottom = 4.dp), style = Type.overline.copy(color = Ink.accent))
         ToggleSection(
             "Data Saver (Streaming)",
             "Limits both mini and fullscreen playback to $streamSaverRes (unless you manually pick a higher-res source). Overrides Streaming resolution below.",
@@ -1124,7 +1124,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
             }
         }
 
-        Text("QUALITY & PLAYER", Modifier.padding(top = 8.dp, bottom = 10.dp), style = Type.overline.copy(color = Ink.accent))
+        Text("QUALITY & PLAYER", Modifier.padding(top = 8.dp, bottom = 4.dp), style = Type.overline.copy(color = Ink.accent))
         // What Play picks for a film or an episode, apart from what Download picks (Settings → Preferred download).
         Box(Modifier.alpha(if (streamSaver) 0.38f else 1f)) {
             Section(
@@ -1178,7 +1178,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
         }
 
 
-        Text("AUDIO & SUBTITLES", Modifier.padding(top = 18.dp, bottom = 10.dp), style = Type.overline.copy(color = Ink.accent))
+        Text("AUDIO & SUBTITLES", Modifier.padding(top = 18.dp, bottom = 4.dp), style = Type.overline.copy(color = Ink.accent))
         Section(
             "Languages",
             "A matching track comes on by itself when a video opens; picking one yourself wins. Online subtitle search looks in the subtitle language.",
@@ -1204,7 +1204,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
         ToggleSection("Yellow subtitles", "Off for white.", settings.subtitles.yellow, info = "Shows subtitles in yellow instead of white. Yellow can be easier to read over bright or pale scenes; off keeps them white.") { set(settings.copy(subtitles = settings.subtitles.copy(yellow = it))) }
         ToggleSection("Box behind subtitles", "A dark band behind the words, for bright scenes.", settings.subtitles.box, info = "Puts a dark band behind the subtitle text so it stays readable over bright backgrounds. Off shows the words with no background.") { set(settings.copy(subtitles = settings.subtitles.copy(box = it))) }
 
-        Text("BUFFER & STORAGE", Modifier.padding(top = 18.dp, bottom = 10.dp), style = Type.overline.copy(color = Ink.accent))
+        Text("BUFFER & STORAGE", Modifier.padding(top = 18.dp, bottom = 4.dp), style = Type.overline.copy(color = Ink.accent))
         Section("Buffer before playing", "Larger starts slower but is steadier on a weak swarm.",
             info = "How much of a torrent to gather before playback starts. A larger buffer takes a little longer to begin but is steadier " +
                 "on a weak or slow swarm, so it's less likely to pause and rebuffer. A smaller one starts faster on a healthy swarm.",
@@ -1245,7 +1245,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
         }
 
 
-        Text("SOURCES & TRACKERS", Modifier.padding(top = 18.dp, bottom = 10.dp), style = Type.overline.copy(color = Ink.accent))
+        Text("SOURCES & TRACKERS", Modifier.padding(top = 18.dp, bottom = 4.dp), style = Type.overline.copy(color = Ink.accent))
         // Left out everywhere: tapped ones (red) never show, and a download never picks them.
         Text("Leave out", style = Type.title.copy(fontWeight = FontWeight.Bold))
         Text(
@@ -1375,7 +1375,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
         var dlSaver by remember { mutableStateOf(Downloads.downloadDataSaver) }
         var dlSaverRes by remember { mutableStateOf(Downloads.downloadDataSaverResolution) }
 
-        Text("DATA SAVER", Modifier.padding(bottom = 10.dp), style = Type.overline.copy(color = Ink.accent))
+        Text("DATA SAVER", Modifier.padding(bottom = 4.dp), style = Type.overline.copy(color = Ink.accent))
         ToggleSection(
             "Data Saver (Downloads)",
             "Limits downloads to $dlSaverRes and trims season scans on mobile data. Overrides Download resolution below.",
@@ -1393,24 +1393,23 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
             }
         }
 
-        Text("PREFERRED DOWNLOAD", Modifier.padding(top = 8.dp, bottom = 10.dp), style = Type.overline.copy(color = Ink.accent))
+        Text("PREFERRED DOWNLOAD", Modifier.padding(top = 8.dp, bottom = 4.dp), style = Type.overline.copy(color = Ink.accent))
         Text(
             "One-tap and season downloads pick one release for you: your resolution (or the next one up), a single file before HLS, " +
                 "a healthy swarm (20+ seeds), then your codec, format, subtitles and source, then the lightest. Nothing under 25 MB is picked.",
-            Modifier.padding(bottom = 14.dp), style = Type.meta.copy(color = Ink.faint),
+            Modifier.padding(bottom = 10.dp), style = Type.meta.copy(color = Ink.faint),
         )
         Box(Modifier.alpha(if (dlSaver) 0.38f else 1f)) {
-            Column {
-                if (dlSaver) {
-                    Text(
-                        "Overridden by Data Saver (Downloads) — capped at $dlSaverRes. Turn it off above to change this.",
-                        Modifier.padding(bottom = 6.dp), style = Type.meta.copy(color = Ink.accent),
-                    )
-                }
-                PipeRow(
-                    "Download resolution", listOf("4K" to "4K", "1080p" to "1080p", "720p" to "720p", "480p" to "480p", "360p" to "360p", "240p" to "240p", "144p" to "144p"), settings.dlQuality,
-                    info = "The resolution the one-tap Download button grabs on films and episodes, and the one each episode gets in a season download. " +
-                        "It is separate from Streaming resolution (Settings → Playback & Streaming), so you can stream high and keep lighter files on the phone.",
+            Section(
+                "Download resolution",
+                if (dlSaver) "Overridden by Data Saver (Downloads) — capped at $dlSaverRes. Turn it off above to change this."
+                else "What one-tap and season downloads grab: this resolution first, or the next one up.",
+                info = "The resolution the one-tap Download button grabs on films and episodes, and the one each episode gets in a season download. " +
+                    "It is separate from Streaming resolution (Settings → Playback & Streaming), so you can stream high and keep lighter files on the phone.",
+            ) {
+                PipeChoices(
+                    listOf("4K" to "4K", "1080p" to "1080p", "720p" to "720p", "480p" to "480p", "360p" to "360p", "240p" to "240p", "144p" to "144p"),
+                    settings.dlQuality,
                 ) { if (!dlSaver) set(settings.copy(dlQuality = it)) }
             }
         }
@@ -1437,11 +1436,11 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
             "Resolutions",
             info = "The resolutions WatchHub shows you and uses everywhere: in each title's Sources list, in the season-download sheet, and as " +
                 "the pool the Streaming and Download resolutions pick from. Tap the ones you want; Any shows them all.",
-            modifier = Modifier.padding(top = 6.dp, bottom = 6.dp),
+            modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
         )
         Text(
             "Shown in every Sources list and the season sheet. Tap the ones you want; Any shows them all.",
-            Modifier.padding(bottom = 8.dp), style = Type.meta.copy(color = Ink.faint),
+            Modifier.padding(bottom = 4.dp), style = Type.meta.copy(color = Ink.faint),
         )
         SpreadRow {
             Chip("Any", settings.batchResolutions.isEmpty(), onClick = { set(settings.copy(batchResolutions = emptySet())) })
@@ -1459,7 +1458,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
             settings.dlDirect,
         ) { set(settings.copy(dlDirect = it)) }
 
-        Text("NETWORK & STORAGE", Modifier.padding(top = 8.dp, bottom = 10.dp), style = Type.overline.copy(color = Ink.accent))
+        Text("NETWORK & STORAGE", Modifier.padding(top = 8.dp, bottom = 4.dp), style = Type.overline.copy(color = Ink.accent))
         // Each setting here reads title first, then its description, then the control (the owner's ask: the old layout
         // put the description above the title, so it wasn't clear which was which).
         Section("Network", "How downloads use the network and the phone.",
@@ -1897,6 +1896,15 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
             set(settings.copy(largeEpisodeCards = it))
         }
 
+        Section(
+            "Season selector",
+            "Choose S01 pills or plain text (Season 1, Season 2…) with an asterisk marking the active season.",
+        ) {
+            PipeChoices(listOf("pills" to "Pills", "text" to "Text"), if (settings.seasonTextTabs) "text" else "pills") {
+                set(settings.copy(seasonTextTabs = it == "text"))
+            }
+        }
+
         Section("Button Colour", "Play, Watch and the app's other main buttons and highlights: ${settings.accent}.",
             info = "The accent colour used for Play, Watch and the app's other main buttons and highlights. Pick any of the shades shown; the " +
                 "choice applies everywhere across the app and is saved for this phone.",
@@ -2274,7 +2282,7 @@ fun StremioSection(me: Profile, onLater: (() -> Unit)? = null) {
     if (onLater == null) Section("Stremio account", hint, content = body)
     else Column(Modifier.fillMaxWidth().padding(bottom = 14.dp).background(Ink.surface, RoundedCornerShape(8.dp)).padding(CARD)) {
         Text("Bring your Stremio library", style = Type.title.copy(fontWeight = FontWeight.Bold))
-        Text(hint, Modifier.padding(top = 4.dp, bottom = 12.dp), style = Type.meta.copy(color = Ink.faint))
+        Text(hint, Modifier.padding(top = 4.dp, bottom = 6.dp), style = Type.meta.copy(color = Ink.faint))
         body()
     }
 }
@@ -2336,7 +2344,7 @@ fun AddonsScreen(watch: Watch, onBack: (() -> Unit)? = null) {
             }
         }
         if (addons.isEmpty()) {
-            Text("No addons yet", Modifier.padding(start = 4.dp, top = 6.dp, bottom = 10.dp), style = Type.overline.copy(color = Ink.faint))
+            Text("No addons yet", Modifier.padding(start = 4.dp, top = 6.dp, bottom = 4.dp), style = Type.overline.copy(color = Ink.faint))
             EmptyNote("Add one to find streams for every film and episode. Without any, only links you paste in Search will play.")
             return@Column
         }
@@ -2409,7 +2417,7 @@ private fun AddonCard(a: com.torrentviewer.core.Addon, first: Boolean, last: Boo
 /** A heading and a card holding the settings that belong together. */
 @Composable
 private fun Group(title: String, content: @Composable () -> Unit) {
-    Text(title, Modifier.padding(start = 4.dp, top = 6.dp, bottom = 10.dp), style = Type.overline.copy(color = Ink.faint))
+    Text(title, Modifier.padding(start = 4.dp, top = 6.dp, bottom = 4.dp), style = Type.overline.copy(color = Ink.faint))
     Panel(content)
 }
 
@@ -2571,7 +2579,7 @@ private fun PillRow(modifier: Modifier = Modifier, content: @Composable androidx
 @Composable
 private fun PrefRow(name: String, options: List<Pair<String, String>>, chosen: String, info: String? = null, onPick: (String) -> Unit) {
     // Pipe-separated words, like every other chooser in Settings (the owner's ask: no pills anywhere).
-    SettingTitle(name, info, Modifier.padding(bottom = 10.dp))
+    SettingTitle(name, info, Modifier.padding(bottom = 4.dp))
     Box(Modifier.padding(bottom = 20.dp)) { PipeChoices(options, chosen, onPick) }
 }
 
@@ -2601,7 +2609,7 @@ private fun PipeChoices(options: List<Pair<String, String>>, chosen: String, onP
 /** A filter row as pipe-split words: its name (and an optional ⓘ), then [PipeChoices]. A drop-in for [PrefRow] where pills aren't wanted. */
 @Composable
 private fun PipeRow(name: String, options: List<Pair<String, String>>, chosen: String, info: String? = null, onPick: (String) -> Unit) {
-    SettingTitle(name, info, Modifier.padding(bottom = 10.dp))
+    SettingTitle(name, info, Modifier.padding(bottom = 4.dp))
     Box(Modifier.padding(bottom = 20.dp)) { PipeChoices(options, chosen, onPick) }
 }
 
@@ -2621,7 +2629,7 @@ private fun ToggleSection(title: String, hint: String, checked: Boolean, info: S
 private fun Section(title: String, hint: String, info: String? = null, content: @Composable () -> Unit) {
     Column(Modifier.padding(bottom = 22.dp)) {
         SettingTitle(title, info)
-        Text(hint, Modifier.padding(top = 4.dp, bottom = 12.dp), style = Type.meta.copy(color = Ink.faint))
+        Text(hint, Modifier.padding(top = 4.dp, bottom = 6.dp), style = Type.meta.copy(color = Ink.faint))
         content()
     }
 }
@@ -2766,7 +2774,7 @@ private fun Editor(profile: Profile?, canCancel: Boolean, onSave: (String, Strin
             Text(if (profile == null) "Add a profile" else "Edit profile", Modifier.padding(top = 18.dp), style = Type.display)
             Text(if (profile == null) "Its own library, My List and resume points." else "Change the name, the face or the colour.", Modifier.padding(top = 4.dp, bottom = 18.dp), style = Type.meta, textAlign = TextAlign.Center)
             Field(name, { name = it.take(20) }, "Name", Modifier.fillMaxWidth())
-            Text("ICON", Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 10.dp), style = Type.overline)
+            Text("ICON", Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 4.dp), style = Type.overline)
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 EMOJI_ICONS.forEach { a ->
                     Tap({ icon = a }, Modifier.size(54.dp), RoundedCornerShape(8.dp)) {
@@ -2788,7 +2796,7 @@ private fun Editor(profile: Profile?, canCancel: Boolean, onSave: (String, Strin
                 }
             }
             if (failed) Text("Couldn't load that picture.", Modifier.fillMaxWidth().padding(top = 8.dp), style = Type.meta.copy(color = Ink.danger))
-            Text("COLOUR", Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp), style = Type.overline)
+            Text("COLOUR", Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 4.dp), style = Type.overline)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 COLOURS.forEach { c ->
                     Tap({ colour = c }, Modifier.size(40.dp), CircleShape) {
@@ -2796,7 +2804,7 @@ private fun Editor(profile: Profile?, canCancel: Boolean, onSave: (String, Strin
                     }
                 }
             }
-            Text("KIDS", Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp), style = Type.overline)
+            Text("KIDS", Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 4.dp), style = Type.overline)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("Kids profile", kids, onClick = { kids = true }, icon = if (kids) L.drawable.lucide_ic_check else null)
                 Chip("Everything", !kids, onClick = { kids = false })

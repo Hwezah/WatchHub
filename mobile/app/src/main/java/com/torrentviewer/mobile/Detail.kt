@@ -674,7 +674,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                 var activeDeferred: Deferred<List<Hit>>? = null
 
                 fun allDirectsFrom(raw: List<Hit>): List<Hit> =
-                    orderDirects(com.torrentviewer.core.streamOrder(raw.filter { !it.external && !deadTorrent(it) && !placeholderStream(it) && it.direct }, streamAim()))
+                    orderDirects(com.torrentviewer.core.streamOrder(raw.filter { !it.external && !deadTorrent(it) && !placeholderStream(it) && it.direct && it.uri.startsWith("http", ignoreCase = true) }, streamAim()))
 
                 fun launchInlineCandidate(candidate: Hit, knownPool: List<Hit>, allLine: List<Hit>) {
                     if (myToken != inlinePlayToken) return
@@ -761,12 +761,16 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                 var pickedLine = if (cachedHits.isNotEmpty()) playLine(cachedHits) else emptyList()
                 var directQueue = allDirectsFrom(cachedHits)
 
+                // Always run the source seeker in the background (same as tapping the Sources icon),
+                // even when cached hits exist, so stale cached links can seamlessly fall back to live results.
+                val deferred = findSources(ep)
+                activeDeferred = deferred
+
                 if (directQueue.isEmpty()) {
-                    val deferred = findSources(ep)
-                    activeDeferred = deferred
                     // Race incoming partial hits: play as soon as a direct stream arrives (brief 300ms grace for preferred res).
                     val startedAt = System.currentTimeMillis()
                     while (!deferred.isCompleted) {
+                        if (myToken != inlinePlayToken) return@launch
                         val partial = hits.orEmpty()
                         if (partial.isNotEmpty()) {
                             val candLine = playLine(partial)
@@ -805,6 +809,13 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                     playFrom(line, episodeTag(ep.season, ep.episode), ep)
                 } else {
                     watch.notes.tryEmit(noneToStream(line, episodeTag(ep.season, ep.episode)))
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                if (myToken == inlinePlayToken) {
+                    activeInlineItem = null
+                    watch.notes.tryEmit(e.message?.takeIf { it.isNotBlank() } ?: "Couldn't load a stream for ${episodeTag(ep.season, ep.episode)}.")
                 }
             } finally {
                 if (inlineLoadingEp == key) inlineLoadingEp = null
@@ -1032,7 +1043,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
             } else if (title.isSeries && seasons.isNotEmpty()) {
                 item(key = "seasons") {
                     // A little room under the pills before the episodes, a notch smaller than the gap above them (the owner's ask).
-                    Column(Modifier.padding(top = 22.dp, bottom = 8.dp)) {
+                    Column(Modifier.padding(top = 22.dp, bottom = 0.dp)) {
                         // The heading, with the season's download at the far end of the same line.
                         // A little room under the heading before the season pills (the owner's ask).
                         Row(Modifier.fillMaxWidth().padding(start = EDGE, end = EDGE - 4.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
