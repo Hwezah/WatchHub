@@ -159,6 +159,7 @@ fun Tap(
     longClickLabel: String? = null,
     content: @Composable BoxScope.(pressed: Boolean) -> Unit,
 ) {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val s by animateFloatAsState(if (pressed) 0.96f else 1f, tween(120), label = "press")
@@ -169,7 +170,21 @@ fun Tap(
                 scaleY = s
             }
             .clip(shape)
-            .combinedClickable(source, indication = null, onLongClickLabel = longClickLabel, onLongClick = onLongClick, onClick = onClick),
+            .combinedClickable(
+                source,
+                indication = null,
+                onLongClickLabel = longClickLabel,
+                onLongClick = onLongClick?.let { long ->
+                    {
+                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                        long()
+                    }
+                },
+                onClick = {
+                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                    onClick()
+                },
+            ),
         propagateMinConstraints = true,
     ) { content(pressed) }
 }

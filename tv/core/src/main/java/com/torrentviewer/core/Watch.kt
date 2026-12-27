@@ -155,7 +155,7 @@ class Watch(val engine: TorrentStream) {
      * Matches by title + episode instead of the initial URI, so it still upgrades cleanly even
      * if [tryNext] already rotated onto a different fallback mirror while addons were loading.
      */
-    fun upgradeIfBetter(titleImdb: String, episodeId: String?, better: Hit, allHits: List<Hit>, target: String) {
+    fun upgradeIfBetter(titleImdb: String, episodeId: String?, better: Hit, allHits: List<Hit>, target: String, emitNote: Boolean = true) {
         val from = fallbackTitle ?: return
         if (from.imdb != titleImdb || fallbackEpisode?.id != episodeId) return
         sources = SourceList(from.imdb, fallbackEpisode?.id, allHits)
@@ -178,7 +178,7 @@ class Watch(val engine: TorrentStream) {
             currentHit = better
             notes.tryEmit("Switched to ${better.quality ?: "preferred"} (${better.addon.ifBlank { "better source" }})")
             open(better, from, fallbackTag, fallbackEpisode)
-        } else if (aim != null && curRes != aim) {
+        } else if (emitNote && aim != null && curRes != aim) {
             streamNote(cur, target)?.let { notes.tryEmit(it) }
         }
     }

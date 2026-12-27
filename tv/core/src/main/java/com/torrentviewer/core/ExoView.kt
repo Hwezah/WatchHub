@@ -61,7 +61,7 @@ class ExoView(context: Context) : Video(context) {
 
     private var source: String? = null
     private var startMs = 0L
-    private var cacheMs = 3000
+    private var cacheMs = 1000
 
     private var subDelayMs = 0L
 
@@ -253,7 +253,7 @@ class ExoView(context: Context) : Video(context) {
     }
 
     private val http = DefaultHttpDataSource.Factory()
-        .setConnectTimeoutMs(6_000)
+        .setConnectTimeoutMs(4_000)
         // A read waits on a torrent piece that has not arrived; the default 8 s ended the film.
         .setReadTimeoutMs(120_000)
 
@@ -264,7 +264,7 @@ class ExoView(context: Context) : Video(context) {
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setEnableDecoderFallback(true)
         val load = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(15_000, 30_000, cacheMs, cacheMs)
+            .setBufferDurationsMs(15_000, 30_000, cacheMs, (cacheMs * 2).coerceAtLeast(2_000))
             // ponytail: fixed 64 MB (~6 s of 4K) — the default 128 MB is a lot of heap on a weak TV; tune if 4K rebuffers.
             .setTargetBufferBytes(64 * 1024 * 1024)
             .build()

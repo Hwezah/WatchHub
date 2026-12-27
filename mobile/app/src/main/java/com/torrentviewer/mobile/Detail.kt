@@ -622,13 +622,16 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         if (mine != ticket) return@withPlugins
                         val ordered = com.torrentviewer.core.MirrorHealth.sortByHealth(partial)
                         hits = ordered
-                        // Launch immediately on the very first playable link — zero wait timer.
-                        if (startedHit == null) {
-                            val line = playLine(ordered)
-                            val first = line.firstOrNull()
-                            if (first != null) {
+                        // Launch immediately on the very first playable link, and upgrade live as
+                        // better/lower-res matches arrive — don't wait for the slowest addon to time out.
+                        val line = playLine(ordered)
+                        val first = line.firstOrNull()
+                        if (first != null) {
+                            if (startedHit == null) {
                                 startedHit = first
                                 playFrom(line, tag, ep, silentNote = true)
+                            } else {
+                                watch.upgradeIfBetter(title.imdb, ep?.id, first, ordered, streamAim(), emitNote = false)
                             }
                         }
                     },

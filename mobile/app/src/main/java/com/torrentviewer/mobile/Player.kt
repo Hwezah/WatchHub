@@ -215,7 +215,7 @@ private const val HOLD_MS = 450L
 /** A second tap inside this is a double tap, so a single one waits it out. */
 private const val DOUBLE_TAP_MS = 220L
 /** libVLC's own buffer by bitrate; three seconds rides out a torrent's bursts. */
-private fun cacheMsFor(bytesPerSecond: Double) = if (bytesPerSecond > 4_000_000) 6000 else 3000
+private fun cacheMsFor(bytesPerSecond: Double) = if (bytesPerSecond > 4_000_000) 1500 else 800
 /** Seeks further than this also aim the torrent at the target before the player asks for it. */
 private const val AIM_SECONDS = 30.0
 /** A stream that ends this far from its runtime gave up; reopen it, at most this many times. */
