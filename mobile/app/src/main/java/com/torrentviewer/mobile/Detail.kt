@@ -899,9 +899,25 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                 // "Play S1:E1" button is gone from the portrait phone.
                 val heroPlay = isPortraitPhone() && !inResume && (!title.isSeries || upNext != null)
                 val playFilm: () -> Unit = {
-                    savedFilm?.let { playSaved(it) }
-                        ?: playLine(shown).takeIf { it.isNotEmpty() }?.let { playFrom(it) }
-                        ?: watch.notes.tryEmit(if (busy) "Still finding sources…" else noneToStream(shown, title.title))
+                    savedFilm?.let { playSaved(it) } ?: run {
+                        val readyNow = hits.orEmpty()
+                        if (readyNow.isNotEmpty()) {
+                            val line = playLine(readyNow)
+                            if (line.isNotEmpty()) playFrom(line)
+                            else watch.notes.tryEmit(noneToStream(readyNow, title.title))
+                        } else if (busy) {
+                            watch.notes.tryEmit("Still finding sources…")
+                        } else {
+                            scope.launch {
+                                val waitMs = com.torrentviewer.core.SettingsStore.value.value.streamWaitSeconds.coerceIn(3, 120) * 1000L
+                                val d = findSources(null)
+                                val ready = kotlinx.coroutines.withTimeoutOrNull(waitMs) { d.await() } ?: hits.orEmpty()
+                                val line = playLine(ready)
+                                if (line.isNotEmpty()) playFrom(line)
+                                else watch.notes.tryEmit(noneToStream(ready, title.title))
+                            }
+                        }
+                    }
                 }
                 // What the big poster play does: a show starts its next (or first) episode; a film plays its sources.
                 val heroPlayAction: () -> Unit = { if (title.isSeries) upNext?.let { playEpisode(it) } else playFilm() }

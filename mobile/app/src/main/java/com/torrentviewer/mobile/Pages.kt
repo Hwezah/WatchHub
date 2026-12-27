@@ -421,23 +421,26 @@ fun SearchScreen(watch: Watch, onOpen: (Title) -> Unit) {
         }
         // Recent searches, only while browsing (they'd be noise over results).
         if (browsing && recents.isNotEmpty()) item(key = "recents") {
-            Column(Modifier.padding(horizontal = EDGE)) {
-                Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(horizontal = EDGE).padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Recent searches", Modifier.weight(1f), style = Type.title.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold))
                     Tap({ recents = Searches.clear() }, shape = PILL) { Text("Clear", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = Type.meta) }
                 }
-                // Compact wrapped chips, flat left edge and fully rounded right edge, centered per row.
-                val recentShape = RoundedCornerShape(topStart = 0.dp, bottomStart = 0.dp, topEnd = 50.dp, bottomEnd = 50.dp)
+                // Edge chips sit flush against the left/right container walls with flat outer edges and rounded inner edges;
+                // middle chips (and single-item rows) are full pills centered between them.
+                val leftEdgeShape = RoundedCornerShape(topStart = 0.dp, bottomStart = 0.dp, topEnd = 50.dp, bottomEnd = 50.dp)
+                val rightEdgeShape = RoundedCornerShape(topStart = 50.dp, bottomStart = 50.dp, topEnd = 0.dp, bottomEnd = 0.dp)
+                val fullPillShape = RoundedCornerShape(50.dp)
                 androidx.compose.ui.layout.Layout(
                     modifier = Modifier.fillMaxWidth(),
                     content = {
                         recents.forEach { r ->
-                            Tap({ query = r }, shape = recentShape) { pressed ->
+                            Tap({ query = r }, shape = RoundedCornerShape(0.dp)) { pressed ->
                                 Row(
                                     Modifier
                                         .background(if (pressed) Ink.text.copy(alpha = 0.18f) else QUIET_FILL)
                                         .height(44.dp)
-                                        .padding(start = 10.dp, end = 14.dp),
+                                        .padding(horizontal = 14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Lc(L.drawable.lucide_ic_history, tint = Ink.muted, size = 16.dp)
@@ -478,12 +481,52 @@ fun SearchScreen(watch: Watch, onOpen: (Title) -> Unit) {
                     layout(maxW, totalH) {
                         var y = 0
                         for (row in rows) {
-                            val rowW = row.sumOf { it.width } + hGap * (row.size - 1)
-                            var x = ((maxW - rowW) / 2).coerceAtLeast(0)
                             val rowH = row.maxOfOrNull { it.height } ?: 0
-                            for (pl in row) {
-                                pl.placeRelative(x, y)
-                                x += pl.width + hGap
+                            when (row.size) {
+                                1 -> {
+                                    val pl = row[0]
+                                    val x = ((maxW - pl.width) / 2).coerceAtLeast(0)
+                                    pl.placeRelativeWithLayer(x, y) {
+                                        shape = fullPillShape
+                                        clip = true
+                                    }
+                                }
+                                2 -> {
+                                    val left = row[0]
+                                    val right = row[1]
+                                    left.placeRelativeWithLayer(0, y) {
+                                        shape = leftEdgeShape
+                                        clip = true
+                                    }
+                                    right.placeRelativeWithLayer((maxW - right.width).coerceAtLeast(0), y) {
+                                        shape = rightEdgeShape
+                                        clip = true
+                                    }
+                                }
+                                else -> {
+                                    val left = row.first()
+                                    val right = row.last()
+                                    val middles = row.subList(1, row.lastIndex)
+                                    left.placeRelativeWithLayer(0, y) {
+                                        shape = leftEdgeShape
+                                        clip = true
+                                    }
+                                    right.placeRelativeWithLayer((maxW - right.width).coerceAtLeast(0), y) {
+                                        shape = rightEdgeShape
+                                        clip = true
+                                    }
+                                    val innerStart = left.width + hGap
+                                    val innerEnd = maxW - right.width - hGap
+                                    val midTotalW = middles.sumOf { it.width } + hGap * (middles.size - 1)
+                                    var mx = (innerStart + (innerEnd - innerStart - midTotalW) / 2).coerceAtLeast(innerStart)
+                                    for (pl in middles) {
+                                        pl.placeRelativeWithLayer(mx, y) {
+                                            shape = fullPillShape
+                                            clip = true
+                                        }
+                                        mx += pl.width + hGap
+                                    }
+                                }
                             }
                             y += rowH + vGap
                         }
@@ -672,14 +715,14 @@ fun LibraryScreen(watch: Watch, me: Profile, onOpen: (Title) -> Unit, onDownload
             when (LibrarySection.entries[page]) {
                 LibrarySection.DOWNLOADS -> {
                     if (FilesLock.needed()) {
-                        Box(Modifier.fillMaxSize().tapToUnlock(Tab.LIBRARY), contentAlignment = Alignment.Center) { LockPrompt("Downloads are locked.") }
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LockPrompt("Downloads are locked.", Modifier.tapToUnlock(Tab.LIBRARY).padding(24.dp)) }
                     } else {
                         DownloadsScreen(watch, onBack = null, showHeader = false, mode = DownloadsTabMode.ACTIVE)
                     }
                 }
                 LibrarySection.ON_PHONE -> {
                     if (FilesLock.needed()) {
-                        Box(Modifier.fillMaxSize().tapToUnlock(Tab.LIBRARY), contentAlignment = Alignment.Center) { LockPrompt("Saved files are locked.") }
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LockPrompt("Saved files are locked.", Modifier.tapToUnlock(Tab.LIBRARY).padding(24.dp)) }
                     } else {
                         DownloadsScreen(watch, onBack = null, showHeader = false, mode = DownloadsTabMode.ON_PHONE)
                     }

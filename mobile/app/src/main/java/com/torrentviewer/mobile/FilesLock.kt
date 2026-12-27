@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.clickable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -452,7 +453,10 @@ fun LockedPage(tab: Tab, what: String) {
     // Opaque over the page under it; [tapToUnlock] both opens the pad and swallows the gesture, so nothing of the locked
     // page shows or answers (the separate blanket-consume that used to do this ate the taps before they could unlock).
     Box(
-        Modifier.fillMaxSize().background(Ink.bg).tapToUnlock(tab),
+        Modifier
+            .fillMaxSize()
+            .background(Ink.bg)
+            .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {},
         contentAlignment = Alignment.Center,
-    ) { LockPrompt("$what is locked.") }
+    ) { LockPrompt("$what is locked.", Modifier.tapToUnlock(tab).padding(24.dp)) }
 }
