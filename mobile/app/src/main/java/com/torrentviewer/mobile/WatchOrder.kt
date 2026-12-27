@@ -342,7 +342,7 @@ private fun OrderTab(label: String, on: Boolean, onClick: () -> Unit, modifier: 
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Lc(L.drawable.lucide_ic_asterisk, Modifier.padding(end = 3.dp), tint = star, size = 20.dp)
+            Lc(L.drawable.lucide_ic_asterisk, tint = star, size = 20.dp)
             Text(
                 label,
                 style = Type.label.copy(

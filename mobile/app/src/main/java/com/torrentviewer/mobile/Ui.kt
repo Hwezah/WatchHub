@@ -757,7 +757,6 @@ fun BottomSheet(
                         // mirrors list marks its links — in place of the old vertical bar.
                         if (rail != null) {
                             Lc(L.drawable.lucide_ic_asterisk, Modifier.offset(x = (-6.8).dp), tint = rail, size = 28.dp)
-                            Spacer(Modifier.width(8.dp))
                         }
                         leading?.invoke()
                         // One line, never wrapped: a long title scrolls slowly across (the owner's choice). Alone in its row on
@@ -766,7 +765,7 @@ fun BottomSheet(
                         val tamed = trailing != null || rail != null
                         val alone = trailing == null && leading == null && rail == null && isPortraitPhone()
                         Text(
-                            title, Modifier.weight(1f).then(if (tamed) Modifier.padding(end = 16.dp) else Modifier.basicMarquee()),
+                            title, Modifier.weight(1f).then(if (rail != null) Modifier.offset(x = (-6.8).dp) else Modifier).then(if (tamed) Modifier.padding(end = 16.dp) else Modifier.basicMarquee()),
                             style = Type.title.copy(fontWeight = FontWeight.Bold), maxLines = 1,
                             overflow = if (tamed) TextOverflow.Ellipsis else TextOverflow.Clip,
                             textAlign = if (alone) TextAlign.Center else TextAlign.Start,

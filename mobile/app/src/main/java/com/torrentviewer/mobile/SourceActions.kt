@@ -236,7 +236,7 @@ fun SourceActions(
                             Lc(L.drawable.lucide_ic_asterisk, Modifier.offset(x = (-3.9).dp), tint = Ink.download, size = 16.dp)
                             Text(
                                 com.torrentviewer.core.subtitleLanguage(sub.language) + sub.release.ifEmpty { sub.name }.takeIf { it.isNotBlank() }?.let { "  ·  $it" }.orEmpty(),
-                                Modifier.weight(1f).padding(start = 12.dp), style = Type.body.copy(color = if (on) Ink.text else Ink.muted), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                Modifier.weight(1f), style = Type.body.copy(color = if (on) Ink.text else Ink.muted), maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                             // A circle that fills when ticked, as a torrent's files are chosen.
                             Lc(if (on) L.drawable.lucide_ic_circle_check else L.drawable.lucide_ic_circle, tint = if (on) Ink.download else Ink.faint, size = 20.dp)
@@ -428,7 +428,7 @@ fun DownloadChoice(
                 // downloaded ending at the right. The asterisk travels with the name, so the pair stays together however
                 // short the name is; a long one still marquees inside whatever room is left.
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                    Lc(L.drawable.lucide_ic_asterisk, Modifier.padding(start = 12.dp, end = 4.dp), tint = Ink.download, size = 16.dp)
+                    Lc(L.drawable.lucide_ic_asterisk, Modifier.padding(start = 12.dp), tint = Ink.download, size = 16.dp)
                     Text(
                         detail, Modifier.weight(1f, fill = false).basicMarquee(), maxLines = 1,
                         style = Type.meta.copy(color = Ink.download, fontWeight = FontWeight.SemiBold),
