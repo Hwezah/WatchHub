@@ -1151,6 +1151,21 @@ private fun Player(watch: Watch, sleepState: MutableState<Int>, sleepEndsState: 
             }
         }
 
+        // Quick +85s skip fallback when IntroDB has no timestamps for an episode.
+        AnimatedVisibility(
+            !skipIntro && intro == null && episode != null && at in 0L..5 * 60_000L && controls && !offerNext && !locked && panel == null,
+            Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing).padding(end = 20.dp, bottom = 120.dp),
+            enter = fadeIn() + slideInHorizontally { it / 3 },
+            exit = fadeOut(),
+        ) {
+            Tap({ seekTo(at + 85_000L) }, shape = RoundedCornerShape(5.dp)) {
+                Row(Modifier.background(Color.Black.copy(alpha = 0.72f)).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Lc(L.drawable.lucide_ic_chevrons_right, tint = Color.White, size = 18.dp)
+                    Text("  +85s", style = Type.label.copy(color = Color.White, fontWeight = FontWeight.Bold))
+                }
+            }
+        }
+
         // Locked: just the lock, in the corner; tapping it unlocks.
         AnimatedVisibility(locked && lockShown, Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp), enter = fadeIn(), exit = fadeOut()) {
             RoundIcon(L.drawable.lucide_ic_lock, {

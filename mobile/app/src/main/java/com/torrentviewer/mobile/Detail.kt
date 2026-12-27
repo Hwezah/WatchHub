@@ -1508,16 +1508,35 @@ Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
 
     if (reviews) {
         val links = reviewLinks(title)
-        val extraScores by produceState<Map<String, String>>(emptyMap(), title.imdb) {
-            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                ReviewScores.get(title)
+        var refreshTick by remember { mutableIntStateOf(0) }
+        var refreshing by remember { mutableStateOf(false) }
+        val extraScores by produceState<Map<String, String>>(emptyMap(), title.imdb, refreshTick) {
+            val forced = refreshTick > 0
+            if (forced) refreshing = true
+            try {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    ReviewScores.get(title, force = forced)
+                }
+            } finally {
+                refreshing = false
             }
         }
         val scores = buildMap {
             title.rating?.trim()?.takeIf { it.isNotEmpty() && it.toDoubleOrNull()?.let { n -> n > 0 } != false }?.let { put("IMDb", it) }
             putAll(extraScores)
         }
-        BottomSheet("Reviews of ${title.title}", onDismiss = { reviews = false }, tight = true) {
+        BottomSheet(
+            "Reviews of ${title.title}",
+            onDismiss = { reviews = false },
+            trailing = {
+                Tap({ if (!refreshing) refreshTick++ }, shape = CircleShape) {
+                    Box(Modifier.padding(6.dp), contentAlignment = Alignment.Center) {
+                        ReloadArrow(refreshing, Ink.accent, 18.dp)
+                    }
+                }
+            },
+            tight = true,
+        ) {
             links.forEach { (label, url) ->
                 val iconUrl = "https://www.google.com/s2/favicons?sz=64&domain=${android.net.Uri.parse(url).host}"
                 val score = scores[label]
@@ -2648,9 +2667,9 @@ private object ReviewScores {
         return out
     }
 
-    fun get(title: Title): Map<String, String> = runCatching {
+    fun get(title: Title, force: Boolean = false): Map<String, String> = runCatching {
         val key = "$PREFIX${title.imdb}"
-        val cached = com.torrentviewer.core.Kv.cached(key)?.let { raw ->
+        val cached = if (force) emptyMap() else com.torrentviewer.core.Kv.cached(key)?.let { raw ->
             val o = org.json.JSONObject(raw)
             buildMap {
                 o.optString("rt").takeIf { it.isNotBlank() }?.let { put("Rotten Tomatoes", it) }
@@ -2663,7 +2682,7 @@ private object ReviewScores {
         val needsPublic = !cached.containsKey("Rotten Tomatoes") ||
             !cached.containsKey("Metacritic") ||
             (!title.isSeries && !cached.containsKey("Letterboxd"))
-        if (cached.isNotEmpty() && !needsPublic && cached.containsKey("IMDb")) return cached
+        if (!force && cached.isNotEmpty() && !needsPublic && cached.containsKey("IMDb")) return cached
 
         val out = cached.toMutableMap()
         val apiKey = com.torrentviewer.core.Secrets.mdblist.value.trim()
@@ -2680,7 +2699,7 @@ private object ReviewScores {
                 if (!out.containsKey(k)) out[k] = v
             }
         }
-        if (out.size > cached.size) {
+        if (out.isNotEmpty() && (force || out.size > cached.size)) {
             val saved = org.json.JSONObject()
             out["Rotten Tomatoes"]?.let { saved.put("rt", it) }
             out["Metacritic"]?.let { saved.put("mc", it) }

@@ -741,6 +741,60 @@ suspend fun searchEpisode(title: Title, season: Int, episode: Int, onHits: OnHit
  * The answer as soon as it is good enough to act on: [PLAY_GRACE_MS] after the first
  * rows land, or when the search ends if sooner. [onHits] keeps hearing every update.
  */
+/**
+ * Tracks mirrors/addons that repeatedly fail or time out during playback/resolution.
+ * After 2 consecutive failures a source enters a 10-minute cooldown and sorts behind healthy sources.
+ */
+object MirrorHealth {
+    private const val FAIL_THRESHOLD = 2
+    private const val COOLDOWN_MS = 10 * 60_000L
+    private val failures = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private val cooldownUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    private fun keyFor(hit: Hit): String {
+        val addon = hit.addon.trim().lowercase()
+        if (addon.isNotEmpty()) return addon
+        return runCatching { java.net.URI(hit.link).host?.lowercase().orEmpty() }.getOrDefault("")
+    }
+
+    fun recordFailure(sourceKey: String) {
+        val k = sourceKey.trim().lowercase()
+        if (k.isEmpty()) return
+        val count = (failures[k] ?: 0) + 1
+        failures[k] = count
+        if (count >= FAIL_THRESHOLD) cooldownUntil[k] = System.currentTimeMillis() + COOLDOWN_MS
+    }
+
+    fun recordFailure(hit: Hit) = recordFailure(keyFor(hit))
+
+    fun recordSuccess(sourceKey: String) {
+        val k = sourceKey.trim().lowercase()
+        if (k.isEmpty()) return
+        failures.remove(k)
+        cooldownUntil.remove(k)
+    }
+
+    fun recordSuccess(hit: Hit) = recordSuccess(keyFor(hit))
+
+    fun isCoolingDown(sourceKey: String): Boolean {
+        val k = sourceKey.trim().lowercase()
+        if (k.isEmpty()) return false
+        val until = cooldownUntil[k] ?: return false
+        if (System.currentTimeMillis() < until) return true
+        cooldownUntil.remove(k)
+        failures.remove(k)
+        return false
+    }
+
+    fun isCoolingDown(hit: Hit): Boolean = isCoolingDown(keyFor(hit))
+
+    fun sortByHealth(hits: List<Hit>): List<Hit> {
+        if (hits.size <= 1 || cooldownUntil.isEmpty()) return hits
+        val (healthy, cooling) = hits.partition { !isCoolingDown(it) }
+        return if (cooling.isEmpty()) hits else healthy + cooling
+    }
+}
+
 fun CoroutineScope.quickest(run: suspend (OnHits) -> List<Hit>, onHits: OnHits, graceMs: Long = PLAY_GRACE_MS): Deferred<List<Hit>> {
     val result = CompletableDeferred<List<Hit>>()
     var latest = emptyList<Hit>()
@@ -748,16 +802,17 @@ fun CoroutineScope.quickest(run: suspend (OnHits) -> List<Hit>, onHits: OnHits, 
         var timer: Job? = null
         val all = try {
             run { hits ->
-                latest = hits
-                onHits(hits)
-                if (hits.isNotEmpty() && timer == null) timer = launch { delay(graceMs); result.complete(latest) }
+                val ordered = MirrorHealth.sortByHealth(hits)
+                latest = ordered
+                onHits(ordered)
+                if (ordered.isNotEmpty() && timer == null) timer = launch { delay(graceMs); result.complete(latest) }
             }
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             latest
         }
         timer?.cancel()
-        result.complete(all)
+        result.complete(MirrorHealth.sortByHealth(all))
     }
     return result
 }
