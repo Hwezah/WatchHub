@@ -181,8 +181,8 @@ fun BrowserScreen(watch: Watch? = null) {
             }
             // A thin loading strip flush under the bar: the page's progress in the accent on a faint white track, so
             // there's always a clear sign a page is still coming (the owner's ask). A sliver stays until it's done.
-            if (Browser.loading) Box(Modifier.fillMaxWidth().padding(horizontal = EDGE + 14.dp).height(3.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.14f))) {
-                Box(Modifier.fillMaxWidth((Browser.progress / 100f).coerceIn(0.04f, 1f)).height(3.dp).background(Ink.accent))
+            if (Browser.loading) Box(Modifier.fillMaxWidth().height(1.5.dp).background(Color.White.copy(alpha = 0.14f))) {
+                Box(Modifier.fillMaxWidth((Browser.progress / 100f).coerceIn(0.04f, 1f)).height(1.5.dp).background(Ink.accent))
             }
             // A jump to another site was stopped: say where, with a way through.
             Browser.tab.stopped?.let { to ->

@@ -898,6 +898,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                 // for a show too — a show's plays its next episode (the first when nothing's been watched), so the old
                 // "Play S1:E1" button is gone from the portrait phone.
                 val heroPlay = isPortraitPhone() && !inResume && (!title.isSeries || upNext != null)
+                var heroLoading by remember(title.imdb) { mutableStateOf(false) }
                 val playFilm: () -> Unit = {
                     savedFilm?.let { playSaved(it) } ?: run {
                         val readyNow = hits.orEmpty()
@@ -905,22 +906,35 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                             val line = playLine(readyNow)
                             if (line.isNotEmpty()) playFrom(line)
                             else watch.notes.tryEmit(noneToStream(readyNow, title.title))
-                        } else if (busy) {
+                        } else if (busy || heroLoading) {
                             watch.notes.tryEmit("Still finding sources…")
                         } else {
+                            heroLoading = true
                             scope.launch {
-                                val waitMs = com.torrentviewer.core.SettingsStore.value.value.streamWaitSeconds.coerceIn(3, 120) * 1000L
-                                val d = findSources(null)
-                                val ready = kotlinx.coroutines.withTimeoutOrNull(waitMs) { d.await() } ?: hits.orEmpty()
-                                val line = playLine(ready)
-                                if (line.isNotEmpty()) playFrom(line)
-                                else watch.notes.tryEmit(noneToStream(ready, title.title))
+                                try {
+                                    val waitMs = com.torrentviewer.core.SettingsStore.value.value.streamWaitSeconds.coerceIn(3, 120) * 1000L
+                                    val d = findSources(null)
+                                    val ready = kotlinx.coroutines.withTimeoutOrNull(waitMs) { d.await() } ?: hits.orEmpty()
+                                    val line = playLine(ready)
+                                    if (line.isNotEmpty()) playFrom(line)
+                                    else watch.notes.tryEmit(noneToStream(ready, title.title))
+                                } finally {
+                                    heroLoading = false
+                                }
                             }
                         }
                     }
                 }
                 // What the big poster play does: a show starts its next (or first) episode; a film plays its sources.
-                val heroPlayAction: () -> Unit = { if (title.isSeries) upNext?.let { playEpisode(it) } else playFilm() }
+                val heroPlayAction: () -> Unit = {
+                    if (title.isSeries) {
+                        upNext?.let { ep ->
+                            heroLoading = true
+                            val job = playEpisode(ep)
+                            job.invokeOnCompletion { heroLoading = false }
+                        }
+                    } else playFilm()
+                }
                 /** The certificate and Watched marks, centred on an upright phone, from the start elsewhere. */
                 val badges: @Composable (Modifier) -> Unit = { m ->
                     if (seenIt || certificate != null) Row(
@@ -943,7 +957,12 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         Box(Modifier.fillMaxWidth().aspectRatio(0.80f).onGloballyPositioned { heroPx = it.size.height }) {
                             art?.let { Artwork(it, title.title, Modifier.fillMaxSize(), fill = false) }
                             TitleMark(title, Modifier.align(Alignment.BottomCenter).padding(horizontal = EDGE, vertical = 16.dp).widthIn(max = 280.dp), maxHeight = 84.dp, style = Type.display.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), centred = true)
-                            if (heroPlay) Tap(heroPlayAction, Modifier.align(Alignment.Center), shape = CircleShape) { Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Color.White, size = 112.dp) }
+                            if (heroPlay) Tap(heroPlayAction, Modifier.align(Alignment.Center), shape = CircleShape) {
+                                Box(Modifier.size(136.dp), contentAlignment = Alignment.Center) {
+                                    if (heroLoading) Spinner(size = 56.dp)
+                                    else Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Color.White, size = 112.dp)
+                                }
+                            }
                         }
                         // The facts and certificate on the page, under the picture's edge, not over the picture (the owner's choice).
                         Facts(title.copy(genres = title.genres.take(2)), Modifier.padding(start = EDGE, end = EDGE, top = 14.dp), centred = isPortraitPhone(), release = release)
@@ -954,7 +973,12 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         art?.let { Artwork(it, title.title, Modifier.fillMaxSize().heroShade(0.6f), fill = false) }
                         // Centred under the art, which is cropped from its centre.
                         TitleMark(title, Modifier.align(Alignment.BottomCenter).padding(horizontal = EDGE, vertical = 16.dp).widthIn(max = 280.dp), maxHeight = 84.dp, style = Type.display.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), centred = true)
-                        if (heroPlay) Tap(heroPlayAction, Modifier.align(Alignment.Center), shape = CircleShape) { Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Color.White, size = 112.dp) }
+                        if (heroPlay) Tap(heroPlayAction, Modifier.align(Alignment.Center), shape = CircleShape) {
+                                Box(Modifier.size(136.dp), contentAlignment = Alignment.Center) {
+                                    if (heroLoading) Spinner(size = 56.dp)
+                                    else Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Color.White, size = 112.dp)
+                                }
+                            }
                     }
                 }
                 Column(

@@ -246,24 +246,17 @@ fun CatalogScreen(shelf: Shelf, onOpen: (Title) -> Unit, onBack: () -> Unit) {
             }
     }
     val swipeModifier = if (kinds != null) {
-        Modifier.pointerInput(tab) {
-            var dragged = 0f
-            detectHorizontalDragGestures(
-                onDragStart = { dragged = 0f },
-                onHorizontalDrag = { _, dragAmount -> dragged += dragAmount },
-                onDragEnd = {
-                    if (dragged < -90f && tab != "tv") tab = "tv"
-                    else if (dragged > 90f && tab != "movie") tab = "movie"
-                    dragged = 0f
-                },
-            )
-        }
+        Modifier.horizontalTabSwipe(
+            key = tab,
+            onSwipeLeft = { if (tab != "tv") tab = "tv" },
+            onSwipeRight = { if (tab != "movie") tab = "movie" },
+        )
     } else Modifier
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().then(swipeModifier)) {
         LazyVerticalGrid(
             POSTER,
             state = grid,
-            modifier = Modifier.fillMaxSize().then(swipeModifier),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = EDGE, end = EDGE, bottom = NAV_CLEARANCE),
             horizontalArrangement = Arrangement.spacedBy(CARD_GAP),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -625,6 +618,31 @@ private fun LibraryTabs(on: LibrarySection, running: Boolean, onPick: (LibrarySe
  * a red dot beside the one at [dotAt]. The Library's Wishlist / Downloads, a genre's Movies / Shows.
  */
 @Composable
+private fun Modifier.horizontalTabSwipe(
+    key: Any?,
+    onSwipeLeft: () -> Unit,
+    onSwipeRight: () -> Unit,
+): Modifier = this.pointerInput(key) {
+    val threshold = 56.dp.toPx()
+    androidx.compose.foundation.gestures.awaitEachGesture {
+        val down = androidx.compose.foundation.gestures.awaitFirstDown(requireUnconsumed = false)
+        var last = down.position
+        while (true) {
+            val event = awaitPointerEvent()
+            val ch = event.changes.firstOrNull { it.id == down.id } ?: break
+            last = ch.position
+            if (!ch.pressed) {
+                val dx = last.x - down.x
+                val dy = last.y - down.y
+                if (kotlin.math.abs(dx) > threshold && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.4f) {
+                    if (dx < 0f) onSwipeLeft() else onSwipeRight()
+                }
+                break
+            }
+        }
+    }
+}
+
 fun TextTabs(labels: List<String>, chosen: Int, dotAt: Int? = null, underline: Boolean = true, busyAt: Int? = null, ends: Boolean = false, bottomPadding: androidx.compose.ui.unit.Dp = 16.dp, onPick: (Int) -> Unit) {
     // [ends]: the first at the left edge and the last at the right, rather than spread evenly.
     Row(Modifier.fillMaxWidth().padding(bottom = bottomPadding), horizontalArrangement = if (ends) Arrangement.SpaceBetween else Arrangement.SpaceEvenly) {
@@ -2409,7 +2427,19 @@ fun AddonsScreen(watch: Watch, onBack: (() -> Unit)? = null) {
     }
     // Stremio addons, or CloudStream plugins: two kinds of source, one tab.
     var plugins by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = EDGE).padding(bottom = NAV_CLEARANCE)) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .horizontalTabSwipe(
+                key = plugins,
+                onSwipeLeft = { if (!plugins) plugins = true },
+                onSwipeRight = { if (plugins) plugins = false },
+            )
+            .verticalScroll(rememberScrollState())
+            .imePadding()
+            .padding(horizontal = EDGE)
+            .padding(bottom = NAV_CLEARANCE),
+    ) {
         // Reached from Settings now: a back arrow to return there (as a tab, on wide screens, it keeps the plain title).
         if (onBack != null) BackTitle("Addons", onBack, Modifier.statusBarsPadding().padding(top = 18.dp, bottom = 10.dp)) else Heading("Addons")
         // End to end: each the page's margin from its edge, the space between them.

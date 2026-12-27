@@ -89,13 +89,52 @@ object AdBlock {
      * containers, sticky ad bars. Specific names only, so a site's own "ad"-something classes don't vanish.
      */
     const val HIDE_SCRIPT = """
-(function(){if(document.getElementById('wh-adhide'))return;var s=document.createElement('style');s.id='wh-adhide';
-s.textContent='ins.adsbygoogle,[id^="google_ads"],[id^="div-gpt-ad"],[data-ad-slot],[data-ad-client],iframe[src*="doubleclick"],iframe[src*="googlesyndication"],'+
-'iframe[id^="google_ads_iframe"],.adsbox,.ad-container,.ad-wrapper,.ad-banner,.ad-slot,.ad-unit,.advertisement,.advert,.sponsored-ad,'+
-'[class*="AdSlot"],[id*="ad-banner"],[id*="adbanner"],[class*="sticky-ad"],[class*="adsense"],[aria-label="Advertisement"],'+
+(function(){
+if(!document.getElementById('wh-adhide')){
+var s=document.createElement('style');s.id='wh-adhide';
+s.textContent='ins.adsbygoogle,[id^="google_ads"],[id^="div-gpt-ad"],[data-ad-slot],[data-ad-client],[data-ad-unit],'+
+'iframe[src*="doubleclick"],iframe[src*="googlesyndication"],iframe[id^="google_ads_iframe"],'+
+'.adsbox,.ad-container,.ad-wrapper,.ad-banner,.ad-slot,.ad-unit,.advertisement,.advert,.sponsored-ad,.ad-box,.ad_box,.ad-holder,.ad-space,.ad-placeholder,.ad-label,.ad-content,.ad-block,'+
+'[class*="AdSlot"],[class*="ad-box"],[class*="ad_box"],[class*="ad-holder"],[class*="ad-space"],[class*="ad-placeholder"],[class*="sticky-ad"],[class*="adsense"],'+
+'[id*="ad-banner"],[id*="adbanner"],[id*="ad-box"],[id*="ad_box"],[aria-label="Advertisement"],'+
 'div[id^="taboola"],div[class*="taboola"],div[id^="outbrain"],div[class*="OUTBRAIN"],.mgbox,[id^="mgid"],.popunder,.ad-overlay'+
-'{display:none!important;visibility:hidden!important;height:0!important;}';
-(document.head||document.documentElement).appendChild(s);})();
+'{display:none!important;visibility:hidden!important;height:0!important;min-height:0!important;margin:0!important;padding:0!important;}';
+(document.head||document.documentElement).appendChild(s);
+}
+if(window.__whAdShells)return;window.__whAdShells=1;
+var LABEL=/^(advertisement|sponsored|ads?|publicidad|anzeige)$/i;
+function hideEl(el){if(!el||el.nodeType!==1||el.__whHid)return;el.__whHid=1;el.style.setProperty('display','none','important');el.style.setProperty('min-height','0','important');el.style.setProperty('height','0','important');el.style.setProperty('margin','0','important');el.style.setProperty('padding','0','important');}
+function cleanShells(){
+try{
+var nodes=document.querySelectorAll('div,span,p,section,aside,small');
+for(var i=0;i<nodes.length;i++){
+var el=nodes[i];
+if(el.__whHid||el.children.length>0)continue;
+var t=(el.textContent||'').trim();
+if(!t||t.length>18||!LABEL.test(t))continue;
+var box=el.parentElement;
+if(box&&box!==document.body&&box!==document.documentElement){
+var bt=(box.textContent||'').replace(LABEL,'').trim();
+if(bt.length<=2&&!box.querySelector('article,main,h1,h2,p a[href]:not([href*="doubleclick"])')){
+hideEl(box);continue;
+}
+}
+hideEl(el);
+}
+document.querySelectorAll('ins.adsbygoogle,[id^="div-gpt-ad"],[data-ad-slot]').forEach(function(ad){
+var p=ad.parentElement;
+if(p&&p!==document.body&&p!==document.documentElement){
+var pt=(p.textContent||'').replace(LABEL,'').trim();
+if(pt.length<=2&&!p.querySelector('article,main,h1,h2,p'))hideEl(p);
+}
+});
+}catch(e){}
+}
+cleanShells();
+setTimeout(cleanShells,600);
+setTimeout(cleanShells,1800);
+setTimeout(cleanShells,3500);
+})();
 """
 }
 
