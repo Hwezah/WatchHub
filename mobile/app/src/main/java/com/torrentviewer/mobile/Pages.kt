@@ -633,8 +633,8 @@ private fun Modifier.horizontalTabSwipe(
             val ch = event.changes.firstOrNull { it.id == down.id } ?: break
             last = ch.position
             if (!ch.pressed) {
-                val dx = last.x - down.x
-                val dy = last.y - down.y
+                val dx = last.x - down.position.x
+                val dy = last.y - down.position.y
                 if (kotlin.math.abs(dx) > threshold && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.4f) {
                     if (dx < 0f) onSwipeLeft() else onSwipeRight()
                 }
