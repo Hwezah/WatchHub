@@ -1161,7 +1161,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         Row(Modifier.fillMaxWidth().padding(start = EDGE, end = EDGE - 4.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                             // The same accent asterisk as Sources' heading, close to its word.
                             // A notch bigger asterisk, and the words a notch under full white (the owner's choice).
-                            Lc(L.drawable.lucide_ic_asterisk, Modifier.offset(x = (-4).dp).padding(end = 0.dp), tint = Ink.accent, size = 25.dp)
+                            Lc(L.drawable.lucide_ic_asterisk, Modifier.padding(end = 0.dp), tint = Ink.accent, size = 25.dp)
                             Column(Modifier.weight(1f)) {
                                 Text("Episodes", style = Type.title.copy(fontWeight = FontWeight.Bold, color = Ink.text.copy(alpha = 0.85f)))
                                 val lastDl = remember(savedFiles, savedEps, title.imdb) {
@@ -1720,7 +1720,7 @@ private fun LazyListScope.sources(
             // The heading, and at its far right a green reload: these links' tokens expire within minutes.
             if (heading) Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 // An accent asterisk before the word, as the mirrors list marks its links (the owner's choice).
-                Lc(L.drawable.lucide_ic_asterisk, Modifier.offset(x = (-3).dp).padding(end = 0.dp), tint = Ink.accent, size = 22.dp)
+                Lc(L.drawable.lucide_ic_asterisk, Modifier.padding(end = 0.dp), tint = Ink.accent, size = 22.dp)
                 Text("Sources", Modifier.weight(1f), style = Type.title.copy(fontWeight = FontWeight.Bold))
                 if (onLoad != null || onReload != null) {
                     val action: (() -> Unit)? = when {
@@ -2583,30 +2583,66 @@ private object ReviewScores {
         out
     }.getOrDefault(emptyMap())
 
-    private fun fromPublicPages(title: Title): Map<String, String> {
+    private fun letterboxdRating(html: String): String? {
+        jsonLdRating(html)?.let { return it }
+        val metaFwd = Regex(
+            """<meta[^>]*name\s*=\s*["']twitter:data2["'][^>]*content\s*=\s*["']([0-9.]+)\s+out\s+of\s+5""",
+            RegexOption.IGNORE_CASE,
+        ).find(html)?.groupValues?.getOrNull(1)
+        if (!metaFwd.isNullOrBlank() && metaFwd != "0") return metaFwd
+        val metaRev = Regex(
+            """<meta[^>]*content\s*=\s*["']([0-9.]+)\s+out\s+of\s+5["'][^>]*name\s*=\s*["']twitter:data2["']""",
+            RegexOption.IGNORE_CASE,
+        ).find(html)?.groupValues?.getOrNull(1)
+        if (!metaRev.isNullOrBlank() && metaRev != "0") return metaRev
+        return Regex(""""averageRating"\s*:\s*"?([0-9.]+)"?""")
+            .find(html)?.groupValues?.getOrNull(1)
+            ?.takeIf { it.isNotBlank() && it != "0" }
+    }
+
+    private fun fromPublicPages(title: Title, existing: Map<String, String>): Map<String, String> {
         val out = mutableMapOf<String, String>()
-        // Rotten Tomatoes JSON-LD
-        val rtKind = if (title.isSeries) "tv" else "m"
-        val rtSlug = slug(title.title, "_")
-        if (rtSlug.isNotEmpty()) {
-            fetchText("https://www.rottentomatoes.com/$rtKind/$rtSlug")?.let { html ->
-                jsonLdRating(html)?.let { out["Rotten Tomatoes"] = "$it%" }
+        val year = Regex("""\b(19|20)\d{2}\b""").find(title.year.orEmpty())?.value
+        // Rotten Tomatoes JSON-LD (try year-suffixed slug if the plain slug has no rating)
+        if (!existing.containsKey("Rotten Tomatoes")) {
+            val rtKind = if (title.isSeries) "tv" else "m"
+            val rtSlug = slug(title.title, "_")
+            if (rtSlug.isNotEmpty()) {
+                val candidates = listOfNotNull(
+                    "https://www.rottentomatoes.com/$rtKind/$rtSlug",
+                    year?.let { "https://www.rottentomatoes.com/$rtKind/${rtSlug}_$it" },
+                )
+                for (url in candidates) {
+                    val found = fetchText(url)?.let { jsonLdRating(it) }
+                    if (!found.isNullOrBlank()) {
+                        out["Rotten Tomatoes"] = "$found%"
+                        break
+                    }
+                }
             }
         }
-        // Metacritic JSON-LD
-        val mcKind = if (title.isSeries) "tv" else "movie"
-        val mcSlug = slug(title.title, "-")
-        if (mcSlug.isNotEmpty()) {
-            fetchText("https://www.metacritic.com/$mcKind/$mcSlug/")?.let { html ->
-                jsonLdRating(html)?.let { out["Metacritic"] = it }
+        // Metacritic JSON-LD (try year-suffixed slug if the plain slug has no rating)
+        if (!existing.containsKey("Metacritic")) {
+            val mcKind = if (title.isSeries) "tv" else "movie"
+            val mcSlug = slug(title.title, "-")
+            if (mcSlug.isNotEmpty()) {
+                val candidates = listOfNotNull(
+                    "https://www.metacritic.com/$mcKind/$mcSlug/",
+                    year?.let { "https://www.metacritic.com/$mcKind/$mcSlug-$it/" },
+                )
+                for (url in candidates) {
+                    val found = fetchText(url)?.let { jsonLdRating(it) }
+                    if (!found.isNullOrBlank()) {
+                        out["Metacritic"] = found
+                        break
+                    }
+                }
             }
         }
         // Letterboxd (films only) via IMDb ID redirect
-        if (!title.isSeries) {
+        if (!title.isSeries && !existing.containsKey("Letterboxd")) {
             fetchText("https://letterboxd.com/imdb/${title.imdb}")?.let { html ->
-                val rating = jsonLdRating(html)
-                    ?: Regex("""twitter:data2"\s+content="([0-9.]+)\s+out\s+of\s+5""").find(html)?.groupValues?.getOrNull(1)
-                rating?.takeIf { it.isNotBlank() && it != "0" }?.let { out["Letterboxd"] = it }
+                letterboxdRating(html)?.let { out["Letterboxd"] = it }
             }
         }
         return out
@@ -2614,20 +2650,37 @@ private object ReviewScores {
 
     fun get(title: Title): Map<String, String> = runCatching {
         val key = "$PREFIX${title.imdb}"
-        com.torrentviewer.core.Kv.cached(key)?.let { raw ->
+        val cached = com.torrentviewer.core.Kv.cached(key)?.let { raw ->
             val o = org.json.JSONObject(raw)
-            val cached = buildMap {
+            buildMap {
                 o.optString("rt").takeIf { it.isNotBlank() }?.let { put("Rotten Tomatoes", it) }
                 o.optString("mc").takeIf { it.isNotBlank() }?.let { put("Metacritic", it) }
                 o.optString("lb").takeIf { it.isNotBlank() }?.let { put("Letterboxd", it) }
                 o.optString("imdb").takeIf { it.isNotBlank() }?.let { put("IMDb", it) }
             }
-            if (cached.isNotEmpty()) return cached
-        }
+        }.orEmpty()
+
+        val needsPublic = !cached.containsKey("Rotten Tomatoes") ||
+            !cached.containsKey("Metacritic") ||
+            (!title.isSeries && !cached.containsKey("Letterboxd"))
+        if (cached.isNotEmpty() && !needsPublic && cached.containsKey("IMDb")) return cached
+
+        val out = cached.toMutableMap()
         val apiKey = com.torrentviewer.core.Secrets.mdblist.value.trim()
-        val out = (if (apiKey.isNotEmpty()) fromMdblist(title, apiKey) else emptyMap())
-            .ifEmpty { fromPublicPages(title) }
-        if (out.isNotEmpty()) {
+        if (apiKey.isNotEmpty()) {
+            for ((k, v) in fromMdblist(title, apiKey)) {
+                if (!out.containsKey(k)) out[k] = v
+            }
+        }
+        val stillNeedsPublic = !out.containsKey("Rotten Tomatoes") ||
+            !out.containsKey("Metacritic") ||
+            (!title.isSeries && !out.containsKey("Letterboxd"))
+        if (stillNeedsPublic) {
+            for ((k, v) in fromPublicPages(title, out)) {
+                if (!out.containsKey(k)) out[k] = v
+            }
+        }
+        if (out.size > cached.size) {
             val saved = org.json.JSONObject()
             out["Rotten Tomatoes"]?.let { saved.put("rt", it) }
             out["Metacritic"]?.let { saved.put("mc", it) }

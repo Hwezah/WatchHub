@@ -756,7 +756,7 @@ fun BottomSheet(
                         // A big accent asterisk before the title (the owner's choice for the sources sheets), as the
                         // mirrors list marks its links — in place of the old vertical bar.
                         if (rail != null) {
-                            Lc(L.drawable.lucide_ic_asterisk, Modifier.offset(x = (-4).dp), tint = rail, size = 28.dp)
+                            Lc(L.drawable.lucide_ic_asterisk, tint = rail, size = 28.dp)
                             Spacer(Modifier.width(8.dp))
                         }
                         leading?.invoke()
