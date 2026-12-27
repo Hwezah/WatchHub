@@ -38,6 +38,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.input.pointer.pointerInput
@@ -617,15 +619,14 @@ private fun LibraryTabs(on: LibrarySection, running: Boolean, onPick: (LibrarySe
  * Tabs as plain words spread across the width, the chosen one bright with a red line under it as wide as the word;
  * a red dot beside the one at [dotAt]. The Library's Wishlist / Downloads, a genre's Movies / Shows.
  */
-@Composable
 private fun Modifier.horizontalTabSwipe(
     key: Any?,
     onSwipeLeft: () -> Unit,
     onSwipeRight: () -> Unit,
 ): Modifier = this.pointerInput(key) {
     val threshold = 56.dp.toPx()
-    androidx.compose.foundation.gestures.awaitEachGesture {
-        val down = androidx.compose.foundation.gestures.awaitFirstDown(requireUnconsumed = false)
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
         var last = down.position
         while (true) {
             val event = awaitPointerEvent()
@@ -643,6 +644,7 @@ private fun Modifier.horizontalTabSwipe(
     }
 }
 
+@Composable
 fun TextTabs(labels: List<String>, chosen: Int, dotAt: Int? = null, underline: Boolean = true, busyAt: Int? = null, ends: Boolean = false, bottomPadding: androidx.compose.ui.unit.Dp = 16.dp, onPick: (Int) -> Unit) {
     // [ends]: the first at the left edge and the last at the right, rather than spread evenly.
     Row(Modifier.fillMaxWidth().padding(bottom = bottomPadding), horizontalArrangement = if (ends) Arrangement.SpaceBetween else Arrangement.SpaceEvenly) {
