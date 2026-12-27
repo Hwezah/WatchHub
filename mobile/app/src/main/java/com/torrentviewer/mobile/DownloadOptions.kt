@@ -385,7 +385,10 @@ fun AddLinkSheet(onDismiss: () -> Unit) {
                     val l = link.trim()
                     when {
                         l.startsWith("magnet:", true) -> {
-                            Downloads.add(DownloadJob(uri = l, title = "Torrent", titleName = null))
+                            val dn = runCatching {
+                                android.net.Uri.parse(l).getQueryParameter("dn")?.replace('+', ' ')?.trim()
+                            }.getOrNull()?.takeIf { it.isNotBlank() }
+                            Downloads.add(DownloadJob(uri = l, title = dn ?: "Torrent", titleName = null))
                             android.widget.Toast.makeText(context, "Downloading — see Downloads", android.widget.Toast.LENGTH_SHORT).show()
                             onDismiss()
                         }

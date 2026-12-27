@@ -433,9 +433,28 @@ fun LockPrompt(said: String, modifier: Modifier = Modifier) {
 fun Modifier.tapToUnlock(tab: Tab): Modifier = this.then(
     Modifier.pointerInput(Unit) {
         awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = true).also { it.consume() }
-            FilesLock.ask(tab) {}
-            do { val e = awaitPointerEvent(); e.changes.forEach { it.consume() } } while (e.changes.any { it.pressed })
+            val down = awaitFirstDown(requireUnconsumed = true)
+            val slop = viewConfiguration.touchSlop
+            var dragged = false
+            var cancelled = false
+            while (true) {
+                val e = awaitPointerEvent()
+                val ch = e.changes.firstOrNull { it.id == down.id } ?: break
+                if (ch.isConsumed) {
+                    cancelled = true
+                    break
+                }
+                if ((ch.position - down.position).getDistance() > slop) {
+                    dragged = true
+                }
+                if (!ch.pressed) {
+                    if (!dragged && !cancelled) {
+                        ch.consume()
+                        FilesLock.ask(tab) {}
+                    }
+                    break
+                }
+            }
         }
     },
 )

@@ -1882,6 +1882,14 @@ object Downloads {
                 // Added in order (the only flags the add takes); rarest-first unless asked.
                 applyOrder(job.uri, h)
                 synchronized(lock) { handles[job.uri] = h }
+                val metaName = runCatching { h.torrentFile()?.name()?.trim() }.getOrNull()
+                if (!metaName.isNullOrBlank() && (job.title.isBlank() || job.title.equals("Torrent", ignoreCase = true))) {
+                    update(job.uri) { dl ->
+                        if (dl.job.title.isBlank() || dl.job.title.equals("Torrent", ignoreCase = true)) {
+                            dl.copy(job = dl.job.copy(title = metaName))
+                        } else dl
+                    }
+                }
                 choose(job.uri, h)
                 poll()
             } catch (e: Exception) {

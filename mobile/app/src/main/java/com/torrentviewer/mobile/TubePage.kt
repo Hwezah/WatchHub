@@ -513,7 +513,7 @@ private fun YouPage(onOpen: (TubeVideo) -> Unit, onMenu: (TubeVideo) -> Unit, on
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onChannel(ch.url, ch.name) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 ChannelAvatar(ch.avatar, ch.name, 40.dp)
                 Text(ch.name, Modifier.weight(1f).padding(horizontal = 12.dp), style = Type.label.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Tap({ leaving = ch }, shape = CircleShape) { Lc(L.drawable.lucide_ic_x, Modifier.padding(10.dp), tint = Ink.muted, size = 18.dp) }
+                Tap({ leaving = ch }, shape = CircleShape) { Lc(L.drawable.lucide_ic_x, Modifier.padding(10.dp), tint = Ink.muted, size = 24.dp) }
             }
         }
     }
@@ -1064,7 +1064,7 @@ private fun WatchPage(start: TubeVideo, onClose: () -> Unit, onOpen: (TubeVideo)
                 // Full screen: kept inside the screen's safe area (clear of the cutout and the hidden bars' edges).
                 Row(Modifier.align(Alignment.TopStart).fillMaxWidth().then(if (showFull) Modifier.safeDrawingPadding() else Modifier).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Tap({ if (showFull) leaveFull() else onMinimize() }, shape = CircleShape) {
-                        Lc(if (showFull) L.drawable.lucide_ic_chevron_left else L.drawable.lucide_ic_chevron_down, Modifier.padding(6.dp), tint = Color.White, size = 34.dp)
+                        Lc(if (showFull) L.drawable.lucide_ic_chevron_left else L.drawable.lucide_ic_chevron_down, Modifier.padding(9.dp), tint = Color.White, size = 32.dp)
                     }
                     Spacer(Modifier.weight(1f))
                     // One quiet mark for the player's menu (quality, speed) instead of words on the picture.

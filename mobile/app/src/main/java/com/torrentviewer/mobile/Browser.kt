@@ -511,6 +511,31 @@ object Browser {
         }
     }
 
+    private val GENERIC_FILE = Regex("""(?i)^(\d{3,4}p?|video|movie|stream|media|index|master|playlist|download|file|watch|play|source|clip|part\d*|seg\d*)(\.[a-z0-9]{2,5})?$""")
+    private val RAW_ID_FILE = Regex("""(?i)^[0-9a-f_-]{6,}(\.[a-z0-9]{2,5})?$""")
+    private fun isBadTitle(s: String): Boolean =
+        s.isBlank() ||
+            s.startsWith("http", ignoreCase = true) ||
+            s.contains("://") ||
+            s.contains("%3a%2f%2f", ignoreCase = true) ||
+            s.contains('?') ||
+            s.contains('=') ||
+            GENERIC_FILE.matches(s) ||
+            RAW_ID_FILE.matches(s)
+
+    fun niceTitle(rawName: String?, pageTitle: String, fallbackUrl: String): String {
+        val cleanName = rawName?.trim().orEmpty()
+        val cleanPage = pageTitle.trim()
+        return when {
+            !isBadTitle(cleanName) -> cleanName
+            !isBadTitle(cleanPage) -> cleanPage
+            cleanPage.isNotBlank() -> cleanPage
+            cleanName.isNotBlank() && !cleanName.contains('?') && !cleanName.contains('=') -> cleanName
+            else -> fallbackUrl.substringBefore('?').substringAfterLast('/').takeIf { !isBadTitle(it) }
+                ?: cleanName.substringBefore('?').ifBlank { fallbackUrl.substringBefore('?') }
+        }
+    }
+
     private fun sniff(t0: BTab, url: String, sent: Map<String, String> = emptyMap(), known: String? = null) {
         if (!sniffMedia) return
         if (!url.startsWith("http", true)) return
@@ -750,7 +775,7 @@ object Browser {
 
     /** A find, or a link to a file, offered for download. */
     fun offer(s: Sniffed, t0: BTab = tab) {
-        offer = Offer(s.url, s.title.ifBlank { s.url.substringBefore('?').substringAfterLast('/') }, headersFor(s, t0), direct = true, kind = s.kind, page = s.page.ifBlank { t0.url })
+        offer = Offer(s.url, niceTitle(s.title, t0.title, s.url), headersFor(s, t0), direct = true, kind = s.kind, page = s.page.ifBlank { t0.url })
     }
 
     /** The page itself offered to yt-dlp ("Grab this page's video"). */
@@ -882,7 +907,7 @@ object Browser {
                 val k = kindOf(u.toString())
                 if (k != null && !k.startsWith("Stream")) {
                     val name = u.lastPathSegment?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) }
-                    offer(Sniffed(u.toString(), k, t.url, name ?: t.title), t)
+                    offer(Sniffed(u.toString(), k, t.url, niceTitle(name, t.title, u.toString())), t)
                     return true
                 }
                 if (u.scheme != "http" && u.scheme != "https") return true
@@ -1077,8 +1102,9 @@ object Browser {
                 saveMade(w, url, name, mime)
                 return@setDownloadListener
             }
-            val s = Sniffed(url, kindOf(name) ?: "File", t.url, name)
-            offer = Offer(url, name, headersFor(s, t) + ("User-Agent" to ua), direct = true, kind = s.kind, page = t.url)
+            val title = niceTitle(name, t.title, url)
+            val s = Sniffed(url, kindOf(name) ?: "File", t.url, title)
+            offer = Offer(url, title, headersFor(s, t) + ("User-Agent" to ua), direct = true, kind = s.kind, page = t.url)
         }
         t.web = w
     }

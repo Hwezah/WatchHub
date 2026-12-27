@@ -207,7 +207,7 @@ fun DownloadsScreen(
                         held.add(row.job.uri)
                         UndoHold.start("Removed ${row.job.label}", undo = { held.remove(row.job.uri) }, commit = { Downloads.cancel(row.job.uri); held.remove(row.job.uri) })
                     },
-                    leftIcon = L.drawable.lucide_ic_x, leftTint = Ink.danger,
+                    leftIcon = L.drawable.lucide_ic_trash_2, leftTint = Ink.danger,
                 ) {
                     ActiveRow(
                         row,

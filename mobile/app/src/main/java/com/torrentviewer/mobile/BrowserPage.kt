@@ -339,14 +339,14 @@ fun BrowserScreen(watch: Watch? = null) {
                 Browser.tabs.forEachIndexed { i, t ->
                     val on = i == Browser.current
                     Tap({ Browser.select(i); tabsOpen = false }, Modifier.fillMaxWidth(), RoundedCornerShape(8.dp)) {
-                        Row(Modifier.background(if (on) Ink.text.copy(alpha = 0.07f) else Color.Transparent).padding(start = 12.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.background(if (on) Ink.text.copy(alpha = 0.07f) else Color.Transparent).padding(start = 18.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Lc(if (t.incognito) L.drawable.lucide_ic_venetian_mask else L.drawable.lucide_ic_globe, tint = if (on) Ink.accent else Ink.muted, size = 18.dp)
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(t.title.ifBlank { if (t.url.isBlank()) (if (t.incognito) "Incognito Tab" else "New Tab") else t.url }, style = Type.label.copy(fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (t.url.isNotBlank()) Text(t.url, style = Type.meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            BarIcon(L.drawable.lucide_ic_x) { Browser.close(i) }
+                            BarIcon(L.drawable.lucide_ic_x, size = 24.dp) { Browser.close(i) }
                         }
                     }
                 }
@@ -413,7 +413,7 @@ fun BrowserScreen(watch: Watch? = null) {
                 if (foundList.isNotEmpty()) {
                     Text("On this page", Modifier.padding(top = if (liveDls.isNotEmpty()) 12.dp else 2.dp, bottom = 4.dp), style = Type.overline.copy(color = Ink.faint))
                     foundList.forEach { s ->
-                        val title = s.title.ifBlank { s.url.substringBefore('?').substringAfterLast('/').ifBlank { s.url } }
+                        val title = Browser.niceTitle(s.title, Browser.title, s.url)
                         val startDownload = {
                             if (s.kind == "Stream (DASH)") {
                                 picking = false
@@ -605,12 +605,12 @@ private fun BarIcon(icon: Int, size: androidx.compose.ui.unit.Dp = 20.dp, onClic
 @Composable
 private fun PlaceRow(p: Place, onOpen: () -> Unit, onRemove: (() -> Unit)?) {
     Tap(onOpen, Modifier.fillMaxWidth(), RoundedCornerShape(8.dp)) {
-        Row(Modifier.padding(vertical = 8.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(p.title, style = Type.label.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(p.url.removePrefix("https://").removePrefix("http://").removePrefix("www."), style = Type.meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (onRemove != null) BarIcon(L.drawable.lucide_ic_x, onClick = onRemove)
+            if (onRemove != null) BarIcon(L.drawable.lucide_ic_x, size = 24.dp, onClick = onRemove)
         }
     }
 }
