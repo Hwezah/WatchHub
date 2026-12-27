@@ -253,7 +253,7 @@ class ExoView(context: Context) : Video(context) {
     }
 
     private val http = DefaultHttpDataSource.Factory()
-        .setConnectTimeoutMs(15_000)
+        .setConnectTimeoutMs(6_000)
         // A read waits on a torrent piece that has not arrived; the default 8 s ended the film.
         .setReadTimeoutMs(120_000)
 

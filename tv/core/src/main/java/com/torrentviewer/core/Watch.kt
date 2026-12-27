@@ -116,8 +116,11 @@ class Watch(val engine: TorrentStream) {
      * Play: the first of [hits] — and should it not play (an error, a dead link, a file no player opens), the next,
      * and the next, rather than backing out. A release picked by hand is played alone ([stream]).
      */
+    private var currentHit: Hit? = null
+
     fun streamFirstOf(hits: List<Hit>, from: Title?, tag: String? = null, episode: Episode? = null, among: List<Hit> = hits) {
         val first = hits.firstOrNull() ?: return
+        currentHit = first
         sources = SourceList(from?.imdb, episode?.id, among)
         fallbacks = hits.drop(1)
         fallbackTitle = from
@@ -132,7 +135,12 @@ class Watch(val engine: TorrentStream) {
      * place is the title's, whichever release plays it). False when none is left.
      */
     fun tryNext(reason: String): Boolean {
-        val next = fallbacks.firstOrNull() ?: return false
+        currentHit?.let { MirrorHealth.recordFailure(it) }
+        val next = fallbacks.firstOrNull() ?: run {
+            currentHit = null
+            return false
+        }
+        currentHit = next
         fallbacks = fallbacks.drop(1)
         tried++
         engine.note("play: ${reason.take(120)} — trying source $tried")

@@ -574,7 +574,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
      */
     fun playLine(hits: List<Hit>): List<Hit> {
         val direct = downloadPrefs().source != "Torrent"
-        return com.torrentviewer.core.streamOrder(hits.filter { !it.external && !deadTorrent(it) && !placeholderStream(it) && (!direct || it.direct) }, streamAim()).take(12)
+        return com.torrentviewer.core.MirrorHealth.sortByHealth(com.torrentviewer.core.streamOrder(hits.filter { !it.external && !deadTorrent(it) && !placeholderStream(it) && (!direct || it.direct) }, streamAim())).take(12)
     }
 
     /** The "nothing to play" note, but when the default direct-only line emptied over torrents, points at the sources list. */
@@ -956,8 +956,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                             TitleMark(title, Modifier.align(Alignment.BottomCenter).padding(horizontal = EDGE, vertical = 16.dp).widthIn(max = 280.dp), maxHeight = 84.dp, style = Type.display.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), centred = true)
                             if (heroPlay) Tap(heroPlayAction, Modifier.align(Alignment.Center), shape = CircleShape) {
                                 Box(Modifier.size(136.dp), contentAlignment = Alignment.Center) {
-                                    if (heroLoading) Spinner(size = 56.dp)
-                                    else Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Color.White, size = 112.dp)
+                                    Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Color.White, size = 112.dp)
                                 }
                             }
                         }
@@ -972,8 +971,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         TitleMark(title, Modifier.align(Alignment.BottomCenter).padding(horizontal = EDGE, vertical = 16.dp).widthIn(max = 280.dp), maxHeight = 84.dp, style = Type.display.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), centred = true)
                         if (heroPlay) Tap(heroPlayAction, Modifier.align(Alignment.Center), shape = CircleShape) {
                                 Box(Modifier.size(136.dp), contentAlignment = Alignment.Center) {
-                                    if (heroLoading) Spinner(size = 56.dp)
-                                    else Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Color.White, size = 112.dp)
+                                    Lc(R.drawable.ic_play_round, Modifier.padding(12.dp), tint = Color.White, size = 112.dp)
                                 }
                             }
                     }
@@ -1987,14 +1985,10 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                         InlineEpisodePlayer(inlineItem, Modifier.fillMaxSize())
                     } else {
                         Artwork(ep.thumbnail ?: fallback, ep.name, Modifier.fillMaxSize(), fallback = fallback)
-                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (inlineLoading) 0.42f else 0.18f)), contentAlignment = Alignment.Center) {
-                            if (inlineLoading) {
-                                DancingDots(color = Color.White)
-                            } else {
-                                Tap(onPlay, shape = CircleShape) {
-                                    Box(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).padding(14.dp)) {
-                                        Lc(L.drawable.lucide_ic_play, tint = Color.White, size = 28.dp)
-                                    }
+                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                            Tap(onPlay, shape = CircleShape) {
+                                Box(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).padding(14.dp)) {
+                                    Lc(L.drawable.lucide_ic_play, tint = Color.White, size = 28.dp)
                                 }
                             }
                         }

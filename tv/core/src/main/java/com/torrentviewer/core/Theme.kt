@@ -5,7 +5,13 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -496,8 +502,32 @@ private val grainBrush: androidx.compose.ui.graphics.ShaderBrush by lazy {
 }
 
 @Composable
-fun Spinner(modifier: Modifier = Modifier, size: Dp = 56.dp, color: Color = if (Ink.greenSpinner) Ink.download else Ink.accent) {
-    androidx.compose.material3.CircularProgressIndicator(modifier.size(size), color = color, strokeWidth = 4.dp, trackColor = Color.White.copy(alpha = 0.12f))
+fun Spinner(modifier: Modifier = Modifier, size: Dp = 56.dp, color: Color = if (Ink.isDark) Color.White else Ink.text) {
+    val dot = (size * 0.16f).coerceIn(3.dp, 9.dp)
+    val gap = (dot * 0.95f).coerceIn(2.dp, 9.dp)
+    val bounce = dot * 0.85f
+    val glide = rememberInfiniteTransition(label = "spinnerDots")
+    val phase by glide.animateFloat(
+        0f,
+        1f,
+        infiniteRepeatable(tween(1100, easing = LinearEasing)),
+        label = "phase",
+    )
+    Box(modifier.size(size), contentAlignment = Alignment.Center) {
+        Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
+            repeat(3) { i ->
+                val t = ((phase - i / 3f) % 1f + 1f) % 1f
+                val lift = kotlin.math.sin((t * 2 * Math.PI).toFloat()).coerceAtLeast(0f)
+                Box(
+                    Modifier
+                        .size(dot)
+                        .graphicsLayer { translationY = -lift * bounce.toPx() }
+                        .clip(CircleShape)
+                        .background(color.copy(alpha = 0.35f + 0.65f * lift)),
+                )
+            }
+        }
+    }
 }
 
 /** Quiet text that says why a section is empty. */
