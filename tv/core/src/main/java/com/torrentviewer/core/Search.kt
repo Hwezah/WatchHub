@@ -754,7 +754,7 @@ object MirrorHealth {
     private fun keyFor(hit: Hit): String {
         val addon = hit.addon.trim().lowercase()
         if (addon.isNotEmpty()) return addon
-        return runCatching { java.net.URI(hit.link).host?.lowercase().orEmpty() }.getOrDefault("")
+        return runCatching { java.net.URI(hit.uri).host?.lowercase().orEmpty() }.getOrDefault("")
     }
 
     fun recordFailure(sourceKey: String) {
