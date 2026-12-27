@@ -757,7 +757,7 @@ private fun ActiveRow(row: LiveDownload, onPause: () -> Unit, onResume: () -> Un
                     row.state == DlState.RESOLVING && row.error?.startsWith("Waiting for its turn") == true ->
                         Tap(onPause, shape = CircleShape) { Lc(R.drawable.ic_pause_bars, Modifier.padding(horizontal = 8.dp, vertical = 2.dp), tint = Ink.text, size = 20.dp) }
                     // Looking for a fresh link: a small spinner where the button was.
-                    row.state == DlState.RESOLVING && row.job.link -> Box(Modifier.padding(horizontal = 8.dp, vertical = 2.dp)) { com.torrentviewer.core.Spinner(size = 20.dp) }
+                    row.state == DlState.RESOLVING && row.job.link -> Box(Modifier.padding(horizontal = 8.dp, vertical = 2.dp)) { com.torrentviewer.core.Spinner(size = 28.dp) }
                     row.state == DlState.WIFI -> Unit
                     else -> Tap(onPause, shape = CircleShape) { Lc(R.drawable.ic_pause_bars, Modifier.padding(horizontal = 8.dp, vertical = 2.dp), tint = Ink.text, size = 20.dp) }
                 }

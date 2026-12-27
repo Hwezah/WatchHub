@@ -1149,7 +1149,7 @@ fun Solo(modifier: Modifier = Modifier, button: @Composable (Modifier) -> Unit) 
 /** The reload mark: one circular arrow; while [busy] (links still coming in), the app's green spinner in its place. */
 @Composable
 fun ReloadArrow(busy: Boolean, tint: Color, size: Dp, modifier: Modifier = Modifier) {
-    if (busy) Spinner(modifier, size = size)
+    if (busy) Spinner(modifier, size = size.coerceAtLeast(28.dp))
     else Lc(com.composables.icons.lucide.R.drawable.lucide_ic_rotate_cw, modifier, tint = tint, size = size)
 }
 
@@ -1426,7 +1426,7 @@ fun ScanLine(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically) {
-            if (paused) Lc(R.drawable.ic_pause_bars, tint = Ink.faint, size = 20.dp) else Spinner(size = 20.dp)
+            if (paused) Lc(R.drawable.ic_pause_bars, tint = Ink.faint, size = 20.dp) else Spinner(size = 28.dp)
             Text(text, Modifier.padding(start = 10.dp), style = Type.meta.copy(color = Ink.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {

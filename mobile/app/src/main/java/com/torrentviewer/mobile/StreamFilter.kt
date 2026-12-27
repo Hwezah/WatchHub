@@ -262,7 +262,7 @@ fun StreamSourceSheet(onDismiss: () -> Unit, onPicked: () -> Unit) {
                         focus = focus,
                         height = 48.dp,
                         trailing = {
-                            if (adding) Spinner(size = 18.dp)
+                            if (adding) Spinner(size = 28.dp)
                             else if (link.isNotEmpty()) Tap({ link = "" }, shape = CircleShape) {
                                 Lc(L.drawable.lucide_ic_x, Modifier.padding(4.dp), tint = Ink.muted, size = 20.dp)
                             }

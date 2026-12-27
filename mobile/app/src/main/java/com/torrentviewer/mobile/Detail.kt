@@ -595,16 +595,69 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
         watch.streamFirstOf(line, title, tag, ep, among = hits?.takeIf { episode?.id == ep?.id }.orEmpty().ifEmpty { line })
     }
 
+    fun playInstant(ep: Episode?, what: String) {
+        val tag = ep?.let { episodeTag(it.season, it.episode) }
+        val readyNow = if (ep == null || episode?.id == ep.id) hits.orEmpty() else emptyList()
+        val nowLine = playLine(readyNow)
+        if (nowLine.isNotEmpty()) {
+            playFrom(nowLine, tag, ep)
+            return
+        }
+        applyStreamSource()
+        val mine = ++ticket
+        busy = true
+        hits = null
+        quality = null
+        episode = ep
+        episodeId = ep?.id
+        var startedHit: Hit? = null
+        scope.launch {
+            val all = try {
+                com.torrentviewer.mobile.cs.CsStreams.withPlugins(
+                    title,
+                    ep,
+                    onHits = { partial ->
+                        if (mine != ticket) return@withPlugins
+                        val ordered = com.torrentviewer.core.MirrorHealth.sortByHealth(partial)
+                        hits = ordered
+                        // Launch immediately on the very first playable link — zero wait timer.
+                        if (startedHit == null) {
+                            val line = playLine(ordered)
+                            val first = line.firstOrNull()
+                            if (first != null) {
+                                startedHit = first
+                                playFrom(line, tag, ep)
+                            }
+                        }
+                    },
+                ) { fromAddons ->
+                    if (ep != null) searchEpisode(title, ep.season, ep.episode, fromAddons, searchLang())
+                    else searchStreams(title.title, title.imdb, title.year?.take(4), lang = searchLang(), onHits = fromAddons, type = title.type)
+                }
+            } finally {
+                if (mine == ticket) busy = false
+            }
+            if (mine != ticket) return@launch
+            val finalOrdered = com.torrentviewer.core.MirrorHealth.sortByHealth(all)
+            if (finalOrdered.isNotEmpty()) hits = finalOrdered
+            val finalLine = playLine(finalOrdered)
+            val launched = startedHit
+            if (launched == null) {
+                if (finalLine.isNotEmpty()) playFrom(finalLine, tag, ep)
+                else watch.notes.tryEmit(noneToStream(finalOrdered, what))
+            } else {
+                val best = finalLine.firstOrNull()
+                if (best != null && best.uri != launched.uri && best.quality != launched.quality) {
+                    watch.upgradeIfBetter(launched.uri, best, finalOrdered)
+                }
+            }
+        }
+    }
+
     fun playEpisode(ep: Episode) = scope.launch {
         // Downloaded: the saved copy, no search.
         Downloads.copyOf(title.imdb, Ep(ep.season, ep.episode))?.let { playSaved(it); return@launch }
-        val ready = if (episode?.id == ep.id && hits.orEmpty().isNotEmpty()) hits.orEmpty() else {
-            val d = findSources(ep)
-            d.await().ifEmpty { hits.orEmpty() }
-        }
-        val line = playLine(ready)
-        if (line.isNotEmpty()) playFrom(line, episodeTag(ep.season, ep.episode), ep)
-        else watch.notes.tryEmit(noneToStream(ready, episodeTag(ep.season, ep.episode)))
+        playInstant(ep, episodeTag(ep.season, ep.episode))
     }
 
     var activeInlineItem by remember(title.imdb) { mutableStateOf<InlinePlayItem?>(null) }
@@ -832,14 +885,9 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                             val candLine = playLine(partial)
                             val candDirects = allDirectsFrom(partial)
                             if (candDirects.isNotEmpty()) {
-                                val candDirect = candDirects.first()
-                                val candH = parsedHeight(candDirect)
-                                val goodMatch = maxH == null || (candH != null && candH <= maxH)
-                                if (goodMatch || System.currentTimeMillis() - startedAt > 1500L) {
-                                    pickedLine = candLine
-                                    directQueue = candDirects
-                                    break
-                                }
+                                pickedLine = candLine
+                                directQueue = candDirects
+                                break
                             }
                         }
                         kotlinx.coroutines.delay(100)
@@ -858,6 +906,20 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                 val first = directQueue.firstOrNull()
                 if (first != null) {
                     launchInlineCandidate(first, directQueue, line)
+                    // Background upgrade when remaining addons finish with a better Data Saver / target match.
+                    val bgDeferred = deferred
+                    scope.launch {
+                        val all = runCatching { bgDeferred.await() }.getOrNull() ?: return@launch
+                        if (myToken != inlinePlayToken) return@launch
+                        if (activeInlineItem?.uri != first.uri) return@launch
+                        val finalLine = playLine(all)
+                        val finalDirects = allDirectsFrom(all)
+                        val best = finalDirects.firstOrNull() ?: return@launch
+                        if (best.uri != first.uri && best.quality != first.quality) {
+                            watch.notes.tryEmit("Switched to ${best.quality ?: "preferred"} (${best.addon.ifBlank { "better source" }})")
+                            launchInlineCandidate(best, finalDirects, finalLine)
+                        }
+                    }
                 } else {
                     val rawNow = if (episode?.id == ep.id) hits.orEmpty() else emptyList()
                     val fallback = line.ifEmpty { fallbackTorrentsFrom((rawNow + cachedHits).distinctBy { it.uri }) }
@@ -898,29 +960,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                 val heroPlay = isPortraitPhone() && !inResume && (!title.isSeries || upNext != null)
                 var heroLoading by remember(title.imdb) { mutableStateOf(false) }
                 val playFilm: () -> Unit = {
-                    savedFilm?.let { playSaved(it) } ?: run {
-                        val readyNow = hits.orEmpty()
-                        if (readyNow.isNotEmpty()) {
-                            val line = playLine(readyNow)
-                            if (line.isNotEmpty()) playFrom(line)
-                            else watch.notes.tryEmit(noneToStream(readyNow, title.title))
-                        } else if (busy || heroLoading) {
-                            watch.notes.tryEmit("Still finding sources…")
-                        } else {
-                            heroLoading = true
-                            scope.launch {
-                                try {
-                                    val d = findSources(null)
-                                    val ready = d.await().ifEmpty { hits.orEmpty() }
-                                    val line = playLine(ready)
-                                    if (line.isNotEmpty()) playFrom(line)
-                                    else watch.notes.tryEmit(noneToStream(ready, title.title))
-                                } finally {
-                                    heroLoading = false
-                                }
-                            }
-                        }
-                    }
+                    savedFilm?.let { playSaved(it) } ?: playInstant(null, title.title)
                 }
                 // What the big poster play does: a show starts its next (or first) episode; a film plays its sources.
                 val heroPlayAction: () -> Unit = {
@@ -1785,7 +1825,7 @@ private fun LazyListScope.sources(
             when {
                 busy && shown.isEmpty() -> Box(Modifier.fillMaxWidth(), contentAlignment = centre) {
                     Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Spinner(size = 24.dp)
+                        Spinner(size = 32.dp)
                         Text("   Asking your addons and plugins…", style = Type.body)
                     }
                 }
@@ -1800,7 +1840,7 @@ private fun LazyListScope.sources(
                 // Still being put together: say so, rather than inviting a choice that isn't on the page yet.
                 hits == null && episode == null && settling -> Box(Modifier.fillMaxWidth(), contentAlignment = centre) {
                     Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Spinner(size = 24.dp)
+                        Spinner(size = 32.dp)
                         Text(if (title.isSeries) "   Loading episodes…" else "   Getting this title ready…", style = Type.body)
                     }
                 }

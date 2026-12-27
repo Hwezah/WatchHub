@@ -277,7 +277,7 @@ fun CatalogScreen(shelf: Shelf, onOpen: (Title) -> Unit, onBack: () -> Unit) {
                         Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = if (isPortraitPhone()) Arrangement.Center else Arrangement.Start,
                     ) {
-                        Spinner(size = 14.dp)
+                        Spinner(size = 24.dp)
                         Text("Adding the rest of the list · ${titles?.size ?: 0} titles", Modifier.padding(start = 8.dp), style = Type.meta)
                     }
                 }
@@ -396,7 +396,7 @@ fun SearchScreen(watch: Watch, onOpen: (Title) -> Unit) {
                     onSubmit = { recents = Searches.remember(query) },
                     trailing = {
                         when {
-                            busy -> Spinner(size = 20.dp)
+                            busy -> Spinner(size = 28.dp)
                             query.isNotEmpty() -> Tap({ query = "" }, shape = CircleShape) { Lc(L.drawable.lucide_ic_x, Modifier.padding(4.dp), tint = Ink.muted, size = 24.dp) }
                         }
                     },
@@ -541,7 +541,7 @@ fun SearchScreen(watch: Watch, onOpen: (Title) -> Unit) {
                     Row(Modifier.padding(start = EDGE, end = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Lc(L.drawable.lucide_ic_sparkles, tint = Ink.accent, size = 18.dp)
                         Text("  AI Suggestions", Modifier.weight(1f), style = Type.title.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold))
-                        if (aiBusy) Spinner(size = 18.dp)
+                        if (aiBusy) Spinner(size = 28.dp)
                     }
                     aiNote?.let { note ->
                         PathText(note, Modifier.fillMaxWidth().padding(start = EDGE, end = EDGE, bottom = 8.dp), style = Type.meta.copy(color = Ink.muted))

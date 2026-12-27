@@ -149,6 +149,20 @@ class Watch(val engine: TorrentStream) {
         return true
     }
 
+    /**
+     * Switches the active stream to [better] after background resolution finishes with a closer
+     * match for the user's Data Saver cap or explicit target resolution.
+     */
+    fun upgradeIfBetter(previousUri: String, better: Hit, allHits: List<Hit>) {
+        if (currentHit?.uri != previousUri || better.uri == previousUri) return
+        val from = fallbackTitle ?: return
+        sources = SourceList(from.imdb, fallbackEpisode?.id, allHits)
+        fallbacks = allHits.filter { it.uri != better.uri }.take(11)
+        currentHit = better
+        notes.tryEmit("Switched to ${better.quality ?: "preferred"} (${better.addon.ifBlank { "better source" }})")
+        open(better, from, fallbackTag, fallbackEpisode)
+    }
+
     private fun uriOf(raw: String) = if (SettingsStore.value.value.addTrackers) withTrackers(raw) else raw
 
     private suspend fun inspect(target: Item): TorrentMeta? {

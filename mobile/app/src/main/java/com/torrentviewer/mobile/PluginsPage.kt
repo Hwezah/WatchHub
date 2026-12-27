@@ -241,7 +241,7 @@ private fun OfferedRow(w: PluginWrapper, busy: androidx.compose.runtime.MutableS
             }
         }
         when {
-            working -> Spinner(size = 22.dp, modifier = Modifier.padding(8.dp))
+            working -> Spinner(size = 30.dp, modifier = Modifier.padding(8.dp))
             // Installed or not, as a switch: on downloads it, off removes it.
             else -> Toggle(have != null, { on ->
                 if (on) install() else have?.let { h -> scope.launch { CsPlugins.uninstall(h); watch.notes.tryEmit("Removed ${p.name}") } }
