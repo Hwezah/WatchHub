@@ -357,15 +357,23 @@ object Downloads {
         val from = rootNamed(downloadRoot(!hide))
         val to = rootNamed(downloadRoot(hide))
         if (from == to || !from.isDirectory) return@withContext false
-        val entries = from.listFiles().orEmpty().filter { it.name != ".nomedia" }
-        if (entries.isEmpty()) return@withContext false
-        to.mkdirs()
+        val moved: Boolean
+        if (!to.exists() && runCatching { from.renameTo(to) }.getOrDefault(false)) {
+            moved = true
+        } else {
+            val entries = from.listFiles().orEmpty().filter { it.name != ".nomedia" }
+            if (entries.isEmpty()) return@withContext false
+            to.mkdirs()
+            var count = 0
+            for (entry in entries) runCatching { moveInto(entry, File(to, entry.name)); count++ }
+                .onFailure { Log.w(TAG, "hide-migrate ${entry.name}: ${it.message}") }
+            moved = count > 0
+            runCatching { from.delete() }
+        }
         if (hide) runCatching { File(to, ".nomedia").takeIf { !it.exists() }?.createNewFile() }
-        var moved = 0
-        for (entry in entries) runCatching { moveInto(entry, File(to, entry.name)); moved++ }
-            .onFailure { Log.w(TAG, "hide-migrate ${entry.name}: ${it.message}") }
+        else runCatching { File(to, ".nomedia").takeIf { it.exists() }?.delete() }
         rescan(from); rescan(to)
-        moved > 0
+        moved
     }
 
     /** Ask Android's media scanner to re-read [dir] so Gallery/Photos pick up what moved in or drop what moved out. */

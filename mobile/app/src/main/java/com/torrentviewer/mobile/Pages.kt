@@ -1612,9 +1612,9 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
             SettingBody(
                 "Hide downloads",
                 "Keep finished downloads out of the Gallery and hidden from file managers' default view — kept on the phone, " +
-                    "in a dot-folder (.WatchHub) that most file managers show only with “Show hidden” on." +
+                    "in a dot-folder (.Grabber!) that most file managers show only with “Show hidden” on." +
                     if (Downloads.busy || watch.phase != Phase.IDLE) " Switchable once nothing is downloading or playing." else "",
-                info = "When on, WatchHub saves finished films and episodes under a hidden folder (.WatchHub) with a .nomedia marker, so " +
+                info = "When on, WatchHub saves finished films and episodes under a hidden folder (.Grabber!) with a .nomedia marker, so " +
                     "they don't appear in your Gallery or Photos and file managers leave them out of the default listing — they're still on " +
                     "the phone, reachable by turning on “Show hidden files”.\n\n" +
                     "Flipping this moves the downloads you already have between the visible folder (Grabber!, shared with the Grabber app) and " +
