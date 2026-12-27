@@ -589,8 +589,10 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
         ?: CastNote(if (busy) "Still finding sources…" else noneToStream(shown, title.title))
 
     /** [line] played from its first; a note when that isn't at the resolution asked for. */
-    fun playFrom(line: List<Hit>, tag: String? = null, ep: Episode? = null) {
-        com.torrentviewer.core.streamNote(line.firstOrNull(), streamAim())?.let { watch.notes.tryEmit(it) }
+    fun playFrom(line: List<Hit>, tag: String? = null, ep: Episode? = null, silentNote: Boolean = false) {
+        if (!silentNote) {
+            com.torrentviewer.core.streamNote(line.firstOrNull(), streamAim())?.let { watch.notes.tryEmit(it) }
+        }
         // The page's whole list goes along, for the player's Sources panel (only when it's this episode's).
         watch.streamFirstOf(line, title, tag, ep, among = hits?.takeIf { episode?.id == ep?.id }.orEmpty().ifEmpty { line })
     }
@@ -626,7 +628,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                             val first = line.firstOrNull()
                             if (first != null) {
                                 startedHit = first
-                                playFrom(line, tag, ep)
+                                playFrom(line, tag, ep, silentNote = true)
                             }
                         }
                     },
@@ -647,8 +649,8 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                 else watch.notes.tryEmit(noneToStream(finalOrdered, what))
             } else {
                 val best = finalLine.firstOrNull()
-                if (best != null && best.uri != launched.uri && best.quality != launched.quality) {
-                    watch.upgradeIfBetter(launched.uri, best, finalOrdered)
+                if (best != null) {
+                    watch.upgradeIfBetter(title.imdb, ep?.id, best, finalOrdered, streamAim())
                 }
             }
         }

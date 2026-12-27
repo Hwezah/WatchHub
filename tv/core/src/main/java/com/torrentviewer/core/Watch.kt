@@ -151,16 +151,36 @@ class Watch(val engine: TorrentStream) {
 
     /**
      * Switches the active stream to [better] after background resolution finishes with a closer
-     * match for the user's Data Saver cap or explicit target resolution.
+     * match for [target] (Data Saver cap or explicit user resolution).
+     * Matches by title + episode instead of the initial URI, so it still upgrades cleanly even
+     * if [tryNext] already rotated onto a different fallback mirror while addons were loading.
      */
-    fun upgradeIfBetter(previousUri: String, better: Hit, allHits: List<Hit>) {
-        if (currentHit?.uri != previousUri || better.uri == previousUri) return
+    fun upgradeIfBetter(titleImdb: String, episodeId: String?, better: Hit, allHits: List<Hit>, target: String) {
         val from = fallbackTitle ?: return
+        if (from.imdb != titleImdb || fallbackEpisode?.id != episodeId) return
         sources = SourceList(from.imdb, fallbackEpisode?.id, allHits)
-        fallbacks = allHits.filter { it.uri != better.uri }.take(11)
-        currentHit = better
-        notes.tryEmit("Switched to ${better.quality ?: "preferred"} (${better.addon.ifBlank { "better source" }})")
-        open(better, from, fallbackTag, fallbackEpisode)
+        val cur = currentHit
+        val aim = resolutionOf(target)
+        val curRes = resolutionOf(cur?.quality)
+        val bestRes = resolutionOf(better.quality)
+        val alreadyOnTarget = aim != null && curRes == aim
+        val bestIsBetter = when {
+            cur == null -> true
+            cur.uri == better.uri -> false
+            alreadyOnTarget -> false
+            aim != null && bestRes == aim -> true
+            aim != null && curRes != null && bestRes != null && curRes > aim && bestRes < curRes -> true
+            aim != null && curRes != null && bestRes != null && curRes < aim && bestRes in (curRes + 1)..aim -> true
+            else -> false
+        }
+        if (bestIsBetter) {
+            fallbacks = allHits.filter { it.uri != better.uri }.take(11)
+            currentHit = better
+            notes.tryEmit("Switched to ${better.quality ?: "preferred"} (${better.addon.ifBlank { "better source" }})")
+            open(better, from, fallbackTag, fallbackEpisode)
+        } else if (aim != null && curRes != aim) {
+            streamNote(cur, target)?.let { notes.tryEmit(it) }
+        }
     }
 
     private fun uriOf(raw: String) = if (SettingsStore.value.value.addTrackers) withTrackers(raw) else raw
