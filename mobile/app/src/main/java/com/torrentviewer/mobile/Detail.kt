@@ -1161,7 +1161,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         Row(Modifier.fillMaxWidth().padding(start = EDGE, end = EDGE - 4.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                             // The same accent asterisk as Sources' heading, close to its word.
                             // A notch bigger asterisk, and the words a notch under full white (the owner's choice).
-                            Lc(L.drawable.lucide_ic_asterisk, Modifier.padding(end = 0.dp), tint = Ink.accent, size = 25.dp)
+                            Lc(L.drawable.lucide_ic_asterisk, Modifier.offset(x = (-6).dp), tint = Ink.accent, size = 25.dp)
                             Column(Modifier.weight(1f)) {
                                 Text("Episodes", style = Type.title.copy(fontWeight = FontWeight.Bold, color = Ink.text.copy(alpha = 0.85f)))
                                 val lastDl = remember(savedFiles, savedEps, title.imdb) {
@@ -1720,7 +1720,7 @@ private fun LazyListScope.sources(
             // The heading, and at its far right a green reload: these links' tokens expire within minutes.
             if (heading) Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 // An accent asterisk before the word, as the mirrors list marks its links (the owner's choice).
-                Lc(L.drawable.lucide_ic_asterisk, Modifier.padding(end = 0.dp), tint = Ink.accent, size = 22.dp)
+                Lc(L.drawable.lucide_ic_asterisk, Modifier.offset(x = (-5.3).dp), tint = Ink.accent, size = 22.dp)
                 Text("Sources", Modifier.weight(1f), style = Type.title.copy(fontWeight = FontWeight.Bold))
                 if (onLoad != null || onReload != null) {
                     val action: (() -> Unit)? = when {
