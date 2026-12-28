@@ -613,6 +613,8 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
         episode = ep
         episodeId = ep?.id
         var startedHit: Hit? = null
+        val instantStartedAt = System.currentTimeMillis()
+        val instantAimH = com.torrentviewer.core.resolutionOf(streamAim())
         scope.launch {
             val all = try {
                 com.torrentviewer.mobile.cs.CsStreams.withPlugins(
@@ -622,14 +624,21 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         if (mine != ticket) return@withPlugins
                         val ordered = com.torrentviewer.core.MirrorHealth.sortByHealth(partial)
                         hits = ordered
-                        // Launch immediately on the very first playable link, and upgrade live as
-                        // better/lower-res matches arrive — don't wait for the slowest addon to time out.
+                        // Wait once for the target resolution (<= aimH) before starting playback — avoids
+                        // wasting data on 1080p/720p and jarring mid-playback switches. Launch immediately
+                        // on a match, or fall back after 10s / search completion.
                         val line = playLine(ordered)
                         val first = line.firstOrNull()
                         if (first != null) {
+                            val firstH = com.torrentviewer.core.resolutionOf(first.quality)
+                                ?: Regex("(?i)(2160|1440|1080|720|480|360|240)p").find("${first.name} ${first.release}")?.groupValues?.getOrNull(1)?.toIntOrNull()
+                            val isMatch = instantAimH == null || (firstH != null && firstH <= instantAimH)
+                            val timedOut = System.currentTimeMillis() - instantStartedAt >= 10_000L
                             if (startedHit == null) {
-                                startedHit = first
-                                playFrom(line, tag, ep, silentNote = true)
+                                if (isMatch || timedOut) {
+                                    startedHit = first
+                                    playFrom(line, tag, ep, silentNote = !isMatch)
+                                }
                             } else {
                                 watch.upgradeIfBetter(title.imdb, ep?.id, first, ordered, streamAim(), emitNote = false)
                             }
@@ -896,28 +905,39 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                 activeDeferred = deferred
 
                 if (directQueue.isEmpty()) {
-                    // Race incoming partial hits: play as soon as a direct stream arrives (brief 300ms grace for preferred res).
+                    // Wait once for the target resolution (<= aimH) before launching so we don't waste data
+                    // starting 1080p/720p only to switch down seconds later. Launches instantly on a match,
+                    // or falls back once the full search finishes (!busy) / hits the 10s safety cap.
+                    val waitAimH = maxH ?: com.torrentviewer.core.resolutionOf(streamAim())
                     val startedAt = System.currentTimeMillis()
-                    while (!deferred.isCompleted) {
-                        if (myToken != inlinePlayToken) return@launch
-                        val partial = hits.orEmpty()
+                    val mySearchTicket = ticket
+                    while (true) {
+                        if (myToken != inlinePlayToken || mySearchTicket != ticket) return@launch
+                        val partial = if (episode?.id == ep.id) hits.orEmpty() else emptyList()
                         if (partial.isNotEmpty()) {
                             val candLine = playLine(partial)
                             val candDirects = allDirectsFrom(partial)
-                            if (candDirects.isNotEmpty()) {
+                            val best = candDirects.firstOrNull()
+                            val bestH = best?.let { parsedHeight(it) }
+                            val isMatch = best != null && (waitAimH == null || (bestH != null && bestH <= waitAimH))
+                            val timedOut = System.currentTimeMillis() - startedAt >= 10_000L
+                            if (isMatch || (best != null && (!busy || timedOut))) {
                                 pickedLine = candLine
                                 directQueue = candDirects
                                 break
                             }
                         }
-                        kotlinx.coroutines.delay(100)
+                        if (!busy && deferred.isCompleted) break
+                        if (System.currentTimeMillis() - startedAt >= 10_000L) break
+                        kotlinx.coroutines.delay(120)
                     }
                     if (directQueue.isEmpty()) {
-                        val all = deferred.await()
+                        val pool = (if (episode?.id == ep.id) hits.orEmpty() else emptyList())
+                            .ifEmpty { runCatching { deferred.await() }.getOrNull().orEmpty() }
                         if (myToken != inlinePlayToken) return@launch
                         activeDeferred = null
-                        pickedLine = playLine(all)
-                        directQueue = allDirectsFrom(all)
+                        pickedLine = playLine(pool)
+                        directQueue = allDirectsFrom(pool)
                     }
                 }
 
