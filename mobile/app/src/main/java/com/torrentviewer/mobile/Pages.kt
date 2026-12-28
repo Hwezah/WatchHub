@@ -45,6 +45,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -426,7 +427,7 @@ private fun CatalogFilterSheet(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 if (tab == 0) {
-                    items(FILTER_COUNTRIES, key = { it }) { c ->
+                    lazyItems(FILTER_COUNTRIES, key = { it }) { c ->
                         val checked = c in selectedCountries
                         Tap(
                             onClick = { onChangeCountries(if (checked) selectedCountries - c else selectedCountries + c) },
@@ -444,7 +445,7 @@ private fun CatalogFilterSheet(
                         }
                     }
                 } else {
-                    items(FILTER_RATINGS, key = { it.first }) { (key, label) ->
+                    lazyItems(FILTER_RATINGS, key = { it.first }) { (key, label) ->
                         val checked = key in selectedRatings
                         Tap(
                             onClick = { onChangeRatings(if (checked) selectedRatings - key else selectedRatings + key) },

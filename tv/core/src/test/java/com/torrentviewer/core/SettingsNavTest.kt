@@ -11,7 +11,7 @@ class SettingsNavTest {
     @Test fun defaultsWhenAbsent() {
         val s = SettingsStore.fromJson(JSONObject())
         assertTrue("labels default on", s.navLabels)
-        assertFalse("all-tabs default off (the compact six)", s.navAllTabs)
+        assertTrue("all-tabs default on (full 2-row nav)", s.navAllTabs)
         assertFalse("combine web default off", s.navCombineWeb)
         assertEquals("bar", s.navStyle)
     }
