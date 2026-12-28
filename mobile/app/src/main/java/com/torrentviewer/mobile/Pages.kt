@@ -201,16 +201,65 @@ fun CatalogScreen(shelf: Shelf, onOpen: (Title) -> Unit, onBack: () -> Unit) {
     // Cartoons and anime hidden when asked (Settings → No Animation Results) — not in a list that is them.
     val drawnList = shelf.title.contains("Anim", true) || genreKey.orEmpty().contains("Anim", true)
     val noAnimation = remember { com.torrentviewer.core.Kv.global(NO_ANIMATION) == "1" }
-    val hasAnyCountry = remember(titles) { titles.orEmpty().any { !it.country.isNullOrBlank() } }
-    val shown = remember(titles, sort, noAnimation, selectedCountries, selectedRatings, hasAnyCountry) {
+    var countryMap by remember(kind, source) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var resolvingCountries by remember(kind, source) { mutableStateOf(false) }
+    LaunchedEffect(selectedCountries, titles, kind, source) {
+        if (selectedCountries.isEmpty()) {
+            resolvingCountries = false
+            return@LaunchedEffect
+        }
+        val missingCountries = titles.orEmpty().filter {
+            it.country.isNullOrBlank() && it.imdb.startsWith("tt") && it.imdb !in countryMap
+        }
+        if (missingCountries.isEmpty()) {
+            resolvingCountries = false
+            return@LaunchedEffect
+        }
+        resolvingCountries = true
+        try {
+            val sem = kotlinx.coroutines.sync.Semaphore(6)
+            val updates = java.util.concurrent.ConcurrentHashMap<String, String>()
+            kotlinx.coroutines.coroutineScope {
+                missingCountries.forEach { t ->
+                    launch {
+                        sem.acquire()
+                        try {
+                            val c = Meta.countryOf(t.imdb, t.kind).orEmpty()
+                            updates[t.imdb] = c
+                            if (updates.size % 4 == 0 || updates.size == missingCountries.size) {
+                                countryMap = countryMap + updates
+                            }
+                        } finally {
+                            sem.release()
+                        }
+                    }
+                }
+            }
+            if (updates.isNotEmpty()) countryMap = countryMap + updates
+        } finally {
+            resolvingCountries = false
+        }
+    }
+    val hasAnyCountry = remember(titles, countryMap) {
+        titles.orEmpty().any { !it.country.isNullOrBlank() } || countryMap.values.any { it.isNotBlank() }
+    }
+    val shown = remember(titles, sort, noAnimation, selectedCountries, selectedRatings, countryMap) {
         Kids.only(titles.orEmpty())
             .let { if (recentOnly) fromLastYears(it, RECENT_YEARS, thisYear) else it }
             .let { if (noAnimation && !drawnList) com.torrentviewer.core.withoutAnimation(it) else it }
             .let { list ->
-                if (selectedCountries.isEmpty() || !hasAnyCountry) list
+                if (selectedCountries.isEmpty()) list
                 else list.filter { t ->
-                    val c = t.country.orEmpty()
-                    c.isNotBlank() && selectedCountries.any { want -> c.contains(want, ignoreCase = true) }
+                    val c = t.country?.takeIf { it.isNotBlank() } ?: countryMap[t.imdb].orEmpty()
+                    c.isNotBlank() && selectedCountries.any { want ->
+                        val aliases = when (want) {
+                            "United States" -> listOf("United States", "USA", "U.S.")
+                            "United Kingdom" -> listOf("United Kingdom", "UK", "U.K.", "Great Britain")
+                            "South Korea" -> listOf("South Korea", "Korea")
+                            else -> listOf(want)
+                        }
+                        aliases.any { c.contains(it, ignoreCase = true) }
+                    }
                 }
             }
             .let { list ->
@@ -312,6 +361,13 @@ fun CatalogScreen(shelf: Shelf, onOpen: (Title) -> Unit, onBack: () -> Unit) {
                         )
                     }
                     // The rest of the list still coming in, each title to its year: centred on an upright phone (the owner's rule).
+                    if (resolvingCountries && !topping) Row(
+                        Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = if (isPortraitPhone()) Arrangement.Center else Arrangement.Start,
+                    ) {
+                        Spinner(size = 24.dp)
+                        Text("Checking countries…", Modifier.padding(start = 8.dp), style = Type.meta)
+                    }
                     if (topping) Row(
                         Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = if (isPortraitPhone()) Arrangement.Center else Arrangement.Start,
@@ -418,7 +474,7 @@ private fun CatalogFilterSheet(
             }
             if (tab == 0 && !hasCountryData) {
                 Text(
-                    "Note: this catalog doesn't always include country tags on list rows — your selection applies wherever country info is available.",
+                    "Looks up each title's country in the background and caches it on your phone.",
                     Modifier.padding(bottom = 8.dp),
                     style = Type.meta.copy(color = Ink.muted, fontSize = 12.sp),
                 )
@@ -1130,20 +1186,20 @@ private fun SettingsPipes(key: String, modifier: Modifier = Modifier) {
                 .offset(x = -step)
                 .width(3.dp)
                 .height(26.dp)
-                .background(if (mono) Ink.text else Color(0xFFFF4D6D)),
+                .background(if (mono) Ink.text else Color(0xFFFF4D6D), RoundedCornerShape(1.dp)),
         )
         Box(
             Modifier
                 .width(3.dp)
                 .height(26.dp)
-                .background(if (mono) Ink.text else Color(0xFFFFB703)),
+                .background(if (mono) Ink.text else Color(0xFFFFB703), RoundedCornerShape(1.dp)),
         )
         Box(
             Modifier
                 .offset(x = step)
                 .width(3.dp)
                 .height(26.dp)
-                .background(if (mono) Ink.text else Color(0xFF00D4AA)),
+                .background(if (mono) Ink.text else Color(0xFF00D4AA), RoundedCornerShape(1.dp)),
         )
     }
 }

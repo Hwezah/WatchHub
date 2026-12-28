@@ -1249,9 +1249,9 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
                         ) {
                             val monoTint = if (settingsOn) NavActive.tint else Ink.text
                             Box(Modifier.width(34.dp).height(30.dp), contentAlignment = Alignment.Center) {
-                                Box(Modifier.offset(x = -step).width(3.5.dp).height(26.dp).background(if (monoPipes) monoTint else Color(0xFFFF4D6D)))
-                                Box(Modifier.width(3.5.dp).height(26.dp).background(if (monoPipes) monoTint else Color(0xFFFFB703)))
-                                Box(Modifier.offset(x = step).width(3.5.dp).height(26.dp).background(if (monoPipes) monoTint else Color(0xFF00D4AA)))
+                                Box(Modifier.offset(x = -step).width(3.5.dp).height(26.dp).background(if (monoPipes) monoTint else Color(0xFFFF4D6D), RoundedCornerShape(1.dp)))
+                                Box(Modifier.width(3.5.dp).height(26.dp).background(if (monoPipes) monoTint else Color(0xFFFFB703), RoundedCornerShape(1.dp)))
+                                Box(Modifier.offset(x = step).width(3.5.dp).height(26.dp).background(if (monoPipes) monoTint else Color(0xFF00D4AA), RoundedCornerShape(1.dp)))
                             }
                         }
                     }
