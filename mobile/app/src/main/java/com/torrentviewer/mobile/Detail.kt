@@ -802,7 +802,15 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                                 InlineEpisodeSlot.expandStartSeconds = keepStart
                             }
                             activeInlineItem = null
-                            val expandLine = listOf(candidate) + allLine.filterNot { it.uri == candidate.uri }
+                            val aim = streamAim()
+                            val aimH = com.torrentviewer.core.resolutionOf(aim)
+                            val candH = parsedHeight(candidate)
+                            val liveAll = if (episode?.id == ep.id) hits.orEmpty() else emptyList()
+                            val liveLine = playLine((liveAll + allLine).distinctBy { it.uri }).ifEmpty { allLine }
+                            val bestNow = liveLine.firstOrNull()
+                            val bestH = bestNow?.let { parsedHeight(it) }
+                            val switchToAim = aimH != null && candH != null && candH > aimH && bestNow != null && bestH != null && bestH < candH
+                            val expandLine = if (switchToAim) liveLine else (listOf(candidate) + liveLine.filterNot { it.uri == candidate.uri })
                             playFrom(expandLine, episodeTag(ep.season, ep.episode), ep)
                         },
                         onPausedDispose = {
@@ -911,19 +919,53 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                 val first = directQueue.firstOrNull()
                 if (first != null) {
                     launchInlineCandidate(first, directQueue, line)
-                    // Background upgrade when remaining addons finish with a better Data Saver / target match.
+                    // Background upgrade as remaining addons finish (works inline even after mirror rotation,
+                    // and also upgrades the fullscreen Player if the user already expanded).
                     val bgDeferred = deferred
+                    val epSlotId = "${ep.season}x${ep.episode}"
                     scope.launch {
-                        val all = runCatching { bgDeferred.await() }.getOrNull() ?: return@launch
-                        if (myToken != inlinePlayToken) return@launch
-                        if (activeInlineItem?.uri != first.uri) return@launch
-                        val finalLine = playLine(all)
-                        val finalDirects = allDirectsFrom(all)
-                        val best = finalDirects.firstOrNull() ?: return@launch
-                        if (best.uri != first.uri && best.quality != first.quality) {
-                            watch.notes.tryEmit("Switched to ${best.quality ?: "preferred"} (${best.addon.ifBlank { "better source" }})")
-                            launchInlineCandidate(best, finalDirects, finalLine)
+                        var appliedBestUri = first.uri
+                        fun tryUpgradeWith(pool: List<Hit>, emitNote: Boolean) {
+                            if (myToken != inlinePlayToken || pool.isEmpty()) return
+                            val aim = streamAim()
+                            val aimH = com.torrentviewer.core.resolutionOf(aim)
+                            val finalLine = playLine(pool)
+                            val finalDirects = allDirectsFrom(pool)
+                            val best = finalDirects.firstOrNull() ?: return
+                            val bestH = parsedHeight(best)
+                            val curInline = activeInlineItem
+                            if (curInline?.epId == epSlotId) {
+                                val curHit = pool.firstOrNull { it.uri == curInline.uri } ?: first
+                                val curH = parsedHeight(curHit)
+                                val alreadyAtAim = aimH != null && curH == aimH
+                                val isBetter = when {
+                                    best.uri == curInline.uri || best.uri == appliedBestUri -> false
+                                    alreadyAtAim -> false
+                                    aimH != null && bestH == aimH -> true
+                                    aimH != null && curH != null && bestH != null && curH > aimH && bestH < curH -> true
+                                    aimH != null && curH != null && bestH != null && curH < aimH && bestH in (curH + 1)..aimH -> true
+                                    aimH != null && curH == null && bestH != null && bestH <= aimH -> true
+                                    else -> false
+                                }
+                                if (isBetter) {
+                                    appliedBestUri = best.uri
+                                    watch.notes.tryEmit("Switched to ${best.quality ?: "preferred"} (${best.addon.ifBlank { "better source" }})")
+                                    launchInlineCandidate(best, finalDirects, finalLine)
+                                }
+                            } else {
+                                // User expanded to fullscreen Player.kt — let Watch.upgradeIfBetter switch it live.
+                                val bestForPlayer = finalLine.firstOrNull() ?: best
+                                watch.upgradeIfBetter(title.imdb, ep.id, bestForPlayer, finalLine, aim, emitNote = emitNote)
+                            }
                         }
+                        while (!bgDeferred.isCompleted) {
+                            if (myToken != inlinePlayToken) return@launch
+                            kotlinx.coroutines.delay(250)
+                            val partial = if (episode?.id == ep.id) hits.orEmpty() else emptyList()
+                            if (partial.isNotEmpty()) tryUpgradeWith(partial, emitNote = false)
+                        }
+                        val all = runCatching { bgDeferred.await() }.getOrNull() ?: return@launch
+                        tryUpgradeWith(all, emitNote = true)
                     }
                 } else {
                     val rawNow = if (episode?.id == ep.id) hits.orEmpty() else emptyList()

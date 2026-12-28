@@ -145,7 +145,7 @@ object InlineEpisodeSlot {
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
         val http = DefaultHttpDataSource.Factory()
-            .setConnectTimeoutMs(15_000)
+            .setConnectTimeoutMs(4_000)
             .setReadTimeoutMs(30_000)
             .setAllowCrossProtocolRedirects(true)
             .setDefaultRequestProperties(item.headers)

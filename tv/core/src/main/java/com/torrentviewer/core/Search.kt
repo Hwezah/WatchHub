@@ -752,9 +752,15 @@ object MirrorHealth {
     private val cooldownUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     private fun keyFor(hit: Hit): String {
-        val addon = hit.addon.trim().lowercase()
-        if (addon.isNotEmpty()) return addon
-        return runCatching { java.net.URI(hit.uri).host?.lowercase().orEmpty() }.getOrDefault("")
+        val raw = hit.uri.trim()
+        if (raw.isNotEmpty()) {
+            val u = runCatching { java.net.URI(raw) }.getOrNull()
+            val host = u?.host?.lowercase().orEmpty()
+            val path = u?.path?.lowercase().orEmpty()
+            if (host.isNotEmpty()) return "$host$path"
+            return raw.lowercase()
+        }
+        return hit.addon.trim().lowercase()
     }
 
     fun recordFailure(sourceKey: String) {
