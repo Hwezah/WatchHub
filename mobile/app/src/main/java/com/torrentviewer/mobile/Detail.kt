@@ -1039,7 +1039,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
         if (wide) art?.let { Artwork(it, title.title, Modifier.align(Alignment.TopEnd).fillMaxWidth(0.7f).fillMaxHeight(0.9f).then(if (HeaderEdge.fade) Modifier.heroScrims() else Modifier), fill = false) }
 
         androidx.compose.runtime.CompositionLocalProvider(LocalRowsScrolling provides list.isScrollInProgress) {
-        LazyColumn(state = list, contentPadding = PaddingValues(bottom = NAV_CLEARANCE), modifier = Modifier.fillMaxSize()) {
+        LazyColumn(state = list, contentPadding = PaddingValues(bottom = NAV_CLEARANCE + 40.dp), modifier = Modifier.fillMaxSize()) {
             item(key = "head") {
                 // On any release here, or on a connected account from another device; a series shows it per episode.
                 val finished = history.filter { it.imdb == title.imdb && it.ratio >= com.torrentviewer.core.WATCHED_AT }.maxOfOrNull { it.at }
@@ -2119,7 +2119,7 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                         Artwork(ep.thumbnail ?: fallback, ep.name, Modifier.fillMaxSize(), fallback = fallback)
                         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
                             if (inlineLoading) {
-                                Spinner(size = 28.dp)
+                                DancingDots(color = Color.White)
                             } else {
                                 Tap(onPlay, shape = CircleShape) {
                                     Box(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).padding(14.dp)) {
