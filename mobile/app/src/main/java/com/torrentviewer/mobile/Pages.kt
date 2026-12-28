@@ -2221,31 +2221,32 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
             set(settings.copy(monoPills = it))
         }
 
-        ToggleSection("Floating tab bar", "A pill that hides as you scroll; off for a bar along the bottom.", settings.navStyle == "pill" || settings.navStyle == "capsule" || settings.navStyle == "split",
-            info = "On, the tabs sit in a floating pill that tucks away as you scroll down a page and slides back when you scroll up, leaving " +
-                "more room for content. Off, the tabs stay in a fixed bar along the bottom edge the whole time.",
-        ) {
-            set(settings.copy(navStyle = if (it) "pill" else "bar"))
-        }
-        if ((settings.navStyle == "pill" || settings.navStyle == "capsule" || settings.navStyle == "split") && !settings.navAllTabs) ToggleSection(
-            "Rounded pill nav", "Full rounded capsule shape stretched to match the other nav widths.", settings.navStyle == "capsule" || settings.navStyle == "split",
-            info = "Switches the single-row floating nav from the soft squircle to a fully rounded capsule pill while keeping all your existing colors.",
-        ) {
-            set(settings.copy(navStyle = if (it) "capsule" else "pill"))
-        }
-        if ((settings.navStyle == "capsule" || settings.navStyle == "split") && !settings.navAllTabs) ToggleSection(
-            "Split pill nav", "Splits Search into its own round button beside the rounded nav bar.", settings.navStyle == "split",
-            info = "Keeps the other tabs in a rounded capsule pill on the left and gives Search its own matching round pill on the right, spanning the same total width.",
-        ) {
-            set(settings.copy(navStyle = if (it) "split" else "capsule"))
-        }
-
-        ToggleSection("Show every tab", "On: all eight tabs in two rows, as before. Off: six in one row — Files moves into the Library heading, Addons into Settings.", settings.navAllTabs,
-            info = "Off (the default), the bar shows six tabs in a single row — Home, Search, YouTube, Browser, Library and Settings — " +
-                "with Files reachable from the folder icon in the Library heading and Addons from a row here in Settings. On, every tab " +
-                "returns to the bar in two rows, the way it was.",
+        ToggleSection("Show every tab", "On (default): all eight tabs in two rows. Off: single-row bar with your chosen style below.", settings.navAllTabs,
+            info = "On (the default), every tab sits in the full two-row bar. Off switches to a compact single-row bar — choose Bar, Pill, Capsule, Split, or Sources below.",
         ) {
             set(settings.copy(navAllTabs = it))
+        }
+
+        if (!settings.navAllTabs) {
+            val styleDesc = when (settings.navStyle) {
+                "pill" -> "A floating squircle pill that hides as you scroll."
+                "capsule" -> "A floating full capsule pill stretched across the bottom."
+                "split" -> "Rounded capsule bar with Search in its own round button on the right."
+                "split_sources" -> "Long-press Home for Settings. Search moves inside the bar; the right circle shows 3 animated Sources bars."
+                else -> "Classic flat bar fixed along the bottom edge."
+            }
+            Section(
+                "Bar style",
+                styleDesc,
+                info = "Bar: fixed bottom bar. Pill: floating squircle. Capsule: stretched rounded pill. Split: Search as a separate round button. Sources: Home long-press opens Settings, Search sits inside the bar, and the right circle opens Sources with 3 animated bars.",
+            ) {
+                PipeChoices(
+                    listOf("bar" to "Bar", "pill" to "Pill", "capsule" to "Capsule", "split" to "Split", "split_sources" to "Sources"),
+                    settings.navStyle,
+                ) { next ->
+                    set(settings.copy(navStyle = next))
+                }
+            }
         }
         if (settings.navStyle == "bar" && !settings.navAllTabs) ToggleSection("Tab labels", "The word under each icon in the bottom bar. Off for icons only.", settings.navLabels,
             info = "Shows the name under each icon in the fixed bottom bar. Off leaves just the icons, for a cleaner look. The floating " +

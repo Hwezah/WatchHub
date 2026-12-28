@@ -209,7 +209,7 @@ data class Settings(
      * Show every tab in the bar. Off (default): the compact six — Home, Search, YouTube, Browser, Library, Settings —
      * in one row (Files lives in the Library heading, Addons in Settings). On: all eight, in two rows, as it was.
      */
-    val navAllTabs: Boolean = false,
+    val navAllTabs: Boolean = true,
     /**
      * Combine YouTube and Browser into one tab-bar slot (off by default), to free a slot. The slot shows whichever of
      * the two you last used; a long-press on it flips to the other. The TV ignores it.
@@ -404,9 +404,9 @@ object SettingsStore {
         wholeFile = o.optBoolean("streamWholeFile", false),
         themeMode = o.optString("themeMode").takeIf { it == "light" || it == "dark" || it == "amoled" } ?: "system",
         autoSkipIntro = o.optBoolean("autoSkipIntro", false),
-        navStyle = o.optString("navStyle").takeIf { it == "pill" || it == "capsule" || it == "split" } ?: "bar",
+        navStyle = o.optString("navStyle").takeIf { it == "pill" || it == "capsule" || it == "split" || it == "split_sources" } ?: "bar",
         navLabels = o.optBoolean("navLabels", true),
-        navAllTabs = o.optBoolean("navAllTabs", false),
+        navAllTabs = o.optBoolean("navAllTabs", true),
         navCombineWeb = o.optBoolean("navCombineWeb", false),
         accent = o.optString("accent").takeIf { n -> ACCENT_SHADES.any { it.first == n } } ?: "Red",
         monoPills = o.optBoolean("monoPills", false),
