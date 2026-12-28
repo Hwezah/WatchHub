@@ -1,8 +1,11 @@
 package com.torrentviewer.mobile
 
+import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.net.Uri
 import android.view.TextureView
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -51,7 +54,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -145,7 +155,7 @@ object InlineEpisodeSlot {
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
         val http = DefaultHttpDataSource.Factory()
-            .setConnectTimeoutMs(15_000)
+            .setConnectTimeoutMs(4_000)
             .setReadTimeoutMs(30_000)
             .setAllowCrossProtocolRedirects(true)
             .setDefaultRequestProperties(item.headers)
@@ -307,6 +317,8 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
     var shown by remember(player) { mutableStateOf(InlineEpisodeSlot.hostedShown) }
     var buffering by remember(player) { mutableStateOf(player.playbackState == Player.STATE_BUFFERING) }
     var ratio by remember(player) { mutableStateOf(InlineEpisodeSlot.hostedRatio) }
+    var isFullscreen by remember(player) { mutableStateOf(false) }
+    var boundView by remember(player) { mutableStateOf<TextureView?>(null) }
     var controlsVisible by remember(player) { mutableStateOf(false) }
     var tracksOpen by remember(player) { mutableStateOf(false) }
     var audioTracks by remember(player) { mutableStateOf<List<MiniTrack>>(emptyList()) }
@@ -335,17 +347,7 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
 
     val expandToFull: () -> Unit = {
         tracksOpen = false
-        val posSec = (player.currentPosition / 1000.0).coerceAtLeast(0.0)
-        if (posSec > 0.5) {
-            InlineEpisodeSlot.expandStartSeconds = posSec
-            runCatching { com.torrentviewer.core.History.setPosition(item.uri, 0, posSec) }
-        }
-        InlineEpisodeSlot.expandedFromInline = true
-        InlineEpisodeSlot.pendingReturnItem = item
-        InlineEpisodeSlot.pendingReturnKey = slotKey
-        player.playWhenReady = false
-        InlineEpisodeSlot.release(slotKey)
-        item.onExpand()
+        isFullscreen = true
     }
 
     // Stop inline episode playback immediately when the app goes to background or screen locks.
@@ -369,16 +371,16 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
     // Respects the phone's system Auto-rotate setting and debounces 350ms so hand wobble doesn't trigger it.
     val latestPlaying = androidx.compose.runtime.rememberUpdatedState(playing)
     val latestShown = androidx.compose.runtime.rememberUpdatedState(shown)
+    val latestFullscreen = androidx.compose.runtime.rememberUpdatedState(isFullscreen)
     val latestExpand = androidx.compose.runtime.rememberUpdatedState(expandToFull)
     val latestOnError = androidx.compose.runtime.rememberUpdatedState(item.onError)
     DisposableEffect(context, slotKey) {
         val mountedAt = System.currentTimeMillis()
         var seenPortrait = false
         var landscapeSince = 0L
-        var fired = false
         val listener = object : android.view.OrientationEventListener(context) {
             override fun onOrientationChanged(orientation: Int) {
-                if (orientation == ORIENTATION_UNKNOWN || fired) return
+                if (orientation == ORIENTATION_UNKNOWN || latestFullscreen.value) return
                 val isPortraitAngle = orientation in 0..35 || orientation in 325..360
                 if (isPortraitAngle) {
                     seenPortrait = true
@@ -406,7 +408,8 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
                 if (isLandAngle) {
                     if (landscapeSince == 0L) landscapeSince = now
                     else if (now - landscapeSince >= 700L) {
-                        fired = true
+                        seenPortrait = false
+                        landscapeSince = 0L
                         latestExpand.value()
                     }
                 } else {
@@ -480,27 +483,43 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
         }
     }
 
-    BoxWithConstraints(
-        modifier.background(Color.Black).clipToBounds(),
-        contentAlignment = Alignment.Center,
-    ) {
-        val container = constraints.maxWidth.toFloat() / constraints.maxHeight.coerceAtLeast(1)
-        val scale = if (ratio > 0f && container > 0f) {
-            maxOf(container / ratio, ratio / container).takeIf { it.isFinite() } ?: 1f
-        } else {
-            1f
-        }
+    val renderPlayerSurface: @Composable (Boolean, Modifier) -> Unit = { fullscreen, boxMod ->
+        BoxWithConstraints(
+            boxMod.background(Color.Black).clipToBounds(),
+            contentAlignment = Alignment.Center,
+        ) {
+            val container = constraints.maxWidth.toFloat() / constraints.maxHeight.coerceAtLeast(1)
+            val scale = if (!fullscreen && ratio > 0f && container > 0f) {
+                maxOf(container / ratio, ratio / container).takeIf { it.isFinite() } ?: 1f
+            } else {
+                1f
+            }
 
-        androidx.compose.runtime.key(player) {
-            AndroidView(
-                factory = { ctx -> TextureView(ctx).also { player.setVideoTextureView(it) } },
-                update = { tv -> player.setVideoTextureView(tv) },
-                modifier = Modifier
-                    .aspectRatio(ratio)
-                    .graphicsLayer { scaleX = scale; scaleY = scale },
-                onRelease = { player.clearVideoTextureView(it) },
-            )
-        }
+            androidx.compose.runtime.key(player, fullscreen) {
+                AndroidView(
+                    factory = { ctx ->
+                        TextureView(ctx).also { tv ->
+                            boundView = tv
+                            player.setVideoTextureView(tv)
+                        }
+                    },
+                    update = { tv ->
+                        if (boundView !== tv) {
+                            boundView = tv
+                            player.setVideoTextureView(tv)
+                        }
+                    },
+                    modifier = Modifier
+                        .aspectRatio(ratio)
+                        .graphicsLayer { scaleX = scale; scaleY = scale },
+                    onRelease = { tv ->
+                        if (boundView === tv) {
+                            player.clearVideoTextureView(tv)
+                            boundView = null
+                        }
+                    },
+                )
+            }
 
         // Exact YouTube frame controls & icons reused from TrailerSheet.kt (play/pause, rewind/forward, scrubbing bar).
         if (shown) {
@@ -539,8 +558,16 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
                         size = 27.dp,
                     )
                 }
-                Tap(expandToFull, shape = CircleShape) {
-                    Lc(L.drawable.lucide_ic_maximize, Modifier.padding(10.dp), tint = Color.White, size = 20.dp)
+                Tap(
+                    onClick = { if (fullscreen) isFullscreen = false else expandToFull() },
+                    shape = CircleShape,
+                ) {
+                    Lc(
+                        if (fullscreen) L.drawable.lucide_ic_minimize else L.drawable.lucide_ic_maximize,
+                        Modifier.padding(10.dp),
+                        tint = Color.White,
+                        size = 20.dp,
+                    )
                 }
             }
         }
@@ -678,5 +705,37 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
         if (!shown || buffering) {
             DancingDots(color = Color.White)
         }
+        }
+    }
+
+    if (isFullscreen) {
+        // Keep a black placeholder inside the episode card while the live ExoPlayer renders in fullscreen.
+        Box(modifier.background(Color.Black))
+        val activity = LocalActivity.current
+        Dialog(
+            onDismissRequest = { isFullscreen = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+            DisposableEffect(Unit) {
+                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                window?.let { w ->
+                    val c = WindowInsetsControllerCompat(w, w.decorView)
+                    c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    c.hide(WindowInsetsCompat.Type.systemBars())
+                    WindowCompat.setDecorFitsSystemWindows(w, false)
+                }
+                onDispose {
+                    window?.let { w ->
+                        WindowInsetsControllerCompat(w, w.decorView).show(WindowInsetsCompat.Type.systemBars())
+                    }
+                    activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                }
+            }
+            BackHandler { isFullscreen = false }
+            renderPlayerSurface(true, Modifier.fillMaxSize())
+        }
+    } else {
+        renderPlayerSurface(false, modifier)
     }
 }
