@@ -174,18 +174,11 @@ fun Tap(
                 source,
                 indication = null,
                 onLongClickLabel = longClickLabel,
-                onLongClick = onLongClick?.let { long ->
-                    {
-                        view.performHapticFeedback(
-                            android.view.HapticFeedbackConstants.LONG_PRESS,
-                            android.view.HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING,
-                        )
-                        long()
-                    }
-                },
+                // Compose's combinedClickable already fires the system LONG_PRESS haptic once.
+                onLongClick = onLongClick,
                 onClick = {
                     view.performHapticFeedback(
-                        android.view.HapticFeedbackConstants.VIRTUAL_KEY,
+                        android.view.HapticFeedbackConstants.KEYBOARD_TAP,
                         android.view.HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING,
                     )
                     onClick()
