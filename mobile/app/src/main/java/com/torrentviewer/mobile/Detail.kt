@@ -772,7 +772,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                 fun launchInlineCandidate(candidate: Hit, knownPool: List<Hit>, allLine: List<Hit>) {
                     if (myToken != inlinePlayToken) return
                     triedUris.add(candidate.uri)
-                    if (!notedFallback) {
+                    if (!notedFallback && !busy) {
                         com.torrentviewer.core.streamNote(candidate, streamAim())?.let {
                             notedFallback = true
                             watch.notes.tryEmit(it)
@@ -958,14 +958,31 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                                 watch.upgradeIfBetter(title.imdb, ep.id, bestForPlayer, finalLine, aim, emitNote = emitNote)
                             }
                         }
-                        while (!bgDeferred.isCompleted) {
-                            if (myToken != inlinePlayToken) return@launch
-                            kotlinx.coroutines.delay(250)
+                        val myTicket = ticket
+                        val deadline = System.currentTimeMillis() + 45_000L
+                        while (System.currentTimeMillis() < deadline) {
+                            if (myToken != inlinePlayToken || myTicket != ticket) return@launch
                             val partial = if (episode?.id == ep.id) hits.orEmpty() else emptyList()
                             if (partial.isNotEmpty()) tryUpgradeWith(partial, emitNote = false)
+                            if (!busy && bgDeferred.isCompleted) break
+                            kotlinx.coroutines.delay(250)
                         }
-                        val all = runCatching { bgDeferred.await() }.getOrNull() ?: return@launch
-                        tryUpgradeWith(all, emitNote = true)
+                        if (myToken != inlinePlayToken || myTicket != ticket) return@launch
+                        val finalPool = (if (episode?.id == ep.id) hits.orEmpty() else emptyList())
+                            .ifEmpty { runCatching { bgDeferred.await() }.getOrNull().orEmpty() }
+                        if (finalPool.isNotEmpty()) {
+                            tryUpgradeWith(finalPool, emitNote = true)
+                            if (!notedFallback) {
+                                val curInline = activeInlineItem
+                                val curHit = if (curInline?.epId == epSlotId) finalPool.firstOrNull { it.uri == curInline.uri } else null
+                                if (curHit != null) {
+                                    com.torrentviewer.core.streamNote(curHit, streamAim())?.let {
+                                        notedFallback = true
+                                        watch.notes.tryEmit(it)
+                                    }
+                                }
+                            }
+                        }
                     }
                 } else {
                     val rawNow = if (episode?.id == ep.id) hits.orEmpty() else emptyList()
