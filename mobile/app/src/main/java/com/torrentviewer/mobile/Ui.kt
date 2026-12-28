@@ -1502,11 +1502,15 @@ private fun SeasonExpandDots(modifier: Modifier = Modifier, done: Boolean = fals
         alphaOuter = pulse
         alphaMid = (1.35f - pulse).coerceIn(0.35f, 1f)
     }
-    androidx.compose.foundation.layout.BoxWithConstraints(modifier.height(dotSize), contentAlignment = Alignment.Center) {
-        val maxOff = ((maxWidth - dotSize) / 2f).coerceAtLeast(0.dp) * spread
-        Box(Modifier.offset(x = -maxOff).size(dotSize).clip(CircleShape).background(Ink.text.copy(alpha = alphaOuter)))
-        Box(Modifier.size(dotSize).clip(CircleShape).background(Ink.text.copy(alpha = alphaMid)))
-        Box(Modifier.offset(x = maxOff).size(dotSize).clip(CircleShape).background(Ink.text.copy(alpha = alphaOuter)))
+    val dotColor = Ink.text
+    androidx.compose.foundation.Canvas(modifier.height(dotSize)) {
+        val r = dotSize.toPx() / 2f
+        val cy = size.height / 2f
+        val cx = size.width / 2f
+        val maxOff = (cx - r).coerceAtLeast(0f) * spread
+        drawCircle(color = dotColor.copy(alpha = alphaOuter), radius = r, center = androidx.compose.ui.geometry.Offset(cx - maxOff, cy))
+        drawCircle(color = dotColor.copy(alpha = alphaMid), radius = r, center = androidx.compose.ui.geometry.Offset(cx, cy))
+        drawCircle(color = dotColor.copy(alpha = alphaOuter), radius = r, center = androidx.compose.ui.geometry.Offset(cx + maxOff, cy))
     }
 }
 

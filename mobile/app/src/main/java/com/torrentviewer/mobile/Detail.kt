@@ -721,7 +721,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
         }
         val job = scope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
-                val sem = kotlinx.coroutines.sync.Semaphore(2)
+                val sem = kotlinx.coroutines.sync.Semaphore(3)
                 kotlinx.coroutines.coroutineScope {
                     eps.forEach { epItem ->
                         launch {
@@ -844,6 +844,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
 
                 val triedUris = mutableSetOf<String>()
                 var notedFallback = false
+                var fromPrefetchCache = false
                 var activeDeferred: Deferred<List<Hit>>? = null
 
                 fun allDirectsFrom(raw: List<Hit>): List<Hit> =
@@ -858,7 +859,8 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                     triedUris.add(candidate.uri)
                     if (triedUris.size == 1) {
                         val src = candidate.addon.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
-                        watch.notes.tryEmit("Playing ${resLabel(candidate)}$src")
+                        val tag = if (fromPrefetchCache) " · cached" else ""
+                        watch.notes.tryEmit("Playing ${resLabel(candidate)}$src$tag")
                     }
                     if (!notedFallback && !busy) {
                         com.torrentviewer.core.streamNote(candidate, streamAim())?.let {
@@ -969,6 +971,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                 val cachedHits = SeasonPrefetchCache.get(title.imdb, ep.id)
                 var pickedLine = if (cachedHits.isNotEmpty()) playLine(cachedHits) else emptyList()
                 var directQueue = if (cachedHits.isNotEmpty()) allDirectsFrom(cachedHits) else emptyList()
+                fromPrefetchCache = directQueue.isNotEmpty()
                 val deferred: Deferred<List<Hit>>? = if (directQueue.isEmpty()) {
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                         SourcesCache.forget(title.imdb, ep.id)
@@ -999,6 +1002,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                             if (isMatch || (best != null && (!busy || timedOut))) {
                                 pickedLine = candLine
                                 directQueue = candDirects
+                                SeasonPrefetchCache.put(title.imdb, ep.id, partial)
                                 break
                             }
                         }
