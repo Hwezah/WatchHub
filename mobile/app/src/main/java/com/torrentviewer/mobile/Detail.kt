@@ -135,6 +135,28 @@ fun openUrl(context: Context, url: String) {
  * One title: the TV's page on a phone. Upright, the backdrop heads the page with the logo
  * on it; turned, it sits behind on the right and the words run down the left, as on the TV.
  */
+/** Short-lived in-memory cache of season episode streams (15 min TTL) for instant next-episode & preloaded plays. */
+private object SeasonPrefetchCache {
+    private const val TTL_MS = 15L * 60L * 1000L
+    private data class Entry(val at: Long, val hits: List<Hit>)
+    private val map = java.util.concurrent.ConcurrentHashMap<String, Entry>()
+    private fun key(imdb: String, epId: String) = "$imdb|$epId"
+    fun get(imdb: String, epId: String): List<Hit> {
+        val e = map[key(imdb, epId)] ?: return emptyList()
+        if (System.currentTimeMillis() - e.at > TTL_MS) {
+            map.remove(key(imdb, epId))
+            return emptyList()
+        }
+        return e.hits
+    }
+    fun put(imdb: String, epId: String, hits: List<Hit>) {
+        if (hits.isNotEmpty()) map[key(imdb, epId)] = Entry(System.currentTimeMillis(), hits)
+    }
+    fun forgetSeason(imdb: String, epIds: Collection<String>) {
+        epIds.forEach { map.remove(key(imdb, it)) }
+    }
+}
+
 @Composable
 fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.WatchOrder) -> Unit, onOpen: (Title) -> Unit, onPerson: (com.torrentviewer.core.CastMember) -> Unit, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -676,6 +698,56 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
 
     var activeInlineItem by remember(title.imdb) { mutableStateOf<InlinePlayItem?>(null) }
     var inlineLoadingEp by remember(title.imdb) { mutableStateOf<Ep?>(null) }
+    var preloadingSeason by remember(title.imdb) { mutableStateOf<Int?>(null) }
+    var preloadedSeasons by remember(title.imdb) { mutableStateOf<Set<Int>>(emptySet()) }
+    var preloadJob by remember(title.imdb) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
+    fun preloadSeason(sNum: Int, fromEp: Int? = null, maxCount: Int? = null, silent: Boolean = false) {
+        val eps = title.episodes
+            .filter { it.season == sNum && (fromEp == null || it.episode >= fromEp) }
+            .sortedBy { it.episode }
+            .let { if (maxCount != null) it.take(maxCount) else it }
+            .filter { SeasonPrefetchCache.get(title.imdb, it.id).isEmpty() }
+        if (eps.isEmpty()) {
+            if (!silent) {
+                preloadedSeasons = preloadedSeasons + sNum
+                watch.notes.tryEmit("Season $sNum streams already cached")
+            }
+            return
+        }
+        if (!silent) {
+            preloadJob?.cancel()
+            preloadingSeason = sNum
+        }
+        val job = scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                val sem = kotlinx.coroutines.sync.Semaphore(2)
+                kotlinx.coroutines.coroutineScope {
+                    eps.forEach { epItem ->
+                        launch {
+                            sem.acquire()
+                            try {
+                                val found = com.torrentviewer.mobile.cs.CsStreams.withPlugins(title, epItem, {}) { fromAddons ->
+                                    searchEpisode(title, epItem.season, epItem.episode, fromAddons, searchLang())
+                                }
+                                if (found.isNotEmpty()) {
+                                    SeasonPrefetchCache.put(title.imdb, epItem.id, found)
+                                    SourcesCache.put(title.imdb, epItem.id, found)
+                                }
+                            } catch (_: Throwable) {
+                            } finally {
+                                sem.release()
+                            }
+                        }
+                    }
+                }
+                if (!silent) preloadedSeasons = preloadedSeasons + sNum
+            } finally {
+                if (!silent && preloadingSeason == sNum) preloadingSeason = null
+            }
+        }
+        if (!silent) preloadJob = job
+    }
     var inlineJob by remember(title.imdb) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var inlinePlayToken by remember(title.imdb) { mutableStateOf(0L) }
     LaunchedEffect(settingsNow.largeEpisodeCards) {
@@ -892,17 +964,20 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                     )
                 }
 
-                // Skip SourcesCache for inline large-card playback: stale/expired direct URLs cause dead loads.
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    SourcesCache.forget(title.imdb, ep.id)
-                }
-                val cachedHits = emptyList<Hit>()
-                var pickedLine = emptyList<Hit>()
-                var directQueue = emptyList<Hit>()
-
-                // Always fetch fresh live streams for this episode.
-                val deferred = findSources(ep)
+                // Use fresh in-memory SeasonPrefetchCache (15 min TTL) when available for instant playback;
+                // otherwise fetch live streams as usual.
+                val cachedHits = SeasonPrefetchCache.get(title.imdb, ep.id)
+                var pickedLine = if (cachedHits.isNotEmpty()) playLine(cachedHits) else emptyList()
+                var directQueue = if (cachedHits.isNotEmpty()) allDirectsFrom(cachedHits) else emptyList()
+                val deferred: Deferred<List<Hit>>? = if (directQueue.isEmpty()) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        SourcesCache.forget(title.imdb, ep.id)
+                    }
+                    findSources(ep)
+                } else null
                 activeDeferred = deferred
+                // Silently prefetch the next 2 episodes in this season for smooth consecutive plays.
+                preloadSeason(ep.season, fromEp = ep.episode + 1, maxCount = 2, silent = true)
 
                 if (directQueue.isEmpty()) {
                     // Wait once for the target resolution (<= aimH) before launching so we don't waste data
@@ -927,13 +1002,13 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                                 break
                             }
                         }
-                        if (!busy && deferred.isCompleted) break
+                        if (deferred == null || (!busy && deferred.isCompleted)) break
                         if (System.currentTimeMillis() - startedAt >= 10_000L) break
                         kotlinx.coroutines.delay(120)
                     }
                     if (directQueue.isEmpty()) {
                         val pool = (if (episode?.id == ep.id) hits.orEmpty() else emptyList())
-                            .ifEmpty { runCatching { deferred.await() }.getOrNull().orEmpty() }
+                            .ifEmpty { deferred?.let { runCatching { it.await() }.getOrNull() }.orEmpty() }
                         if (myToken != inlinePlayToken) return@launch
                         activeDeferred = null
                         pickedLine = playLine(pool)
@@ -992,12 +1067,12 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                             if (myToken != inlinePlayToken || myTicket != ticket) return@launch
                             val partial = if (episode?.id == ep.id) hits.orEmpty() else emptyList()
                             if (partial.isNotEmpty()) tryUpgradeWith(partial, emitNote = false)
-                            if (!busy && bgDeferred.isCompleted) break
+                            if (bgDeferred == null || (!busy && bgDeferred.isCompleted)) break
                             kotlinx.coroutines.delay(250)
                         }
                         if (myToken != inlinePlayToken || myTicket != ticket) return@launch
                         val finalPool = (if (episode?.id == ep.id) hits.orEmpty() else emptyList())
-                            .ifEmpty { runCatching { bgDeferred.await() }.getOrNull().orEmpty() }
+                            .ifEmpty { bgDeferred?.let { runCatching { it.await() }.getOrNull() }.orEmpty() }
                         if (finalPool.isNotEmpty()) {
                             tryUpgradeWith(finalPool, emitNote = true)
                             if (!notedFallback) {
@@ -1039,7 +1114,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
         if (wide) art?.let { Artwork(it, title.title, Modifier.align(Alignment.TopEnd).fillMaxWidth(0.7f).fillMaxHeight(0.9f).then(if (HeaderEdge.fade) Modifier.heroScrims() else Modifier), fill = false) }
 
         androidx.compose.runtime.CompositionLocalProvider(LocalRowsScrolling provides list.isScrollInProgress) {
-        LazyColumn(state = list, contentPadding = PaddingValues(bottom = NAV_CLEARANCE + 40.dp), modifier = Modifier.fillMaxSize()) {
+        LazyColumn(state = list, contentPadding = PaddingValues(bottom = NAV_CLEARANCE), modifier = Modifier.fillMaxSize()) {
             item(key = "head") {
                 // On any release here, or on a connected account from another device; a series shows it per episode.
                 val finished = history.filter { it.imdb == title.imdb && it.ratio >= com.torrentviewer.core.WATCHED_AT }.maxOfOrNull { it.at }
@@ -1317,7 +1392,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         // plan's seasons use, and the same S01 the episode tags use.
                         // No ↻ beside the season in view (the owner's ask): tapping the season already open is the reload —
                         // its episodes come from TMDB again, its sources from every site, nothing kept from before.
-                        SeasonTabs(seasons, season, Modifier.padding(horizontal = EDGE)) { s ->
+                        SeasonTabs(seasons, season, Modifier.padding(horizontal = EDGE), preloadingSeason = preloadingSeason, preloadedSeasons = preloadedSeasons, onLongPick = { s -> preloadSeason(s, silent = false) }) { s ->
                             if (s == season) {
                                 if (!refetching) {
                                     refetching = true
@@ -1326,6 +1401,8 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                                     hits = null
                                     episode = null
                                     com.torrentviewer.core.forgetStreams()
+                                    SeasonPrefetchCache.forgetSeason(title.imdb, title.episodes.filter { it.season == s }.map { it.id })
+                                    preloadedSeasons = preloadedSeasons - s
                                     scope.launch {
                                         runCatching { com.torrentviewer.mobile.cs.CsPlugins.forgetPages() }
                                         val eps = runCatching { com.torrentviewer.core.Tmdb.episodes(title.imdb) }.getOrNull().orEmpty()
@@ -2114,7 +2191,7 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
         Column(modifier.fillMaxWidth().padding(horizontal = EDGE, vertical = 12.dp)) {
                 Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) {
                     if (inlineItem != null) {
-                        InlineEpisodePlayer(inlineItem, Modifier.fillMaxSize())
+                        InlineEpisodePlayer(inlineItem, Modifier.fillMaxSize(), poster = ep.thumbnail ?: fallback, posterFallback = fallback)
                     } else {
                         Artwork(ep.thumbnail ?: fallback, ep.name, Modifier.fillMaxSize(), fallback = fallback)
                         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {

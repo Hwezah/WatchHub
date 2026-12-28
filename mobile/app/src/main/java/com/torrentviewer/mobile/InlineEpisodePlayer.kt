@@ -295,7 +295,7 @@ internal fun DancingDots(color: Color = Color.White, modifier: Modifier = Modifi
  */
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
+fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier, poster: String? = null, posterFallback: String? = null) {
     val context = LocalContext.current
     // Always key slot state by season/episode so addons with duplicate ep.id never collide.
     val slotKey = "${item.ep.season}x${item.ep.episode}"
@@ -675,6 +675,10 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier) {
             }
         }
 
+        if (!shown && (poster != null || posterFallback != null)) {
+            Artwork(poster ?: posterFallback, "", Modifier.fillMaxSize(), fallback = posterFallback)
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.18f)))
+        }
         if (!shown || buffering) {
             DancingDots(color = Color.White)
         }

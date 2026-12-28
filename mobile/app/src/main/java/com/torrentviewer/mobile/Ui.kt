@@ -1468,11 +1468,59 @@ fun ScanLine(
  * from the left, where spreading a pair to the two edges reads as a mistake rather than a row; more than the width
  * holds and the row scrolls sideways at an even gap, since squeezing them would only cut the last ones off.
  */
+/** 3 small mono dots starting at center; outer two stretch across 100% of the text width above and glide back. */
+@Composable
+private fun SeasonExpandDots(modifier: Modifier = Modifier, done: Boolean = false) {
+    val dotSize = 5.dp
+    val spread: Float
+    val alphaOuter: Float
+    val alphaMid: Float
+    if (done) {
+        spread = 1f
+        alphaOuter = 0.85f
+        alphaMid = 0.85f
+    } else {
+        val inf = rememberInfiniteTransition(label = "seasonPreload")
+        spread = inf.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 720, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "seasonSpread",
+        ).value
+        val pulse = inf.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 720, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "seasonPulse",
+        ).value
+        alphaOuter = pulse
+        alphaMid = (1.35f - pulse).coerceIn(0.35f, 1f)
+    }
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.height(dotSize), contentAlignment = Alignment.Center) {
+        val maxOff = ((maxWidth - dotSize) / 2f).coerceAtLeast(0.dp) * spread
+        Box(Modifier.offset(x = -maxOff).size(dotSize).clip(CircleShape).background(Ink.text.copy(alpha = alphaOuter)))
+        Box(Modifier.size(dotSize).clip(CircleShape).background(Ink.text.copy(alpha = alphaMid)))
+        Box(Modifier.offset(x = maxOff).size(dotSize).clip(CircleShape).background(Ink.text.copy(alpha = alphaOuter)))
+    }
+}
+
 @Composable
 fun SeasonTabs(
     seasons: List<Int>, at: Int?, modifier: Modifier = Modifier,
     /** What fills the one you're on: the accent, or black/white with mono pills on. */
     tint: Color = Ink.pick,
+    /** Season currently preloading all episode streams in the background (shows expanding mono dots under its text). */
+    preloadingSeason: Int? = null,
+    /** Seasons whose long-press preload finished (dots stay stretched wide and still under the text). */
+    preloadedSeasons: Set<Int> = emptySet(),
+    /** Optional long-press callback (e.g. preload all episode links for that season). */
+    onLongPick: ((Int) -> Unit)? = null,
     onPick: (Int) -> Unit,
 ) {
     val textMode = com.torrentviewer.core.SettingsStore.value.collectAsState().value.seasonTextTabs
@@ -1480,10 +1528,17 @@ fun SeasonTabs(
     val content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
         seasons.forEach { s ->
             val on = s == at
+            val isPreloading = preloadingSeason == s
+            val isPreloaded = s in preloadedSeasons && !isPreloading
             if (textMode) {
-                Tap({ onPick(s) }, shape = RoundedCornerShape(4.dp)) {
+                Tap(
+                    { onPick(s) },
+                    shape = RoundedCornerShape(4.dp),
+                    onLongClick = onLongPick?.let { cb -> { cb(s) } },
+                    longClickLabel = if (onLongPick != null) "Preload season $s streams" else null,
+                ) {
                     Row(
-                        Modifier.height(26.dp).padding(end = 6.dp),
+                        Modifier.padding(end = 6.dp, top = 3.dp, bottom = 3.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (on) {
@@ -1495,20 +1550,31 @@ fun SeasonTabs(
                                     .background(Ink.accent),
                             )
                         }
-                        Text(
-                            "Season $s",
-                            style = Type.label.copy(
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                lineHeight = 20.sp,
-                                color = if (on) Ink.text else Ink.text.copy(alpha = 0.55f),
-                            ),
-                            maxLines = 1,
-                        )
+                        // Dots sit directly below the text alone (active dot excluded) with minimal gap.
+                        Column(Modifier.width(IntrinsicSize.Max), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                "Season $s",
+                                style = Type.label.copy(
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    lineHeight = 20.sp,
+                                    color = if (on) Ink.text else Ink.text.copy(alpha = 0.55f),
+                                ),
+                                maxLines = 1,
+                            )
+                            if (isPreloading || isPreloaded) {
+                                SeasonExpandDots(Modifier.fillMaxWidth().padding(top = 2.dp), done = isPreloaded)
+                            }
+                        }
                     }
                 }
             } else {
-                Tap({ onPick(s) }, shape = PILL) { pressed ->
+                Tap(
+                    { onPick(s) },
+                    shape = PILL,
+                    onLongClick = onLongPick?.let { cb -> { cb(s) } },
+                    longClickLabel = if (onLongPick != null) "Preload season $s streams" else null,
+                ) { pressed ->
                     Box(
                         // Frosted, as the app's other filled surfaces are: a flat white or black pill reads as a hole in
                         // the page (the owner's ask). Settings → Plain surfaces takes the grain off here too.
@@ -1516,9 +1582,14 @@ fun SeasonTabs(
                             .height(32.dp).padding(horizontal = 12.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        // Two digits, as an episode tag has them (S01E01): one shape for a season wherever it is named.
-                        // One weight whether it is on or off (the owner's rule: an active button changes colour, not size).
-                        Text("S%02d".format(s), style = words.copy(color = if (on) Ink.onPick else Ink.muted), maxLines = 1)
+                        Column(Modifier.width(IntrinsicSize.Max), horizontalAlignment = Alignment.CenterHorizontally) {
+                            // Two digits, as an episode tag has them (S01E01): one shape for a season wherever it is named.
+                            // One weight whether it is on or off (the owner's rule: an active button changes colour, not size).
+                            Text("S%02d".format(s), style = words.copy(color = if (on) Ink.onPick else Ink.muted), maxLines = 1)
+                            if (isPreloading || isPreloaded) {
+                                SeasonExpandDots(Modifier.fillMaxWidth().padding(top = 1.dp), done = isPreloaded)
+                            }
+                        }
                     }
                 }
             }
@@ -1603,7 +1674,7 @@ fun BackTitle(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, 
  * reach them (the owner couldn't tap the foot of the downloads list), so it takes the overlay's full clearance.
  */
 val NAV_CLEARANCE: androidx.compose.ui.unit.Dp
-    @Composable get() { val s = com.torrentviewer.core.SettingsStore.value.collectAsState().value; return if (s.navStyle == "pill" || s.navStyle == "capsule" || s.navStyle == "split" || NavGlass.gradient) 130.dp else 36.dp }
+    @Composable get() { val s = com.torrentviewer.core.SettingsStore.value.collectAsState().value; return if (s.navStyle == "pill" || s.navStyle == "capsule" || s.navStyle == "split" || s.navStyle == "split_sources" || NavGlass.gradient) 136.dp else 36.dp }
 
 /**
  * How tall the tab bar actually is, system bars included, reported by whichever bar is drawing ([measuredBy]).

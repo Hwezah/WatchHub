@@ -1244,7 +1244,7 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
                         longClickLabel = if (combineSourcesSettings) "Open Settings" else null,
                     ) {
                         Box(
-                            Modifier.fillMaxSize().then(if (settingsOn) Modifier.background(pillActiveFill) else bgMod),
+                            Modifier.fillMaxSize().then(bgMod),
                             contentAlignment = Alignment.Center,
                         ) {
                             val monoTint = if (settingsOn) NavActive.tint else Ink.muted
@@ -1406,17 +1406,21 @@ private fun Toast(watch: Watch) {
             }
         }
     }
-    Box(Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = 72.dp, start = EDGE, end = EDGE), contentAlignment = Alignment.BottomCenter) {
+    Box(Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = 100.dp, start = EDGE, end = EDGE), contentAlignment = Alignment.BottomCenter) {
         AnimatedVisibility(note != null, enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }) {
-            Row(
-                Modifier.widthIn(max = 520.dp).clip(PILL).background(Ink.surface2).padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Start,
-            ) {
-                Lc(L.drawable.lucide_ic_circle_alert, tint = Ink.accent, size = 20.dp)
-                Spacer(Modifier.width(12.dp))
-                PathText(note.orEmpty(), style = Type.label)
-            }
+            PathText(
+                note.orEmpty(),
+                Modifier.widthIn(max = 520.dp).padding(horizontal = 8.dp, vertical = 4.dp),
+                style = Type.label.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    shadow = androidx.compose.ui.graphics.Shadow(
+                        color = if (Ink.isDark) Color.Black.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.85f),
+                        offset = androidx.compose.ui.geometry.Offset(0f, 1.5f),
+                        blurRadius = 6f,
+                    ),
+                ),
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }

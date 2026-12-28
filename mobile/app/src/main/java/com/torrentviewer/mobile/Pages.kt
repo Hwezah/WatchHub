@@ -683,6 +683,7 @@ fun SearchScreen(watch: Watch, onOpen: (Title) -> Unit) {
                             Tap({ query = r }, shape = RoundedCornerShape(0.dp)) { pressed ->
                                 Row(
                                     Modifier
+                                        .widthIn(max = 180.dp)
                                         .background(if (pressed) Ink.text.copy(alpha = 0.18f) else QUIET_FILL)
                                         .height(44.dp)
                                         .padding(horizontal = 14.dp),
@@ -707,20 +708,24 @@ fun SearchScreen(watch: Watch, onOpen: (Title) -> Unit) {
                     val maxW = constraints.maxWidth
                     val itemConstraints = constraints.copy(minWidth = 0, maxWidth = maxW)
                     val placeables = measurables.map { it.measure(itemConstraints) }
+                    val remaining = placeables.toMutableList()
                     val rows = mutableListOf<MutableList<androidx.compose.ui.layout.Placeable>>()
-                    var cur = mutableListOf<androidx.compose.ui.layout.Placeable>()
-                    var curW = 0
-                    for (pl in placeables) {
-                        val needed = if (cur.isEmpty()) pl.width else curW + hGap + pl.width
-                        if (cur.isNotEmpty() && needed > maxW) {
-                            rows.add(cur)
-                            cur = mutableListOf()
-                            curW = 0
+                    while (remaining.isNotEmpty()) {
+                        val cur = mutableListOf(remaining.removeAt(0))
+                        var curW = cur[0].width
+                        var idx = 0
+                        while (idx < remaining.size) {
+                            val pl = remaining[idx]
+                            if (curW + hGap + pl.width <= maxW) {
+                                cur.add(pl)
+                                curW += hGap + pl.width
+                                remaining.removeAt(idx)
+                            } else {
+                                idx++
+                            }
                         }
-                        curW = if (cur.isEmpty()) pl.width else curW + hGap + pl.width
-                        cur.add(pl)
+                        rows.add(cur)
                     }
-                    if (cur.isNotEmpty()) rows.add(cur)
                     val totalH = rows.sumOf { row -> row.maxOfOrNull { it.height } ?: 0 } +
                         (rows.size - 1).coerceAtLeast(0) * vGap
                     layout(maxW, totalH) {
@@ -1480,6 +1485,11 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
             PipeChoices(com.torrentviewer.core.TUBE_QUALITIES.map { it to it.ifEmpty { "Auto" } }, settings.tubeQuality) { set(settings.copy(tubeQuality = it)) }
         }
         // Two-way choices are switches here, as Grabber's settings are (the owner's choice); three or more stay chips.
+        Section(
+            "Preload season streams",
+            "Long-press a season label (like Season 1) on a show page to cache all its episode links in the background for instant playback. Playing an episode also caches the next two automatically.",
+        ) {}
+
         ToggleSection(
             "Skip intros automatically",
             "Where an episode's intro is known, jump past it by itself; off shows a Skip intro button instead. Once per episode — seek back to watch it.",

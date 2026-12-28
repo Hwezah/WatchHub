@@ -397,8 +397,8 @@ fun DownloadChoice(
     /** Tapped: [Downloader.Default]; held: whatever was picked in the "Download With" sheet. */
     onExternal: (Downloader) -> Unit,
     onDismiss: () -> Unit,
-    internalNote: String = "Into the Downloads tab · resumes, renews its link",
-    externalNote: String = "1DM, ADM or another downloader",
+    internalNote: String = "Downloads tab · resumes & renews",
+    externalNote: String = "1DM, ADM or another",
     /** What kind of hand-off this is, to find the apps that take it: one link, or a season's as text. */
     probe: Intent = ExternalDownloaders.viewProbe(),
     /** A line in green under the choices: where the picked resolution comes from, and where to change it. */
