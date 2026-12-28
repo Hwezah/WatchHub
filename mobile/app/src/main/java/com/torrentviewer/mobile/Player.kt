@@ -1144,10 +1144,19 @@ private fun Player(watch: Watch, sleepState: MutableState<Int>, sleepEndsState: 
             exit = fadeOut(),
         ) {
             Tap({ intro?.let { seekTo(it.end) } }, shape = RoundedCornerShape(5.dp)) {
-                Row(Modifier.background(Color.White).padding(horizontal = 18.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Lc(L.drawable.lucide_ic_chevrons_right, tint = Color.Black, size = 18.dp)
-                    Text("  Skip intro", style = Type.label.copy(color = Color.Black, fontWeight = FontWeight.Bold))
-                }
+                Text(
+                    "Skip intro",
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    style = Type.label.copy(
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        shadow = androidx.compose.ui.graphics.Shadow(
+                            color = Color.Black.copy(alpha = 0.75f),
+                            offset = androidx.compose.ui.geometry.Offset(0f, 1.5f),
+                            blurRadius = 6f,
+                        ),
+                    ),
+                )
             }
         }
 

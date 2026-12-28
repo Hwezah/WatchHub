@@ -2118,9 +2118,13 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                     } else {
                         Artwork(ep.thumbnail ?: fallback, ep.name, Modifier.fillMaxSize(), fallback = fallback)
                         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-                            Tap(onPlay, shape = CircleShape) {
-                                Box(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).padding(14.dp)) {
-                                    Lc(L.drawable.lucide_ic_play, tint = Color.White, size = 28.dp)
+                            if (inlineLoading) {
+                                Spinner(size = 28.dp)
+                            } else {
+                                Tap(onPlay, shape = CircleShape) {
+                                    Box(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).padding(14.dp)) {
+                                        Lc(L.drawable.lucide_ic_play, tint = Color.White, size = 28.dp)
+                                    }
                                 }
                             }
                         }
