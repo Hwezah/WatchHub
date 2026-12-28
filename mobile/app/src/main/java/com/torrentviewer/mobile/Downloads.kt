@@ -124,6 +124,9 @@ data class DownloadJob(
     /** The exact web page this was grabbed from in the Browser (not the Referer, which is often the site root or an embed):
      *  "Refresh link in the Browser" opens this, so the viewer lands back on the very video, as 1DM does. */
     val sourcePage: String? = null,
+    /** Last known downloaded / total bytes persisted across pauses and process death so the progress ring never resets to 0%. */
+    val lastDone: Long = 0,
+    val lastTotal: Long = 0,
 ) {
     // With a clean title from metadata, that; otherwise the scene/release name tidied into something readable
     // ([cleanReleaseName]) for the card and the saved file, so a grab without metadata isn't a wall of dots and tags.
@@ -139,6 +142,7 @@ data class DownloadJob(
         .put("link", link).put("playlist", playlist).put("quality", quality).put("wanted", wanted)
         .put("source", source).put("linkName", linkName).put("epSeason", epSeason).put("epNumber", epNumber).put("refreshes", refreshes).put("fetchedAt", fetchedAt).put("size", size)
         .put("rejected", JSONArray(rejected)).put("sourcePage", sourcePage)
+        .put("lastDone", lastDone).put("lastTotal", lastTotal)
         .put("headers", JSONObject().also { o -> headers.forEach { (k, v) -> o.put(k, v) } })
 
     companion object {
@@ -174,6 +178,8 @@ data class DownloadJob(
                 size = o.optLong("size"),
                 rejected = o.optJSONArray("rejected")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty(),
                 sourcePage = o.str("sourcePage"),
+                lastDone = o.optLong("lastDone"),
+                lastTotal = o.optLong("lastTotal"),
             )
         }
     }
@@ -193,9 +199,9 @@ data class LiveDownload(
     val error: String? = null,
 ) {
     // Skipped episodes count for nothing.
-    val total get() = files.filter { it.wanted }.sumOf { it.size }
-    val done get() = files.filter { it.wanted }.sumOf { if (it.saved) it.size else it.done }
-    val ratio get() = if (total > 0) done.toFloat() / total else 0f
+    val total get() = files.filter { it.wanted }.sumOf { it.size }.takeIf { it > 0L } ?: job.lastTotal.takeIf { it > 0L } ?: job.size
+    val done get() = files.filter { it.wanted }.sumOf { if (it.saved) it.size else it.done }.takeIf { it > 0L } ?: job.lastDone
+    val ratio get() = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
 }
 
 /** A file kept in Movies/Watchly: the Expo build's "torrent-downloads". */
@@ -632,9 +638,16 @@ object Downloads {
         _live.value = _live.value.map { row ->
             if (row.job.uri != uri) return@map row
             val next = change(row)
+            val liveDone = next.files.filter { it.wanted }.sumOf { if (it.saved) it.size else it.done }
+            val liveTotal = next.files.filter { it.wanted }.sumOf { it.size }
+            val persistedDone = if (liveDone > 0L) liveDone else maxOf(next.job.lastDone, row.job.lastDone)
+            val persistedTotal = if (liveTotal > 0L) liveTotal else maxOf(next.job.lastTotal, row.job.lastTotal)
+            val withProgress = if (persistedDone != next.job.lastDone || persistedTotal != next.job.lastTotal) {
+                next.copy(job = next.job.copy(lastDone = persistedDone, lastTotal = persistedTotal))
+            } else next
             // Paused stays paused: a link's workers stop a moment after the pause, and their last progress reports
             // put the row back to "downloading" — its ❚❚ never became ▶ (the owner caught it). Only resume clears it.
-            if (row.job.paused && next.job.paused && next.state != DlState.PAUSED) next.copy(state = DlState.PAUSED, speed = 0) else next
+            if (row.job.paused && withProgress.job.paused && withProgress.state != DlState.PAUSED) withProgress.copy(state = DlState.PAUSED, speed = 0) else withProgress
         }
         writeQueue(jobs())
     }
@@ -780,7 +793,15 @@ object Downloads {
         _bin.value = readBin()
         scope.launch(Dispatchers.IO) { runCatching { purgeBin() } }
         loadMemory()
-        val queue = readQueue()
+        val queue = readQueue().map { job ->
+            if (job.link && job.lastDone == 0L) {
+                val recovered = runCatching {
+                    val dir = linkWork(job.uri)
+                    if (dir.isDirectory) dir.walkTopDown().filter { it.isFile && !it.name.endsWith(".meta") && !it.name.endsWith(".json") }.sumOf { it.length() } else 0L
+                }.getOrDefault(0L)
+                if (recovered > 0L) job.copy(lastDone = recovered) else job
+            } else job
+        }
         _live.value = queue.map { LiveDownload(it, if (it.paused) DlState.PAUSED else DlState.RESOLVING) }
         queue.filter { !(it.link && it.paused) }.forEach(::begin)
         if (queue.any { !it.paused }) BackgroundResume.watch(app)

@@ -140,20 +140,24 @@ private object SeasonPrefetchCache {
     private const val TTL_MS = 15L * 60L * 1000L
     private data class Entry(val at: Long, val hits: List<Hit>)
     private val map = java.util.concurrent.ConcurrentHashMap<String, Entry>()
-    private fun key(imdb: String, epId: String) = "$imdb|$epId"
+    private fun filterTag(): String = com.torrentviewer.core.StreamOnly.names().sorted().joinToString("|")
+    private fun key(imdb: String, epId: String) = "$imdb|$epId|${filterTag()}"
     fun get(imdb: String, epId: String): List<Hit> {
-        val e = map[key(imdb, epId)] ?: return emptyList()
+        val k = key(imdb, epId)
+        val e = map[k] ?: return emptyList()
         if (System.currentTimeMillis() - e.at > TTL_MS) {
-            map.remove(key(imdb, epId))
+            map.remove(k)
             return emptyList()
         }
-        return e.hits
+        return e.hits.filter { com.torrentviewer.core.StreamOnly.allows(it.addon) }
     }
     fun put(imdb: String, epId: String, hits: List<Hit>) {
-        if (hits.isNotEmpty()) map[key(imdb, epId)] = Entry(System.currentTimeMillis(), hits)
+        val allowed = hits.filter { com.torrentviewer.core.StreamOnly.allows(it.addon) }
+        if (allowed.isNotEmpty()) map[key(imdb, epId)] = Entry(System.currentTimeMillis(), allowed)
     }
     fun forgetSeason(imdb: String, epIds: Collection<String>) {
-        epIds.forEach { map.remove(key(imdb, it)) }
+        val prefixes = epIds.map { "$imdb|$it|" }
+        map.keys.removeIf { k -> prefixes.any { p -> k.startsWith(p) } }
     }
 }
 
@@ -700,17 +704,59 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
     var inlineLoadingEp by remember(title.imdb) { mutableStateOf<Ep?>(null) }
     var preloadingSeason by remember(title.imdb) { mutableStateOf<Int?>(null) }
     var preloadedSeasons by remember(title.imdb) { mutableStateOf<Set<Int>>(emptySet()) }
+    var seasonWarmedAt by remember(title.imdb) { mutableStateOf<Map<Int, Long>>(emptyMap()) }
+    var seasonNeedsReload by remember(title.imdb) { mutableStateOf<Set<Int>>(emptySet()) }
+    var seasonTick by remember(title.imdb) { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(title.imdb, seasonWarmedAt) {
+        if (seasonWarmedAt.isNotEmpty()) {
+            while (true) {
+                kotlinx.coroutines.delay(30_000L)
+                seasonTick = System.currentTimeMillis()
+            }
+        }
+    }
     var preloadJob by remember(title.imdb) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var seasonInfoOpen by remember(title.imdb) { mutableStateOf(false) }
 
     fun preloadSeason(sNum: Int, fromEp: Int? = null, maxCount: Int? = null, silent: Boolean = false) {
+        val aim = streamAim()
+        val aimCapH = Downloads.maxDataSaverHeight()
+            ?: Regex("(?i)(2160|1440|1080|720|480|360|240)p").find(aim)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        fun epHeight(h: Hit): Int? {
+            val hay = "${h.quality.orEmpty()} ${h.name} ${h.release}"
+            val m = Regex("(?i)(2160|1440|1080|720|480|360|240)p").find(hay)
+                ?: Regex("(?i)4k").find(hay)?.let { return 2160 }
+            return m?.groupValues?.getOrNull(1)?.toIntOrNull()
+        }
+        fun rankDirects(raw: List<Hit>): List<Hit> {
+            val directs = com.torrentviewer.core.streamOrder(
+                allowedHits(raw).filter { com.torrentviewer.core.StreamOnly.allows(it.addon) && !it.external && !placeholderStream(it) && it.direct && it.uri.startsWith("http", ignoreCase = true) },
+                aim,
+            )
+            if (directs.isEmpty() || aimCapH == null) return directs
+            val within = directs.filter { val h = epHeight(it); h != null && h <= aimCapH }.sortedByDescending { epHeight(it) ?: 0 }
+            val adaptive = directs.filter { epHeight(it) == null }
+            val above = directs.filter { val h = epHeight(it); h != null && h > aimCapH }.sortedBy { epHeight(it) ?: Int.MAX_VALUE }
+            return (within + adaptive + above).distinctBy { it.uri }
+        }
+        fun needsPrewarm(epId: String): Boolean {
+            val cached = SeasonPrefetchCache.get(title.imdb, epId)
+            if (cached.isEmpty()) return true
+            val top = rankDirects(cached).take(3)
+            return top.isNotEmpty() && top.none { StreamPrewarmCache.get(it.uri)?.alive == true }
+        }
         val eps = title.episodes
             .filter { it.season == sNum && (fromEp == null || it.episode >= fromEp) }
             .sortedBy { it.episode }
             .let { if (maxCount != null) it.take(maxCount) else it }
-            .filter { SeasonPrefetchCache.get(title.imdb, it.id).isEmpty() }
+            .filter { needsPrewarm(it.id) }
         if (eps.isEmpty()) {
             if (!silent) {
+                val now = System.currentTimeMillis()
                 preloadedSeasons = preloadedSeasons + sNum
+                if (sNum !in seasonWarmedAt) seasonWarmedAt = seasonWarmedAt + (sNum to now)
+                seasonNeedsReload = seasonNeedsReload - sNum
+                seasonTick = now
                 watch.notes.tryEmit("Season $sNum streams already cached")
             }
             return
@@ -720,6 +766,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
             preloadingSeason = sNum
         }
         val job = scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val anyAlive = java.util.concurrent.atomic.AtomicBoolean(false)
             try {
                 val sem = kotlinx.coroutines.sync.Semaphore(3)
                 kotlinx.coroutines.coroutineScope {
@@ -727,12 +774,23 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         launch {
                             sem.acquire()
                             try {
-                                val found = com.torrentviewer.mobile.cs.CsStreams.withPlugins(title, epItem, {}) { fromAddons ->
-                                    searchEpisode(title, epItem.season, epItem.episode, fromAddons, searchLang())
+                                var found = SeasonPrefetchCache.get(title.imdb, epItem.id)
+                                if (found.isEmpty()) {
+                                    found = com.torrentviewer.mobile.cs.CsStreams.withPlugins(title, epItem, {}) { fromAddons ->
+                                        searchEpisode(title, epItem.season, epItem.episode, fromAddons, searchLang())
+                                    }
+                                    if (found.isNotEmpty()) {
+                                        SeasonPrefetchCache.put(title.imdb, epItem.id, found)
+                                        SourcesCache.put(title.imdb, epItem.id, found)
+                                    }
                                 }
-                                if (found.isNotEmpty()) {
-                                    SeasonPrefetchCache.put(title.imdb, epItem.id, found)
-                                    SourcesCache.put(title.imdb, epItem.id, found)
+                                // Pre-resolve redirects & cache the first 512 KB / .m3u8 playlist for the winning mirror.
+                                val candidates = rankDirects(found).take(3)
+                                for (cand in candidates) {
+                                    val isHls = cand.mime?.contains("mpegurl", ignoreCase = true) == true ||
+                                        Regex("(?i)\\.m3u8($|\\?)").containsMatchIn(cand.uri)
+                                    val warm = StreamPrewarmCache.prewarm(cand.uri, cand.headers, isHls)
+                                    if (warm.alive) { anyAlive.set(true); break }
                                 }
                             } catch (_: Throwable) {
                             } finally {
@@ -741,7 +799,16 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         }
                     }
                 }
-                if (!silent) preloadedSeasons = preloadedSeasons + sNum
+                val now = System.currentTimeMillis()
+                if (anyAlive.get()) {
+                    seasonWarmedAt = seasonWarmedAt + (sNum to now)
+                    seasonNeedsReload = seasonNeedsReload - sNum
+                    if (!silent) preloadedSeasons = preloadedSeasons + sNum
+                } else if (!silent) {
+                    seasonNeedsReload = seasonNeedsReload + sNum
+                    seasonWarmedAt = seasonWarmedAt - sNum
+                }
+                seasonTick = now
             } finally {
                 if (!silent && preloadingSeason == sNum) preloadingSeason = null
             }
@@ -847,11 +914,14 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                 var fromPrefetchCache = false
                 var activeDeferred: Deferred<List<Hit>>? = null
 
-                fun allDirectsFrom(raw: List<Hit>): List<Hit> =
-                    orderDirects(com.torrentviewer.core.streamOrder(raw.filter { !it.external && !placeholderStream(it) && it.direct && it.uri.startsWith("http", ignoreCase = true) }, streamAim()))
+                fun allDirectsFrom(raw: List<Hit>): List<Hit> {
+                    val ordered = orderDirects(com.torrentviewer.core.streamOrder(allowedHits(raw).filter { com.torrentviewer.core.StreamOnly.allows(it.addon) && !it.external && !placeholderStream(it) && it.direct && it.uri.startsWith("http", ignoreCase = true) }, streamAim()))
+                    val aliveOnly = ordered.filterNot { StreamPrewarmCache.isDead(it.uri) }
+                    return aliveOnly.ifEmpty { ordered }
+                }
 
                 fun fallbackTorrentsFrom(raw: List<Hit>): List<Hit> =
-                    raw.filter { !it.external && !it.direct && !deadTorrent(it) && !placeholderStream(it) && it.seeders > 0 }
+                    allowedHits(raw).filter { com.torrentviewer.core.StreamOnly.allows(it.addon) && !it.external && !it.direct && !deadTorrent(it) && !placeholderStream(it) && it.seeders > 0 }
                         .sortedWith(compareByDescending<Hit> { it.seeders })
 
                 fun launchInlineCandidate(candidate: Hit, knownPool: List<Hit>, allLine: List<Hit>) {
@@ -859,7 +929,8 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                     triedUris.add(candidate.uri)
                     if (triedUris.size == 1) {
                         val src = candidate.addon.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
-                        val tag = if (fromPrefetchCache) " · cached" else ""
+                        val warmNow = StreamPrewarmCache.get(candidate.uri)?.alive == true
+                        val tag = if (warmNow) " · ready" else if (fromPrefetchCache) " · cached" else ""
                         watch.notes.tryEmit("Playing ${resLabel(candidate)}$src$tag")
                     }
                     if (!notedFallback && !busy) {
@@ -1369,7 +1440,13 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                             // A notch bigger asterisk, and the words a notch under full white (the owner's choice).
                             Lc(L.drawable.lucide_ic_asterisk, Modifier.offset(x = (-6).dp), tint = Ink.accent, size = 25.dp)
                             Column(Modifier.weight(1f).offset(x = (-6).dp)) {
-                                Text("Episodes", style = Type.title.copy(fontWeight = FontWeight.Bold, color = Ink.text.copy(alpha = 0.85f)))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Episodes", style = Type.title.copy(fontWeight = FontWeight.Bold, color = Ink.text.copy(alpha = 0.85f)))
+                                    Spacer(Modifier.width(4.dp))
+                                    Tap({ seasonInfoOpen = true }, shape = CircleShape) {
+                                        Lc(L.drawable.lucide_ic_info, Modifier.padding(4.dp), tint = Ink.muted, size = 16.dp)
+                                    }
+                                }
                                 val lastDl = remember(savedFiles, savedEps, title.imdb) {
                                     listOfNotNull(
                                         com.torrentviewer.core.WatchCoverage.lastDownloaded(title.imdb),
@@ -1396,7 +1473,24 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         // plan's seasons use, and the same S01 the episode tags use.
                         // No ↻ beside the season in view (the owner's ask): tapping the season already open is the reload —
                         // its episodes come from TMDB again, its sources from every site, nothing kept from before.
-                        SeasonTabs(seasons, season, Modifier.padding(horizontal = EDGE), preloadingSeason = preloadingSeason, preloadedSeasons = preloadedSeasons, onLongPick = { s -> preloadSeason(s, silent = false) }) { s ->
+                        val dotStates = seasons.associateWith { s ->
+                            when {
+                                s in seasonNeedsReload -> SeasonDotState.NEEDS_RELOAD
+                                else -> {
+                                    val at = seasonWarmedAt[s]
+                                    if (at == null) SeasonDotState.IDLE
+                                    else {
+                                        val ageMs = seasonTick - at
+                                        when {
+                                            ageMs < 5L * 60L * 1000L -> SeasonDotState.FRESH
+                                            ageMs < 15L * 60L * 1000L -> SeasonDotState.STALE
+                                            else -> SeasonDotState.NEEDS_RELOAD
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        SeasonTabs(seasons, season, Modifier.padding(horizontal = EDGE), preloadingSeason = preloadingSeason, seasonDotStates = dotStates, preloadedSeasons = preloadedSeasons, onLongPick = { s -> preloadSeason(s, silent = false) }) { s ->
                             if (s == season) {
                                 if (!refetching) {
                                     refetching = true
@@ -1407,6 +1501,8 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                                     com.torrentviewer.core.forgetStreams()
                                     SeasonPrefetchCache.forgetSeason(title.imdb, title.episodes.filter { it.season == s }.map { it.id })
                                     preloadedSeasons = preloadedSeasons - s
+                                    seasonWarmedAt = seasonWarmedAt - s
+                                    seasonNeedsReload = seasonNeedsReload - s
                                     scope.launch {
                                         runCatching { com.torrentviewer.mobile.cs.CsPlugins.forgetPages() }
                                         val eps = runCatching { com.torrentviewer.core.Tmdb.episodes(title.imdb) }.getOrNull().orEmpty()
@@ -1534,6 +1630,50 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
 
     // The trailer plays here, in a card over the page, rather than in YouTube.
     trailerId?.let { id -> TrailerSheet(id, title.title) { trailerId = null } }
+    if (seasonInfoOpen) {
+        BottomSheet("Season preloading", onDismiss = { seasonInfoOpen = false }, tight = true) {
+            Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("How to activate", style = Type.label.copy(color = Ink.text, fontWeight = FontWeight.SemiBold))
+                    Text(
+                        "Long-press any season label or pill to preload all of its episodes in the background. Playing an episode also silently prepares the next two.",
+                        style = Type.body.copy(color = Ink.muted),
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("What it does", style = Type.label.copy(color = Ink.text, fontWeight = FontWeight.SemiBold))
+                    Text(
+                        "Searches only your checked Stream sources, checks that mirrors are alive, follows HTTP redirects ahead of time, and caches the opening 512 KB (or HLS playlist) in memory so playback picks your resolution and starts much faster.",
+                        style = Type.body.copy(color = Ink.muted),
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Dot colors", style = Type.label.copy(color = Ink.text, fontWeight = FontWeight.SemiBold))
+                    listOf(
+                        Triple(Ink.text, "White", "Not preloaded yet, or just reset."),
+                        Triple(Color(0xFF22C55E), "Green", "Fresh — warmed less than 5 minutes ago with a live stream."),
+                        Triple(Ink.accent, "Orange", "Stale — 5 to 15 minutes old; still usable, nearing expiry."),
+                        Triple(Color(0xFFEF4444), "Red", "Needs reload — older than 15 minutes, or no live stream responded."),
+                    ).forEach { (dotCol, label, desc) ->
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.size(9.dp).clip(CircleShape).background(dotCol))
+                            Text(
+                                "$label — $desc",
+                                style = Type.body.copy(color = Ink.muted),
+                            )
+                        }
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Why refetch?", style = Type.label.copy(color = Ink.text, fontWeight = FontWeight.SemiBold))
+                    Text(
+                        "Stream and debrid links expire quickly, mirrors can go offline, and the in-memory cache clears after 15 minutes to keep memory usage low. Tap the active season to clear and refetch afresh, or long-press it to re-warm its links.",
+                        style = Type.body.copy(color = Ink.muted),
+                    )
+                }
+            }
+        }
+    }
     if (storyOpen) StorySheet(title, storyEp) { storyOpen = false }
 
     batchFor?.let { s -> BatchSheet(title, s, say = { watch.notes.tryEmit(it) }, onDismiss = { batchFor = null }, external = batchExternal, sendTo = batchTo) }

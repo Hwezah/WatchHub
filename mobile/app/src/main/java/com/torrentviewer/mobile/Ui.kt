@@ -1514,6 +1514,9 @@ private fun SeasonExpandDots(modifier: Modifier = Modifier, done: Boolean = fals
     }
 }
 
+/** Active-season indicator dot state: white (not loaded), green (fresh <5m), orange (stale 5–15m), red (expired or dead). */
+enum class SeasonDotState { IDLE, FRESH, STALE, NEEDS_RELOAD }
+
 @Composable
 fun SeasonTabs(
     seasons: List<Int>, at: Int?, modifier: Modifier = Modifier,
@@ -1521,7 +1524,9 @@ fun SeasonTabs(
     tint: Color = Ink.pick,
     /** Season currently preloading all episode streams in the background (shows expanding mono dots under its text). */
     preloadingSeason: Int? = null,
-    /** Seasons whose long-press preload finished (dots stay stretched wide and still under the text). */
+    /** Cache freshness state per season for the active indicator dot. */
+    seasonDotStates: Map<Int, SeasonDotState> = emptyMap(),
+    /** Kept for compatibility with callers; dots now hide as soon as preload finishes. */
     preloadedSeasons: Set<Int> = emptySet(),
     /** Optional long-press callback (e.g. preload all episode links for that season). */
     onLongPick: ((Int) -> Unit)? = null,
@@ -1533,7 +1538,12 @@ fun SeasonTabs(
         seasons.forEach { s ->
             val on = s == at
             val isPreloading = preloadingSeason == s
-            val isPreloaded = s in preloadedSeasons && !isPreloading
+            val dotColor = when (seasonDotStates[s] ?: SeasonDotState.IDLE) {
+                SeasonDotState.IDLE -> Ink.text
+                SeasonDotState.FRESH -> Color(0xFF22C55E)
+                SeasonDotState.STALE -> Ink.accent
+                SeasonDotState.NEEDS_RELOAD -> Color(0xFFEF4444)
+            }
             if (textMode) {
                 Tap(
                     { onPick(s) },
@@ -1543,18 +1553,18 @@ fun SeasonTabs(
                 ) {
                     Row(
                         Modifier.padding(end = 6.dp, top = 3.dp, bottom = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalAlignment = Alignment.Top,
                     ) {
                         if (on) {
                             Box(
                                 Modifier
-                                    .padding(end = 6.dp)
+                                    .padding(end = 6.dp, top = 5.dp)
                                     .size(10.dp)
                                     .clip(CircleShape)
-                                    .background(Ink.accent),
+                                    .background(dotColor),
                             )
                         }
-                        // Dots sit directly below the text alone (active dot excluded) with minimal gap.
+                        // Fixed-height slot below the text keeps the label on its exact baseline when dots appear.
                         Column(Modifier.width(IntrinsicSize.Max), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
                                 "Season $s",
@@ -1566,8 +1576,10 @@ fun SeasonTabs(
                                 ),
                                 maxLines = 1,
                             )
-                            if (isPreloading || isPreloaded) {
-                                SeasonExpandDots(Modifier.fillMaxWidth().padding(top = 2.dp), done = isPreloaded)
+                            Box(Modifier.fillMaxWidth().height(7.dp), contentAlignment = Alignment.BottomCenter) {
+                                if (isPreloading) {
+                                    SeasonExpandDots(Modifier.fillMaxWidth(), done = false)
+                                }
                             }
                         }
                     }
@@ -1586,12 +1598,15 @@ fun SeasonTabs(
                             .height(32.dp).padding(horizontal = 12.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Column(Modifier.width(IntrinsicSize.Max), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.width(IntrinsicSize.Max).fillMaxHeight(), contentAlignment = Alignment.Center) {
                             // Two digits, as an episode tag has them (S01E01): one shape for a season wherever it is named.
                             // One weight whether it is on or off (the owner's rule: an active button changes colour, not size).
                             Text("S%02d".format(s), style = words.copy(color = if (on) Ink.onPick else Ink.muted), maxLines = 1)
-                            if (isPreloading || isPreloaded) {
-                                SeasonExpandDots(Modifier.fillMaxWidth().padding(top = 1.dp), done = isPreloaded)
+                            if (isPreloading) {
+                                SeasonExpandDots(
+                                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 2.dp),
+                                    done = false,
+                                )
                             }
                         }
                     }
