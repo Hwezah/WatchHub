@@ -215,6 +215,8 @@ data class Settings(
      * the two you last used; a long-press on it flips to the other. The TV ignores it.
      */
     val navCombineWeb: Boolean = false,
+    /** In the Sources split bar style, long-pressing the Sources circle opens Settings instead of showing a Settings icon. */
+    val navCombineSourcesSettings: Boolean = true,
     /** The phone's main buttons' colour, a name from [ACCENT_SHADES]. The TV keeps its red. */
     val accent: String = "Red",
     /**
@@ -408,6 +410,7 @@ object SettingsStore {
         navLabels = o.optBoolean("navLabels", true),
         navAllTabs = o.optBoolean("navAllTabs", true),
         navCombineWeb = o.optBoolean("navCombineWeb", false),
+        navCombineSourcesSettings = o.optBoolean("navCombineSourcesSettings", true),
         accent = o.optString("accent").takeIf { n -> ACCENT_SHADES.any { it.first == n } } ?: "Red",
         monoPills = o.optBoolean("monoPills", false),
         streamSource = o.optString("streamSource"),
@@ -454,7 +457,7 @@ object SettingsStore {
             .put("cacheMb", next.cacheCapMb).put("vlcPlayer", next.vlcPlayer).put("playExternal", next.playExternal)
             .put("subLang", next.subLang).put("audioLang", next.audioLang)
             .put("subSize", next.subtitles.size).put("subColor", if (next.subtitles.yellow) "yellow" else "white").put("subBackground", next.subtitles.box)
-            .put("playbackRate", next.playbackRate.toDouble()).put("playerScale", next.playerScale).put("streamWholeFile", next.wholeFile).put("themeMode", next.themeMode).put("autoSkipIntro", next.autoSkipIntro).put("navStyle", next.navStyle).put("navLabels", next.navLabels).put("navAllTabs", next.navAllTabs).put("navCombineWeb", next.navCombineWeb).put("accent", next.accent).put("monoPills", next.monoPills).put("streamSource", next.streamSource)
+            .put("playbackRate", next.playbackRate.toDouble()).put("playerScale", next.playerScale).put("streamWholeFile", next.wholeFile).put("themeMode", next.themeMode).put("autoSkipIntro", next.autoSkipIntro).put("navStyle", next.navStyle).put("navLabels", next.navLabels).put("navAllTabs", next.navAllTabs).put("navCombineWeb", next.navCombineWeb).put("navCombineSourcesSettings", next.navCombineSourcesSettings).put("accent", next.accent).put("monoPills", next.monoPills).put("streamSource", next.streamSource)
             .put("builtInHome", next.builtInHome).put("hideResume", next.hideResume).put("heroStyle", next.heroStyle).put("hiddenShelves", JSONArray(next.hiddenShelves)).put("shelfOrder", JSONArray(next.shelfOrder)).put("foldedAddons", JSONArray(next.foldedAddons))
             .put("dlQuality", next.dlQuality).put("dlCodec", next.dlCodec).put("dlFormat", next.dlFormat).put("dlSubs", next.dlSubs).put("dlSource", next.dlSource).put("dlDirect", next.dlDirect).put("streamQuality", next.streamQuality).put("tubeQuality", next.tubeQuality).put("plainSurfaces", next.plainSurfaces).put("bgGradient", next.bgGradient).put("joinedSources", next.joinedSources).put("largeEpisodeCards", next.largeEpisodeCards).put("pillButtons", next.pillButtons).put("seasonTextTabs", next.seasonTextTabs).put("monoPipes", next.monoPipes).put("streamWaitSeconds", next.streamWaitSeconds).put("aiProvider", next.aiProvider).put("aiModel", next.aiModel)
             .put("secureDns", next.secureDns).put("hideFewSeeds", next.hideFewSeeds).put("leaveOut", JSONArray(next.leaveOut)).put("simultaneousDownloads", next.simultaneousDownloads).put("batchResolutions", JSONArray(next.batchResolutions.toList())).put("qualityChips", next.qualityChips).put("badgesPlain", next.badgesPlain).put("hideDownloads", next.hideDownloads)

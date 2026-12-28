@@ -625,6 +625,8 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
     // seven tabs left an empty square beside the gear (the owner caught it). So all-tabs wins and the Browser takes that
     // square back. The setting itself is untouched, and comes back the moment the bar drops to its one row of six.
     val combineWeb = settings.navCombineWeb && !settings.navAllTabs
+    val combineSourcesSettings = settings.navCombineSourcesSettings && settings.navStyle == "split_sources" && !settings.navAllTabs
+    val effectiveSplitSources = settings.navStyle == "split_sources" && combineSourcesSettings
     // When the YouTube/Browser slot is combined, keep it pointed at whichever web tab you're on, by whatever route you
     // reached it (a tap, a deep link, the mini-player) — so the one slot's icon always matches where you are.
     LaunchedEffect(tab) { if (combineWeb) NavWebSlot.show(tab) }
@@ -764,7 +766,7 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
                 // Gradient: no bar of its own — the page runs under plain icons, and a black scrim rising from the bottom
                 // of the content makes them pop (the owner's choice). The other looks are the framed floating pill.
                 if (NavGlass.gradient) GradientBar(tab, choose, allTabs = settings.navAllTabs, combineWeb = combineWeb)
-                else PillBar(tab, choose, haze = haze.takeIf { glass }, allTabs = settings.navAllTabs, combineWeb = combineWeb, capsule = settings.navStyle == "capsule" || settings.navStyle == "split" || settings.navStyle == "split_sources", split = settings.navStyle == "split" || settings.navStyle == "split_sources", splitSources = settings.navStyle == "split_sources", monoPipes = settings.monoPipes, onOpenSources = { sourceFilter = true })
+                else PillBar(tab, choose, haze = haze.takeIf { glass }, allTabs = settings.navAllTabs, combineWeb = combineWeb, capsule = settings.navStyle == "capsule" || settings.navStyle == "split" || settings.navStyle == "split_sources", split = settings.navStyle == "split" || settings.navStyle == "split_sources", splitSources = effectiveSplitSources, combineSourcesSettings = combineSourcesSettings, monoPipes = settings.monoPipes, onOpenSources = { sourceFilter = true })
             }
                 // A Tube video dropped down keeps playing here, above the bar; a tap opens it again in Tube.
                 if (TubeSession.playing.isEmpty()) TubeMiniPlayer(onOpen = { tab = Tab.YOUTUBE; TubeSession.expand() })
@@ -817,7 +819,7 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
         // Which addon or plugin the app's stream searches ask, as CloudStream's home has it. It lives out here with
         // the nav rather than on one page, so it follows the bar across every tab — but not YouTube or the Browser
         // (the owner's ask: neither reads the app's sources), and not over a sheet, which the bar steps aside for.
-        FloatingSourceFilter(!(settings.navStyle == "split_sources" && !settings.navAllTabs) && tab != Tab.YOUTUBE && tab != Tab.BROWSER && OpenSheets.count == 0) { sourceFilter = true }
+        FloatingSourceFilter(!effectiveSplitSources && tab != Tab.YOUTUBE && tab != Tab.BROWSER && OpenSheets.count == 0) { sourceFilter = true }
         if (sourceFilter) StreamSourceSheet({ sourceFilter = false }) {}
 
         if (AddLink.open) AddLinkSheet { AddLink.open = false }
@@ -1067,7 +1069,7 @@ private fun Modifier.evenShadow(cornerDp: Float?, dark: Boolean): Modifier =
     }
 
 @Composable
-private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifier, haze: dev.chrisbanes.haze.HazeState? = null, allTabs: Boolean, combineWeb: Boolean, capsule: Boolean = false, split: Boolean = false, splitSources: Boolean = false, monoPipes: Boolean = false, onOpenSources: () -> Unit = {}) {
+private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifier, haze: dev.chrisbanes.haze.HazeState? = null, allTabs: Boolean, combineWeb: Boolean, capsule: Boolean = false, split: Boolean = false, splitSources: Boolean = false, combineSourcesSettings: Boolean = true, monoPipes: Boolean = false, onOpenSources: () -> Unit = {}) {
     // Dark: near pitch black, a breath above the page's own black, its parts toned down to match (the owner's choice:
     // dark, muted, nothing that clashes with the pages behind). Light: as it was.
     val isFrostedGrey = NavActive.style == "Frosted Grey"
@@ -1090,7 +1092,7 @@ private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifie
     // A very faint edge in the colour of the line between its rows (the owner's choice).
     val edge = Ink.text.copy(alpha = if (Ink.isDark) 0.05f else 0.08f)
     // The compact six in one squircle row is the default; "Show every tab" brings back the two-row panel below.
-    if (!allTabs) return PillBarCompact(tab, onTab, modifier, haze, face, activeFill, edge, combineWeb, capsule, split, splitSources, monoPipes, onOpenSources)
+    if (!allTabs) return PillBarCompact(tab, onTab, modifier, haze, face, activeFill, edge, combineWeb, capsule, split, splitSources, combineSourcesSettings, monoPipes, onOpenSources)
     Column(
         // Just wider than the pages' content (16 dp in), clear of the screen's edges (the owner's choice).
         modifier.measuredBy().navigationBarsPadding().padding(start = 10.dp, end = 10.dp, bottom = 10.dp).fillMaxWidth()
@@ -1159,7 +1161,7 @@ private fun PillBar(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Modifie
  * shape), with roomier padding. The light/dark dot rides the top-right corner of the Settings (gear) tab, like a badge.
  */
 @Composable
-private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, haze: dev.chrisbanes.haze.HazeState?, face: Color, activeFill: Color, edge: Color, combineWeb: Boolean, capsule: Boolean = false, split: Boolean = false, splitSources: Boolean = false, monoPipes: Boolean = false, onOpenSources: () -> Unit = {}) {
+private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, haze: dev.chrisbanes.haze.HazeState?, face: Color, activeFill: Color, edge: Color, combineWeb: Boolean, capsule: Boolean = false, split: Boolean = false, splitSources: Boolean = false, combineSourcesSettings: Boolean = true, monoPipes: Boolean = false, onOpenSources: () -> Unit = {}) {
     val glassOn = NavGlass.glass && haze != null
     val pillActiveFill = when {
         NavActive.style == "Mono" -> if (Ink.isDark) Color.White else Color.Black
@@ -1182,7 +1184,7 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
             else -> Modifier.background(face).grain()
         }
         val mainTabs = if (splitSources) {
-            navTabs(false, combineWeb).filter { it != Tab.SETTINGS }
+            if (combineSourcesSettings) navTabs(false, combineWeb).filter { it != Tab.SETTINGS } else navTabs(false, combineWeb)
         } else {
             navTabs(false, combineWeb).filter { it != Tab.SEARCH }
         }
@@ -1198,19 +1200,10 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 mainTabs.forEach { t ->
-                    val isHomeWithSettings = splitSources && t == Tab.HOME
-                    val on = t == tab || (isHomeWithSettings && tab == Tab.SETTINGS)
+                    val on = t == tab
                     val shared = combineWeb && (t == Tab.YOUTUBE || t == Tab.BROWSER)
-                    val longAction: (() -> Unit)? = when {
-                        isHomeWithSettings -> ({ onTab(Tab.SETTINGS) })
-                        shared -> ({ val next = NavWebSlot.other; NavWebSlot.swap(); onTab(next) })
-                        else -> null
-                    }
-                    val longLabel: String? = when {
-                        isHomeWithSettings -> "Open Settings"
-                        shared -> "Switch to ${NavWebSlot.other.label}"
-                        else -> null
-                    }
+                    val longAction: (() -> Unit)? = if (shared) ({ val next = NavWebSlot.other; NavWebSlot.swap(); onTab(next) }) else null
+                    val longLabel: String? = if (shared) "Switch to ${NavWebSlot.other.label}" else null
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         Tap(
                             { onTab(t) }, shape = RoundedCornerShape(50),
@@ -1242,19 +1235,23 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
                         )
                     }
                     val step = 10.dp * spread.value
+                    val settingsOn = combineSourcesSettings && tab == Tab.SETTINGS
                     Tap(
                         { pipePulse++; onOpenSources() },
                         Modifier.fillMaxSize(),
                         shape = CircleShape,
+                        onLongClick = if (combineSourcesSettings) ({ onTab(Tab.SETTINGS) }) else null,
+                        longClickLabel = if (combineSourcesSettings) "Open Settings" else null,
                     ) {
                         Box(
-                            Modifier.fillMaxSize().then(bgMod),
+                            Modifier.fillMaxSize().then(if (settingsOn) Modifier.background(pillActiveFill) else bgMod),
                             contentAlignment = Alignment.Center,
                         ) {
+                            val monoTint = if (settingsOn) NavActive.tint else Ink.text
                             Box(Modifier.width(34.dp).height(30.dp), contentAlignment = Alignment.Center) {
-                                Box(Modifier.offset(x = -step).width(3.5.dp).height(26.dp).background(if (monoPipes) Ink.text else Color(0xFFFF4D6D)))
-                                Box(Modifier.width(3.5.dp).height(26.dp).background(if (monoPipes) Ink.text else Color(0xFFFFB703)))
-                                Box(Modifier.offset(x = step).width(3.5.dp).height(26.dp).background(if (monoPipes) Ink.text else Color(0xFF00D4AA)))
+                                Box(Modifier.offset(x = -step).width(3.5.dp).height(26.dp).background(if (monoPipes) monoTint else Color(0xFFFF4D6D)))
+                                Box(Modifier.width(3.5.dp).height(26.dp).background(if (monoPipes) monoTint else Color(0xFFFFB703)))
+                                Box(Modifier.offset(x = step).width(3.5.dp).height(26.dp).background(if (monoPipes) monoTint else Color(0xFF00D4AA)))
                             }
                         }
                     }

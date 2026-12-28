@@ -301,13 +301,14 @@ fun CatalogScreen(shelf: Shelf, onOpen: (Title) -> Unit, onBack: () -> Unit) {
                     // No line under these (the owner's choice): the chosen one has the red dot beside it instead.
                     if (kinds != null) TextTabs(listOf("Movies", "Shows"), if (tab == "tv") 1 else 0, dotAt = if (tab == "tv") 1 else 0, underline = false) { tab = if (it == 1) "tv" else "movie" }
                     // End to end, like the app's other pill rows. No A–Z here (the owner's choice); No Animation is in Settings.
-                    SpreadRow {
-                        Sort.entries.filter { it != Sort.TITLE }.forEach { s -> Chip(s.label, s == sort, onClick = { sort = s }) }
+                    SpreadRow(min = 6.dp) {
+                        Sort.entries.filter { it != Sort.TITLE }.forEach { s -> Chip(s.label, s == sort, onClick = { sort = s }, compact = true) }
                         Chip(
-                            if (activeFilterCount > 0) "Filter · $activeFilterCount" else "Filter",
+                            "Sort",
                             activeFilterCount > 0,
                             onClick = { filterOpen = true },
                             icon = L.drawable.lucide_ic_sliders_horizontal,
+                            compact = true,
                         )
                     }
                     // The rest of the list still coming in, each title to its year: centred on an upright phone (the owner's rule).
@@ -383,14 +384,14 @@ private fun CatalogFilterSheet(
     BottomSheet("Filter", onDismiss) {
         // Two text-only tabs with a dot on the left of the active tab, swipeable left/right.
         Column(
-            Modifier.fillMaxWidth().horizontalTabSwipe(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp).horizontalTabSwipe(
                 key = tab,
                 onSwipeLeft = { if (tab == 0) tab = 1 },
                 onSwipeRight = { if (tab == 1) tab = 0 },
             ),
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -2233,7 +2234,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
                 "pill" -> "A floating squircle pill that hides as you scroll."
                 "capsule" -> "A floating full capsule pill stretched across the bottom."
                 "split" -> "Rounded capsule bar with Search in its own round button on the right."
-                "split_sources" -> "Long-press Home for Settings. Search moves inside the bar; the right circle shows 3 animated Sources bars."
+                "split_sources" -> "Long-press the Sources bars for Settings. Search moves inside the bar; the right circle shows 3 animated Sources bars."
                 else -> "Classic flat bar fixed along the bottom edge."
             }
             Section(
@@ -2265,6 +2266,13 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
                 "six-tab row: with Show every tab on, both keep their own slot, since there's room for all eight.",
         ) {
             set(settings.copy(navCombineWeb = it))
+        }
+
+        if (!settings.navAllTabs && settings.navStyle == "split_sources") ToggleSection("Combine Sources & Settings", "On: Sources circle also opens Settings on long-press. Off: Sources returns to its floating pill.", settings.navCombineSourcesSettings,
+            info = "On (default in the Sources bar style), Settings lives inside the right Sources circle — tap for Sources, press and hold " +
+                "for Settings. Off, Settings returns to the bar, Search moves back to the right circle, and Sources returns to its floating pill.",
+        ) {
+            set(settings.copy(navCombineSourcesSettings = it))
         }
 
         Section("Tab Bar Look", "Frosted: the bar's own colour with grain. Glass: what scrolls behind shows through, blurred. Gradient: no bar — plain icons over a dark fade.",
