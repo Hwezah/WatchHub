@@ -1461,10 +1461,21 @@ private fun SourcesPanel(watch: Watch, title: Title?, episode: Episode?, onPick:
     }
     val playing = watch.item?.uri
     val resolutions = remember(found) { com.torrentviewer.core.sourceResolutions(found) }
+    val playingHit = remember(found, playing) { found.find { it.uri == playing } }
+    val playingResLabel = remember(playingHit, resolutions) {
+        val r = com.torrentviewer.core.resolutionOf(playingHit?.quality)
+        if (r != null) resolutions.find { com.torrentviewer.core.resolutionOf(it) == r } else null
+    }
     // The playing release's resolution to start with: the usual reason to switch is another copy of the same.
-    var quality by remember { mutableStateOf(found.find { it.uri == playing }?.quality?.takeIf { it in resolutions }) }
+    var quality by remember { mutableStateOf(playingResLabel) }
+    var userPickedQuality by remember { mutableStateOf(false) }
+    LaunchedEffect(playingResLabel) {
+        if (!userPickedQuality && quality == null && playingResLabel != null) {
+            quality = playingResLabel
+        }
+    }
     // One row per release: a list with the same release twice would break the list's keys.
-    val shown = remember(found, quality) { com.torrentviewer.core.sourceOrder(found.distinctBy { it.id }, quality) }
+    val shown = remember(found, quality, playing) { com.torrentviewer.core.sourceOrder(found.distinctBy { it.id }, quality, preferUri = playing) }
     // Full width on an upright phone, 70% and off to the right on its side (the owner's choice).
     val portrait = isPortraitPhone()
     // Rises from the bottom like a sheet, so only its top corners are rounded (the owner's choice).
@@ -1494,7 +1505,7 @@ private fun SourcesPanel(watch: Watch, title: Title?, episode: Episode?, onPick:
                 BarChoices(
                     listOf("All") + resolutions, quality?.let { resolutions.indexOf(it) + 1 }?.takeIf { it > 0 } ?: 0,
                     Modifier.padding(top = 2.dp, bottom = 4.dp),
-                ) { i -> quality = if (i == 0) null else resolutions[i - 1] }
+                ) { i -> userPickedQuality = true; quality = if (i == 0) null else resolutions[i - 1] }
                 if (shown.isEmpty()) Text(
                     when {
                         busy -> "Finding sources…"

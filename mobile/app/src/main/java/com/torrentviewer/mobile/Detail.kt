@@ -746,6 +746,9 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         ?: Regex("(?i)4k").find(hay)?.let { return 2160 }
                     return m?.groupValues?.getOrNull(1)?.toIntOrNull()
                 }
+                fun resLabel(h: Hit): String = h.quality?.takeIf { it.isNotBlank() }
+                    ?: parsedHeight(h)?.let { "${it}p" }
+                    ?: "Auto"
                 fun orderDirects(line: List<Hit>): List<Hit> {
                     val directs = line.filter { it.direct && !placeholderStream(it) }
                     if (directs.isEmpty() || maxH == null) return directs
@@ -772,6 +775,10 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                 fun launchInlineCandidate(candidate: Hit, knownPool: List<Hit>, allLine: List<Hit>) {
                     if (myToken != inlinePlayToken) return
                     triedUris.add(candidate.uri)
+                    if (triedUris.size == 1) {
+                        val src = candidate.addon.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+                        watch.notes.tryEmit("Playing ${resLabel(candidate)}$src")
+                    }
                     if (!notedFallback && !busy) {
                         com.torrentviewer.core.streamNote(candidate, streamAim())?.let {
                             notedFallback = true
@@ -949,7 +956,8 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                                 }
                                 if (isBetter) {
                                     appliedBestUri = best.uri
-                                    watch.notes.tryEmit("Switched to ${best.quality ?: "preferred"} (${best.addon.ifBlank { "better source" }})")
+                                    val src = best.addon.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+                                    watch.notes.tryEmit("Switched to ${resLabel(best)}$src")
                                     launchInlineCandidate(best, finalDirects, finalLine)
                                 }
                             } else {

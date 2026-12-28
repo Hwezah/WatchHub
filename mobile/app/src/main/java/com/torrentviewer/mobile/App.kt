@@ -316,7 +316,7 @@ fun App(watch: Watch, incoming: MutableState<Uri?>) {
     // The shade picked in Settings → Appearance, live: everything reading Ink.accent redraws with it.
     androidx.compose.runtime.SideEffect { Ink.accent = androidx.compose.ui.graphics.Color(com.torrentviewer.core.accentShade(settings.accent)) }
     // Settings → Appearance → Plain surfaces: the grain off everywhere, live.
-    androidx.compose.runtime.SideEffect { Ink.plain = settings.plainSurfaces }
+    androidx.compose.runtime.SideEffect { Ink.plain = settings.plainSurfaces; pillButtons = settings.pillButtons }
     androidx.compose.runtime.SideEffect { Ink.bgGradient = settings.bgGradient }
     // Settings → Appearance → Black and white pills: the small choices drop the accent and turn with the theme, live.
     androidx.compose.runtime.SideEffect { Ink.mono = settings.monoPills }

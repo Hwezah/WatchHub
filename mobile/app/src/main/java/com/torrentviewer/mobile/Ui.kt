@@ -330,7 +330,10 @@ fun Button(
  * A pill's shape: a rounded rectangle, not a full half-circle at each end (the owner's choice: everything squared off a
  * notch, then a notch more — 8 dp). Shared by buttons, chips, inputs, the update strip's button, the player's notes.
  */
-val PILL = RoundedCornerShape(8.dp)
+/** Driven by Settings → Appearance → Button shape (Boxy vs Pills). */
+var pillButtons by mutableStateOf(false)
+val PILL: RoundedCornerShape
+    get() = if (pillButtons) RoundedCornerShape(50) else RoundedCornerShape(8.dp)
 
 /** A pill of choices — seasons, qualities, genres, sorts. */
 @Composable
@@ -521,7 +524,7 @@ fun Field(
     }
     val isSearch = leading == L.drawable.lucide_ic_search
     val boxH = if (isSearch && height < 58.dp) 58.dp else height
-    val boxShape = if (isSearch) RoundedCornerShape(50) else PILL
+    val boxShape = if (isSearch) RoundedCornerShape(50) else RoundedCornerShape(8.dp)
     val hPad = if (isSearch) 18.dp else 14.dp
     Row(
         (if (bare) modifier.height(boxH) else modifier.height(boxH).clip(boxShape).background(fieldBg)).padding(horizontal = hPad),
@@ -1512,7 +1515,7 @@ fun SeasonTabs(
                     }
                 }
             } else {
-                Tap({ onPick(s) }, shape = CircleShape) { pressed ->
+                Tap({ onPick(s) }, shape = PILL) { pressed ->
                     Box(
                         // Frosted, as the app's other filled surfaces are: a flat white or black pill reads as a hole in
                         // the page (the owner's ask). Settings → Plain surfaces takes the grain off here too.

@@ -63,7 +63,7 @@ fun sourceResolutions(hits: List<Hit>): List<String> =
  * links before torrents (the owner's rule), then the higher resolution, then a link's lighter file (less to wait on;
  * an unknown size after) or a torrent's bigger swarm. Another app's links are left out: the player can't play them.
  */
-fun sourceOrder(hits: List<Hit>, quality: String?): List<Hit> {
+fun sourceOrder(hits: List<Hit>, quality: String?, preferUri: String? = null): List<Hit> {
     val want = quality?.takeIf { it.isNotEmpty() }?.let(::resolutionOf)
     // Download-only links can't play, so they never belong in the player's list.
     val ordered = hits.filter { !it.external && !downloadOnly(it) && (want == null || resolutionOf(it.quality) == want) }.sortedWith(
@@ -73,9 +73,17 @@ fun sourceOrder(hits: List<Hit>, quality: String?): List<Hit> {
             .thenBy { if (it.direct) it.size else -it.seeders.toLong() },
     )
     // One of each file (the owner's rule for the player's own list): links of the same resolution and the same size (same
-    // MB) are the same file from another mirror — keep the first (the best by the order above) and drop the rest. Unlike
-    // the page, don't fold them into a count; just eliminate them. Sizeless entries and torrents stay as themselves.
-    return ordered.distinctBy { h -> if (h.direct && h.size >= 50L * 1024 * 1024) "${resolutionOf(h.quality)}:${h.size / (1024L * 1024L)}" else "id:${h.id}" }
+    // MB) are the same file from another mirror — keep the actively playing mirror if one of them matches preferUri,
+    // otherwise keep the best by the order above.
+    fun dedupKey(h: Hit) = if (h.direct && h.size >= 50L * 1024 * 1024) "${resolutionOf(h.quality)}:${h.size / (1024L * 1024L)}" else "id:${h.id}"
+    return if (preferUri.isNullOrBlank()) {
+        ordered.distinctBy(::dedupKey)
+    } else {
+        val chosen = ordered.groupBy(::dedupKey).values.map { group ->
+            group.firstOrNull { it.uri == preferUri } ?: group.first()
+        }.map { it.uri }.toHashSet()
+        ordered.filter { it.uri in chosen }.distinctBy(::dedupKey)
+    }
 }
 
 /** A source that says it can only be downloaded: "[10Gbps Download Only]", "Direct Download". */

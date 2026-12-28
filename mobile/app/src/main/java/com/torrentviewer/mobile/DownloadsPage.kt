@@ -485,18 +485,18 @@ private fun FilmBadge(icon: Int = L.drawable.lucide_ic_film) {
 
 /** Crisp neon-green circular progress ring (no percentage text or glow halo), replacing stripes on active downloads. */
 @Composable
-private fun ProgressRing(ratio: Float, failed: Boolean = false, resolving: Boolean = false, size: Dp = 28.dp) {
+private fun ProgressRing(ratio: Float, failed: Boolean = false, resolving: Boolean = false, size: Dp = 22.dp) {
     val clamped = ratio.coerceIn(0f, 1f)
     val sweep = when {
-        clamped > 0f -> 360f * clamped
+        clamped > 0f -> (360f * clamped).coerceAtLeast(8f)
         resolving -> 45f
         else -> 0f
     }
     val trackColor = Ink.text.copy(alpha = 0.11f)
     val arcColor = if (failed) Ink.danger else Color(0xFF00F07A)
-    Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
         androidx.compose.foundation.Canvas(Modifier.size(size)) {
-            val strokePx = 3.0.dp.toPx()
+            val strokePx = 2.4.dp.toPx()
             val inset = strokePx / 2f
             val arcSize = androidx.compose.ui.geometry.Size(this.size.width - strokePx, this.size.height - strokePx)
             val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
@@ -960,9 +960,9 @@ private fun ActiveFolderGroup(
     Box(Modifier.fillMaxWidth().padding(bottom = bottomGap)) {
     Column(
         Modifier.fillMaxWidth().clip(shape).frosted(shape, CARD_FACE)
-            .padding(start = 16.dp, end = 6.dp, top = 8.dp + extraTop, bottom = 8.dp + extraBottom),
+            .padding(top = 8.dp + extraTop, bottom = 8.dp + extraBottom),
     ) {
-        Tap({ open = !open }, Modifier.fillMaxWidth(), RoundedCornerShape(6.dp)) {
+        Tap({ open = !open }, Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp), RoundedCornerShape(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 FilmBadge(L.drawable.lucide_ic_layers)
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {

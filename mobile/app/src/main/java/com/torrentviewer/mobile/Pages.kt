@@ -1983,6 +1983,15 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
         }
 
         Section(
+            "Button shape",
+            "Choose boxy rounded corners or full pills for all buttons and season selectors.",
+        ) {
+            PipeChoices(listOf("boxy" to "Boxy", "pills" to "Pills"), if (settings.pillButtons) "pills" else "boxy") {
+                set(settings.copy(pillButtons = it == "pills"))
+            }
+        }
+
+        Section(
             "Settings bars",
             "The three vertical bars at the top of Settings: coloured or black & white.",
         ) {

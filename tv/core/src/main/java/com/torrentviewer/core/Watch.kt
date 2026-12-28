@@ -176,7 +176,11 @@ class Watch(val engine: TorrentStream) {
         if (bestIsBetter) {
             fallbacks = allHits.filter { it.uri != better.uri }.take(11)
             currentHit = better
-            notes.tryEmit("Switched to ${better.quality ?: "preferred"} (${better.addon.ifBlank { "better source" }})")
+            val res = better.quality?.takeIf { it.isNotBlank() }
+                ?: Regex("(?i)(2160|1440|1080|720|480|360|240)p").find("${better.name} ${better.release}")?.value
+                ?: "Auto"
+            val src = better.addon.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+            notes.tryEmit("Switched to $res$src")
             open(better, from, fallbackTag, fallbackEpisode)
         } else if (emitNote && aim != null && curRes != aim) {
             streamNote(cur, target)?.let { notes.tryEmit(it) }
