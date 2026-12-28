@@ -235,6 +235,12 @@ fun DownloadsScreen(
                     groupKey = activeGroupKey(group.first()),
                     title = activeGroupTitle(group.first()),
                     rows = group,
+                    finishedAll = finished,
+                    onPlayFinished = { f ->
+                        val from = f.imdb?.let { Title(it, f.kind ?: "tv", f.label.substringBefore(" · "), poster = f.poster) }
+                        watch.playFile(f.path, f.label, from, f.poster)
+                    },
+                    watch = watch,
                     renderRow = renderActive,
                     shape = cardShape,
                     bottomGap = cardGap,
@@ -941,6 +947,9 @@ private fun ActiveFolderGroup(
     groupKey: String,
     title: String,
     rows: List<LiveDownload>,
+    finishedAll: List<Finished>,
+    onPlayFinished: (Finished) -> Unit,
+    watch: Watch,
     renderRow: @Composable (LiveDownload) -> Unit,
     shape: androidx.compose.ui.graphics.Shape = DL_CARD,
     bottomGap: Dp = 8.dp,
@@ -948,7 +957,10 @@ private fun ActiveFolderGroup(
     extraTop: Dp = 0.dp,
     extraBottom: Dp = 0.dp,
 ) {
+    val context = LocalContext.current
     var open by rememberSaveable(groupKey) { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
     val activeCount = rows.count { it.state != DlState.PAUSED && it.state != DlState.FAILED }
     val failedCount = rows.count { it.state == DlState.FAILED }
     val pctAvg = rows.map { r -> if (r.total > 0) (r.done * 100L / r.total).toInt() else 0 }.average().toInt()
@@ -956,6 +968,24 @@ private fun ActiveFolderGroup(
         activeCount > 0 -> "$activeCount downloading  ·  $pctAvg%"
         failedCount > 0 -> "$failedCount failed  ·  $pctAvg%"
         else -> "Paused  ·  $pctAvg%"
+    }
+    val batchImdb = rows.firstOrNull()?.job?.imdb
+    val batchShow = activeShowName(rows.first())
+    val finishedInBatch = remember(finishedAll, batchImdb, batchShow) {
+        finishedAll.filter { f ->
+            (batchImdb != null && f.imdb == batchImdb) ||
+                f.label.substringBefore(" · ").equals(batchShow, ignoreCase = true)
+        }.sortedBy { it.label }
+    }
+    fun toggleAll() {
+        if (activeCount > 0) {
+            rows.forEach { if (it.state != DlState.PAUSED && it.state != DlState.FAILED) Downloads.pause(it.job.uri) }
+        } else {
+            rows.forEach {
+                if (it.state == DlState.PAUSED) Downloads.resume(it.job.uri)
+                else if (it.state == DlState.FAILED) Downloads.retry(it.job.uri, byHand = true)
+            }
+        }
     }
     Box(Modifier.fillMaxWidth().padding(bottom = bottomGap)) {
     Column(
@@ -965,11 +995,22 @@ private fun ActiveFolderGroup(
         Tap({ open = !open }, Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp), RoundedCornerShape(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 FilmBadge(L.drawable.lucide_ic_layers)
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Column(Modifier.weight(1f).padding(start = 12.dp, end = 4.dp)) {
                     Text(title, Modifier.basicMarquee(), style = Type.label.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
                     Text("${rows.size} episodes  ·  $statusText", style = Type.meta.copy(fontSize = 12.sp, color = Ink.muted))
                 }
-                Lc(if (open) R.drawable.ic_chevron_up_thin else R.drawable.ic_chevron_down_thin, Modifier.padding(8.dp), tint = Ink.muted, size = 30.dp)
+                Tap(::toggleAll, shape = CircleShape) {
+                    Lc(
+                        if (activeCount > 0) R.drawable.ic_pause_bars else L.drawable.lucide_ic_play,
+                        Modifier.padding(8.dp),
+                        tint = Ink.text,
+                        size = 20.dp,
+                    )
+                }
+                Tap({ menuOpen = true }, shape = CircleShape) {
+                    Lc(L.drawable.lucide_ic_ellipsis_vertical, Modifier.padding(8.dp), tint = Ink.muted, size = 20.dp)
+                }
+                Lc(if (open) R.drawable.ic_chevron_up_thin else R.drawable.ic_chevron_down_thin, Modifier.padding(4.dp), tint = Ink.muted, size = 28.dp)
             }
         }
         if (open) {
@@ -981,5 +1022,89 @@ private fun ActiveFolderGroup(
     if (showDivider) Box(
         Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 16.dp).height(0.5.dp).background(Ink.text.copy(alpha = 0.10f))
     )
+    }
+    if (menuOpen) {
+        val opts = buildList {
+            add(
+                Option(
+                    "toggle",
+                    if (activeCount > 0) "Pause all" else "Resume all",
+                    "${rows.size} episodes in this batch",
+                    icon = if (activeCount > 0) R.drawable.ic_pause_bars else L.drawable.lucide_ic_play,
+                ),
+            )
+            if (failedCount > 0) {
+                add(Option("retry", "Retry failed", "$failedCount failed", icon = L.drawable.lucide_ic_refresh_cw))
+            }
+            add(
+                Option(
+                    "play_batch",
+                    "Play batch",
+                    if (finishedInBatch.isEmpty()) "No finished episodes yet" else "${finishedInBatch.size} ready to play",
+                    icon = L.drawable.lucide_ic_play,
+                ),
+            )
+            add(
+                Option(
+                    "cast_batch",
+                    "Cast batch",
+                    if (finishedInBatch.isEmpty()) "No finished episodes yet" else "Send ${finishedInBatch.first().label} to TV",
+                    icon = L.drawable.lucide_ic_cast,
+                ),
+            )
+            add(Option("share", "Share batch", "Share episode list", icon = L.drawable.lucide_ic_share_2))
+            add(Option("delete", "Delete batch…", "Stop and remove all ${rows.size} episodes", icon = L.drawable.lucide_ic_trash_2, iconTint = Ink.danger))
+        }
+        Sheet("$title · ${rows.size} episodes", opts, null, onPick = { pick ->
+            menuOpen = false
+            when (pick) {
+                "toggle" -> toggleAll()
+                "retry" -> rows.forEach { if (it.state == DlState.FAILED) Downloads.retry(it.job.uri, byHand = true) }
+                "play_batch" -> {
+                    val ready = finishedInBatch.firstOrNull { canPlayFinished(it) }
+                    if (ready != null) onPlayFinished(ready)
+                    else watch.notes.tryEmit("No finished episodes in $title yet.")
+                }
+                "cast_batch" -> {
+                    val ready = finishedInBatch.firstOrNull { canPlayFinished(it) }
+                    if (ready != null) {
+                        watch.notes.tryEmit("Ready to cast: ${ready.label} — tap Cast inside the player.")
+                        onPlayFinished(ready)
+                    } else {
+                        watch.notes.tryEmit("No finished episodes in $title to cast yet.")
+                    }
+                }
+                "share" -> {
+                    val text = buildString {
+                        appendLine(title)
+                        rows.sortedBy { it.job.label }.forEach { r ->
+                            appendLine("• ${r.job.label}")
+                        }
+                    }.trim()
+                    val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(android.content.Intent.EXTRA_SUBJECT, title)
+                        putExtra(android.content.Intent.EXTRA_TEXT, text)
+                    }
+                    runCatching { context.startActivity(android.content.Intent.createChooser(send, "Share batch")) }
+                }
+                "delete" -> confirmDelete = true
+            }
+        }, onDismiss = { menuOpen = false })
+    }
+    if (confirmDelete) {
+        Sheet(
+            title = "Delete $title (${rows.size} episodes)?",
+            options = listOf(
+                Option(true, "Stop and delete batch", "Finished files stay on this phone", icon = L.drawable.lucide_ic_trash_2, iconTint = Ink.danger),
+                Option(false, "Keep batch", icon = R.drawable.ic_download, iconTint = Ink.download),
+            ),
+            selected = null,
+            onPick = { yes ->
+                if (yes) rows.forEach { Downloads.cancel(it.job.uri) }
+                confirmDelete = false
+            },
+            onDismiss = { confirmDelete = false },
+        )
     }
 }

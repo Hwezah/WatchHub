@@ -183,6 +183,10 @@ fun CatalogScreen(shelf: Shelf, onOpen: (Title) -> Unit, onBack: () -> Unit) {
     /** A tab with no list of that genre (no "Horror" among series): nothing to fetch, rather than every show there is. */
     val missing = kinds != null && genreKey == null
     var sort by rememberSaveable { mutableStateOf(if (genreKey?.startsWith(ADDON_SHELF) == true) Sort.YEAR else Sort.POPULAR) }
+    var filterOpen by remember { mutableStateOf(false) }
+    var selectedCountries by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    var selectedRatings by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    val activeFilterCount = selectedCountries.size + selectedRatings.size
     // Top rated is the genre's real best, not just its fifty most popular reordered. An addon's list is only itself.
     val source = if (sort == Sort.RATING && genreKey?.startsWith(ADDON_SHELF) != true) TOP_SHELF + genreKey.orEmpty() else genreKey
     var titles by remember(source, kind) { mutableStateOf(if (missing) emptyList() else Meta.peekCatalog(kind, source)) }
@@ -196,9 +200,36 @@ fun CatalogScreen(shelf: Shelf, onOpen: (Title) -> Unit, onBack: () -> Unit) {
     // Cartoons and anime hidden when asked (Settings → No Animation Results) — not in a list that is them.
     val drawnList = shelf.title.contains("Anim", true) || genreKey.orEmpty().contains("Anim", true)
     val noAnimation = remember { com.torrentviewer.core.Kv.global(NO_ANIMATION) == "1" }
-    val shown = remember(titles, sort, noAnimation) {
-        Kids.only(titles.orEmpty()).let { if (recentOnly) fromLastYears(it, RECENT_YEARS, thisYear) else it }
-            .let { if (noAnimation && !drawnList) com.torrentviewer.core.withoutAnimation(it) else it }.let { sortTitles(it, sort) }
+    val hasAnyCountry = remember(titles) { titles.orEmpty().any { !it.country.isNullOrBlank() } }
+    val shown = remember(titles, sort, noAnimation, selectedCountries, selectedRatings, hasAnyCountry) {
+        Kids.only(titles.orEmpty())
+            .let { if (recentOnly) fromLastYears(it, RECENT_YEARS, thisYear) else it }
+            .let { if (noAnimation && !drawnList) com.torrentviewer.core.withoutAnimation(it) else it }
+            .let { list ->
+                if (selectedCountries.isEmpty() || !hasAnyCountry) list
+                else list.filter { t ->
+                    val c = t.country.orEmpty()
+                    c.isNotBlank() && selectedCountries.any { want -> c.contains(want, ignoreCase = true) }
+                }
+            }
+            .let { list ->
+                if (selectedRatings.isEmpty()) list
+                else list.filter { t ->
+                    val r = t.rating?.trim()?.toDoubleOrNull() ?: return@filter false
+                    selectedRatings.any { band ->
+                        when (band) {
+                            "4-5" -> r >= 4.0 && r < 5.0
+                            "5-6" -> r >= 5.0 && r < 6.0
+                            "6-7" -> r >= 6.0 && r < 7.0
+                            "7-8" -> r >= 7.0 && r < 8.0
+                            "8-9" -> r >= 8.0 && r < 9.0
+                            "9-10" -> r >= 9.0 && r <= 10.0
+                            else -> true
+                        }
+                    }
+                }
+            }
+            .let { sortTitles(it, sort) }
     }
     val grid = rememberLazyGridState()
     /** A longer list in, never a shorter one: a scroll's page and the ordering's can finish in either order. */
@@ -271,6 +302,12 @@ fun CatalogScreen(shelf: Shelf, onOpen: (Title) -> Unit, onBack: () -> Unit) {
                     // End to end, like the app's other pill rows. No A–Z here (the owner's choice); No Animation is in Settings.
                     SpreadRow {
                         Sort.entries.filter { it != Sort.TITLE }.forEach { s -> Chip(s.label, s == sort, onClick = { sort = s }) }
+                        Chip(
+                            if (activeFilterCount > 0) "Filter · $activeFilterCount" else "Filter",
+                            activeFilterCount > 0,
+                            onClick = { filterOpen = true },
+                            icon = L.drawable.lucide_ic_sliders_horizontal,
+                        )
                     }
                     // The rest of the list still coming in, each title to its year: centred on an upright phone (the owner's rule).
                     if (topping) Row(
@@ -301,6 +338,161 @@ fun CatalogScreen(shelf: Shelf, onOpen: (Title) -> Unit, onBack: () -> Unit) {
             if (loading) item(key = "~more~", span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) { Spinner(size = 28.dp) } }
         }
         BackButton(onBack)
+    }
+    if (filterOpen) {
+        CatalogFilterSheet(
+            selectedCountries = selectedCountries,
+            selectedRatings = selectedRatings,
+            hasCountryData = hasAnyCountry,
+            onChangeCountries = { selectedCountries = it },
+            onChangeRatings = { selectedRatings = it },
+            onClear = { selectedCountries = emptySet(); selectedRatings = emptySet() },
+            onDismiss = { filterOpen = false },
+        )
+    }
+}
+
+private val FILTER_COUNTRIES = listOf(
+    "United States", "United Kingdom", "Canada", "Australia",
+    "France", "Germany", "Spain", "Italy", "Ireland", "New Zealand",
+    "South Korea", "Japan", "China", "India", "Thailand",
+    "Turkey", "Brazil", "Mexico", "Nigeria", "South Africa",
+)
+
+private val FILTER_RATINGS = listOf(
+    "4-5" to "4 – 5",
+    "5-6" to "5 – 6",
+    "6-7" to "6 – 7",
+    "7-8" to "7 – 8",
+    "8-9" to "8 – 9",
+    "9-10" to "9 – 10",
+)
+
+@Composable
+private fun CatalogFilterSheet(
+    selectedCountries: Set<String>,
+    selectedRatings: Set<String>,
+    hasCountryData: Boolean,
+    onChangeCountries: (Set<String>) -> Unit,
+    onChangeRatings: (Set<String>) -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var tab by remember { mutableStateOf(0) } // 0 = Countries, 1 = Ratings
+    BottomSheet("Filter", onDismiss) {
+        // Two text-only tabs with a dot on the left of the active tab, swipeable left/right.
+        Column(
+            Modifier.fillMaxWidth().horizontalTabSwipe(
+                key = tab,
+                onSwipeLeft = { if (tab == 0) tab = 1 },
+                onSwipeRight = { if (tab == 1) tab = 0 },
+            ),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                listOf("Countries", "Ratings").forEachIndexed { i, label ->
+                    val on = tab == i
+                    Tap({ tab = i }, shape = RoundedCornerShape(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
+                            if (on) {
+                                Box(
+                                    Modifier.padding(end = 6.dp).size(8.dp).clip(CircleShape).background(Ink.accent),
+                                )
+                            }
+                            Text(
+                                label,
+                                style = Type.label.copy(
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (on) Ink.text else Ink.muted,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+            if (tab == 0 && !hasCountryData) {
+                Text(
+                    "Note: this catalog doesn't always include country tags on list rows — your selection applies wherever country info is available.",
+                    Modifier.padding(bottom = 8.dp),
+                    style = Type.meta.copy(color = Ink.muted, fontSize = 12.sp),
+                )
+            }
+            LazyColumn(
+                Modifier.fillMaxWidth().heightIn(max = 320.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (tab == 0) {
+                    items(FILTER_COUNTRIES, key = { it }) { c ->
+                        val checked = c in selectedCountries
+                        Tap(
+                            onClick = { onChangeCountries(if (checked) selectedCountries - c else selectedCountries + c) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(6.dp),
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(c, style = Type.label.copy(color = if (checked) Ink.text else Ink.muted))
+                                if (checked) Lc(L.drawable.lucide_ic_check, tint = Ink.accent, size = 18.dp)
+                            }
+                        }
+                    }
+                } else {
+                    items(FILTER_RATINGS, key = { it.first }) { (key, label) ->
+                        val checked = key in selectedRatings
+                        Tap(
+                            onClick = { onChangeRatings(if (checked) selectedRatings - key else selectedRatings + key) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(6.dp),
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text("IMDb $label", style = Type.label.copy(color = if (checked) Ink.text else Ink.muted))
+                                if (checked) Lc(L.drawable.lucide_ic_check, tint = Ink.accent, size = 18.dp)
+                            }
+                        }
+                    }
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Tap(onClick = onClear, shape = RoundedCornerShape(6.dp)) { pressed ->
+                    val tint = if (pressed) Ink.accent else Ink.muted
+                    Row(
+                        Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Lc(L.drawable.lucide_ic_x, tint = tint, size = 18.dp)
+                        Text("Clear", style = Type.label.copy(color = tint, fontWeight = FontWeight.SemiBold))
+                    }
+                }
+                Box(Modifier.width(1.dp).height(18.dp).background(Ink.stroke))
+                Tap(onClick = onDismiss, shape = RoundedCornerShape(6.dp)) { pressed ->
+                    val tint = if (pressed) Ink.accent else Ink.text
+                    Row(
+                        Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Lc(L.drawable.lucide_ic_check, tint = tint, size = 18.dp)
+                        Text("Done", style = Type.label.copy(color = tint, fontWeight = FontWeight.SemiBold))
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1585,7 +1777,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
                 "Hide downloads",
                 "Keep finished downloads out of the Gallery and hidden from file managers' default view — kept on the phone, " +
                     "in a dot-folder (.Grabber!) that most file managers show only with “Show hidden” on." +
-                    if (Downloads.busy || watch.phase != Phase.IDLE) " Switchable once nothing is downloading or playing." else "",
+                    if (Downloads.live.value.any { it.state != DlState.PAUSED && it.state != DlState.FAILED } || watch.phase != Phase.IDLE) " Switchable once nothing is downloading or playing." else "",
                 info = "When on, WatchHub saves finished films and episodes under a hidden folder (.Grabber!) with a .nomedia marker, so " +
                     "they don't appear in your Gallery or Photos and file managers leave them out of the default listing — they're still on " +
                     "the phone, reachable by turning on “Show hidden files”.\n\n" +
@@ -1594,7 +1786,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
                     "downloads shown, in the shared Grabber! folder. New downloads follow whichever way this is set.",
             ) {
                 Toggle(settings.hideDownloads, { on ->
-                    if (Downloads.busy || watch.phase != Phase.IDLE) watch.notes.tryEmit("Finish or stop downloads and playback first.")
+                    if (Downloads.live.value.any { it.state != DlState.PAUSED && it.state != DlState.FAILED } || watch.phase != Phase.IDLE) watch.notes.tryEmit("Finish or stop downloads and playback first.")
                     else {
                         set(settings.copy(hideDownloads = on))
                         com.torrentviewer.core.AppScope.launch {

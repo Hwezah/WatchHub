@@ -284,7 +284,7 @@ fun Button(
                     fill != null -> Modifier.background(lerp(fill, Color.Black, if (pressed) 0.56f else 0.46f)).grain()
                     else -> Modifier.background(bg)
                 })
-                    .height(if (thin) 34.dp else if (tall) 50.dp else 42.dp).padding(horizontal = if (thin) 14.dp else 20.dp),
+                    .height(if (thin) 34.dp else if (tall) 50.dp else 42.dp).padding(horizontal = if (thin) 12.dp else 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
             ) {
@@ -308,7 +308,7 @@ fun Button(
                             size = iconSize ?: (if (quietTick) (if (on == true) 12.dp else 20.dp) else if (on != null) 16.dp else 18.dp))
                     }
                     // The hero's pair keep their icon close to the word.
-                    Spacer(Modifier.width(if (glass) 2.dp else 8.dp))
+                    Spacer(Modifier.width(if (glass) 2.dp else 4.dp))
                 }
                 Text(
                     label,
