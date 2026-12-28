@@ -452,6 +452,28 @@ object Meta {
         toTitles(JSONArray().put(meta), "tv", withEpisodes = true).firstOrNull()?.episodes.orEmpty()
     }.getOrDefault(emptyList())
 
+    private val countryCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** Origin country for a title, cached in memory + disk so country filtering works across restarts. */
+    suspend fun countryOf(imdb: String, kind: String): String? {
+        if (!imdb.startsWith("tt")) return null
+        val key = "country:$kind:$imdb"
+        countryCache[key]?.let { return it.ifEmpty { null } }
+        Kv.global(key)?.let { saved ->
+            countryCache[key] = saved
+            return saved.ifEmpty { null }
+        }
+        val fetched = runCatching {
+            val type = if (kind == "tv") "series" else "movie"
+            val meta = JSONObject(Net.get("$BASE/$type/$imdb.json", 8_000, quiet = true)).optJSONObject("meta") ?: return@runCatching ""
+            val c = meta.str("country") ?: meta.strings("countries").takeIf { it.isNotEmpty() }?.joinToString(", ")
+            c.orEmpty()
+        }.getOrDefault("")
+        countryCache[key] = fetched
+        if (fetched.isNotEmpty()) Kv.setGlobal(key, fetched)
+        return fetched.ifEmpty { null }
+    }
+
     /** Just a film's genres, for [WatchOrders.tag]: no addons asked, and nothing built or kept but the names. */
     suspend fun genresOf(imdb: String): List<String> = runCatching {
         val meta = JSONObject(Net.get("$BASE/movie/$imdb.json", quiet = true)).getJSONObject("meta")
