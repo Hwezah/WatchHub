@@ -1,5 +1,6 @@
 package com.torrentviewer.mobile
 
+import com.torrentviewer.core.Artwork
 import android.content.res.Configuration
 import android.net.Uri
 import android.view.TextureView
