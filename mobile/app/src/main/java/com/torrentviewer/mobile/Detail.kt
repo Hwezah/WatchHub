@@ -1051,8 +1051,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                     findSources(ep)
                 } else null
                 activeDeferred = deferred
-                // Silently prefetch the next episode in this season for smooth consecutive plays.
-                preloadSeason(ep.season, fromEp = ep.episode + 1, maxCount = 1, silent = true)
+
 
                 if (directQueue.isEmpty()) {
                     // Wait once for the target resolution (<= aimH) before launching so we don't waste data
@@ -1097,6 +1096,14 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                 val first = directQueue.firstOrNull()
                 if (first != null) {
                     launchInlineCandidate(first, directQueue, line)
+                    // Start silent next-2-episode prefetch only AFTER the current episode is launched,
+                    // giving the active episode 100% of bandwidth/slots for its first frame.
+                    scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                        kotlinx.coroutines.delay(1_500L)
+                        if (myToken == inlinePlayToken) {
+                            preloadSeason(ep.season, fromEp = ep.episode + 1, maxCount = 2, silent = true)
+                        }
+                    }
                     // Background upgrade as remaining addons finish (works inline even after mirror rotation,
                     // and also upgrades the fullscreen Player if the user already expanded).
                     val bgDeferred = deferred
@@ -1446,7 +1453,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text("Episodes", style = Type.title.copy(fontWeight = FontWeight.Bold, color = Ink.text.copy(alpha = 0.85f)))
                                     Spacer(Modifier.width(6.dp))
-                                    Tap({ seasonInfoOpen = true }, Modifier.offset(y = 1.dp), shape = CircleShape) {
+                                    Tap({ seasonInfoOpen = true }, Modifier.offset(y = 0.5.dp), shape = CircleShape) {
                                         Box(
                                             Modifier.size(16.dp).clip(CircleShape).background(Ink.text.copy(alpha = 0.88f)),
                                             contentAlignment = Alignment.Center,
@@ -1655,7 +1662,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("How to activate", style = Type.label.copy(color = Ink.text, fontWeight = FontWeight.SemiBold))
                     Text(
-                        "Long-press any season label or pill to preload all of its episodes in the background. Playing an episode also silently prepares the next one.",
+                        "Long-press any season label or pill to preload all of its episodes in the background. Playing an episode also silently prepares the next two in the background.",
                         style = Type.body.copy(color = Ink.muted),
                     )
                 }
