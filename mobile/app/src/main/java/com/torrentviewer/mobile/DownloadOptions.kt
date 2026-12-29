@@ -392,9 +392,9 @@ fun AddLinkSheet(onDismiss: () -> Unit) {
     }
     BottomSheet("Add a link", onDismiss) {
         androidx.compose.foundation.layout.Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
         ) {
             Field(
                 link,
@@ -405,8 +405,8 @@ fun AddLinkSheet(onDismiss: () -> Unit) {
                 height = 48.dp,
                 onSubmit = { if (link.isNotBlank()) submitLink() },
             )
-            Tap(submitLink, Modifier.size(48.dp), androidx.compose.foundation.shape.CircleShape) {
-                androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+            Tap(submitLink, Modifier.size(36.dp), androidx.compose.foundation.shape.CircleShape) {
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(36.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
                     Lc(
                         L.drawable.lucide_ic_arrow_up_right,
                         tint = if (link.isNotBlank()) Ink.accent else Ink.muted,

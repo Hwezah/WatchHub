@@ -1051,8 +1051,8 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                     findSources(ep)
                 } else null
                 activeDeferred = deferred
-                // Silently prefetch the next 2 episodes in this season for smooth consecutive plays.
-                preloadSeason(ep.season, fromEp = ep.episode + 1, maxCount = 2, silent = true)
+                // Silently prefetch the next episode in this season for smooth consecutive plays.
+                preloadSeason(ep.season, fromEp = ep.episode + 1, maxCount = 1, silent = true)
 
                 if (directQueue.isEmpty()) {
                     // Wait once for the target resolution (<= aimH) before launching so we don't waste data
@@ -1443,9 +1443,22 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                             Column(Modifier.weight(1f).offset(x = (-6).dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text("Episodes", style = Type.title.copy(fontWeight = FontWeight.Bold, color = Ink.text.copy(alpha = 0.85f)))
-                                    Spacer(Modifier.width(4.dp))
+                                    Spacer(Modifier.width(6.dp))
                                     Tap({ seasonInfoOpen = true }, shape = CircleShape) {
-                                        Lc(L.drawable.lucide_ic_info, Modifier.padding(4.dp), tint = Ink.muted, size = 16.dp)
+                                        Box(
+                                            Modifier.size(16.dp).clip(CircleShape).background(Ink.text.copy(alpha = 0.88f)),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                "i",
+                                                style = Type.label.copy(
+                                                    fontSize = 11.sp,
+                                                    lineHeight = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Ink.bg,
+                                                ),
+                                            )
+                                        }
                                     }
                                 }
                                 val lastDl = remember(savedFiles, savedEps, title.imdb) {
@@ -1640,7 +1653,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("How to activate", style = Type.label.copy(color = Ink.text, fontWeight = FontWeight.SemiBold))
                     Text(
-                        "Long-press any season label or pill to preload all of its episodes in the background. Playing an episode also silently prepares the next two.",
+                        "Long-press any season label or pill to preload all of its episodes in the background. Playing an episode also silently prepares the next one.",
                         style = Type.body.copy(color = Ink.muted),
                     )
                 }

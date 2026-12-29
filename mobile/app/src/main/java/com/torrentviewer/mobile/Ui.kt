@@ -1558,7 +1558,7 @@ fun SeasonTabs(
                         if (on) {
                             Box(
                                 Modifier
-                                    .padding(end = 6.dp, top = 5.dp)
+                                    .padding(end = 6.dp, top = 6.5.dp)
                                     .size(10.dp)
                                     .clip(CircleShape)
                                     .background(dotColor),
