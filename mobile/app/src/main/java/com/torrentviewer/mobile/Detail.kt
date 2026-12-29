@@ -1074,7 +1074,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                             if (isMatch || (best != null && (!busy || timedOut))) {
                                 pickedLine = candLine
                                 directQueue = candDirects
-                                SeasonPrefetchCache.put(title.imdb, ep.id, partial)
+                                if (!busy) SeasonPrefetchCache.put(title.imdb, ep.id, partial)
                                 break
                             }
                         }
@@ -1127,6 +1127,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                                 }
                                 if (isBetter) {
                                     appliedBestUri = best.uri
+                                    SeasonPrefetchCache.put(title.imdb, ep.id, pool)
                                     val src = best.addon.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
                                     watch.notes.tryEmit("Switched to ${resLabel(best)}$src")
                                     launchInlineCandidate(best, finalDirects, finalLine)
@@ -1150,6 +1151,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         val finalPool = (if (episode?.id == ep.id) hits.orEmpty() else emptyList())
                             .ifEmpty { bgDeferred?.let { runCatching { it.await() }.getOrNull() }.orEmpty() }
                         if (finalPool.isNotEmpty()) {
+                            SeasonPrefetchCache.put(title.imdb, ep.id, finalPool)
                             tryUpgradeWith(finalPool, emitNote = true)
                             if (!notedFallback) {
                                 val curInline = activeInlineItem
@@ -1444,7 +1446,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text("Episodes", style = Type.title.copy(fontWeight = FontWeight.Bold, color = Ink.text.copy(alpha = 0.85f)))
                                     Spacer(Modifier.width(6.dp))
-                                    Tap({ seasonInfoOpen = true }, shape = CircleShape) {
+                                    Tap({ seasonInfoOpen = true }, Modifier.offset(y = 1.dp), shape = CircleShape) {
                                         Box(
                                             Modifier.size(16.dp).clip(CircleShape).background(Ink.text.copy(alpha = 0.88f)),
                                             contentAlignment = Alignment.Center,
