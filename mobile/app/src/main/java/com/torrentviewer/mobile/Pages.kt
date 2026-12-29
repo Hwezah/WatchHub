@@ -2730,7 +2730,7 @@ fun AddonsScreen(watch: Watch, onBack: (() -> Unit)? = null) {
         var type by rememberSaveable { mutableStateOf<String?>(null) }
         Row(
             Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 18.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             listOf("Addons" to false, "Plugins" to true).forEach { (label, isNuvio) ->
