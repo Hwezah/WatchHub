@@ -2099,6 +2099,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
                 "from your library.",
         ) { set(settings.copy(hideResume = !it)) }
         val addons by Addons.list.collectAsState()
+    val nuvioRepos by com.torrentviewer.mobile.nuvio.NuvioPlugins.repos.collectAsState()
         val withRows = addons.filter { a -> a.on && a.catalogs.any { !it.required && it.showInHome } }
         Section(
             "Addon catalogues on Home",
@@ -2668,8 +2669,12 @@ fun AddonsScreen(watch: Watch, onBack: (() -> Unit)? = null) {
         }
         adding = true
         scope.launch {
-            runCatching { Addons.add(link) }
-                .onSuccess { link = ""; watch.notes.tryEmit("Added ${it.name}") }
+            runCatching { "Added ${Addons.add(link).name}" }
+                .recoverCatching {
+                    val repo = com.torrentviewer.mobile.nuvio.NuvioPlugins.addRepo(link)
+                    "Added ${repo.name} (${repo.scrapers.size} Nuvio plugins)"
+                }
+                .onSuccess { link = ""; watch.notes.tryEmit(it) }
                 .onFailure { watch.notes.tryEmit(it.message ?: "Couldn't add that addon") }
             adding = false
         }
@@ -2695,7 +2700,7 @@ fun AddonsScreen(watch: Watch, onBack: (() -> Unit)? = null) {
         // On an upright phone the two share the width, half each (as Search's Titles / Streams); elsewhere side by side.
         val half = isPortraitPhone()
         Row(if (half) Modifier.fillMaxWidth().padding(bottom = 16.dp) else Modifier.padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Chip("Stremio Addons", !plugins, onClick = { plugins = false }, if (half) Modifier.weight(1f) else Modifier, tall = true)
+            Chip("Stremio/Nuvio", !plugins, onClick = { plugins = false }, if (half) Modifier.weight(1f) else Modifier, tall = true)
             Chip("CloudStream", plugins, onClick = { plugins = true }, if (half) Modifier.weight(1f) else Modifier, tall = true)
         }
         if (plugins) {
@@ -2716,11 +2721,32 @@ fun AddonsScreen(watch: Watch, onBack: (() -> Unit)? = null) {
                 )
             }
         }
-        if (addons.isEmpty()) {
+        if (nuvioRepos.isNotEmpty()) {
+            Text("Nuvio plugins", Modifier.padding(start = 4.dp, top = 4.dp, bottom = 8.dp), style = Type.overline.copy(color = Ink.faint))
+            nuvioRepos.forEach { repo ->
+                Row(
+                    Modifier.padding(bottom = 10.dp).fillMaxWidth().clip(RoundedCornerShape(9.dp)).frosted(RoundedCornerShape(9.dp)).padding(CARD),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(repo.name, style = Type.title.copy(fontWeight = FontWeight.Bold, color = Ink.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("v${repo.version} · ${repo.scrapers.size} plugins", style = Type.meta.copy(color = Ink.faint))
+                    }
+                    Tap({
+                        com.torrentviewer.mobile.nuvio.NuvioPlugins.removeRepo(repo.url)
+                        watch.notes.tryEmit("Removed ${repo.name}")
+                    }, shape = CircleShape) {
+                        Lc(L.drawable.lucide_ic_trash_2, Modifier.padding(8.dp), tint = Ink.muted, size = 18.dp)
+                    }
+                }
+            }
+        }
+        if (addons.isEmpty() && nuvioRepos.isEmpty()) {
             Text("No addons yet", Modifier.padding(start = 4.dp, top = 6.dp, bottom = 4.dp), style = Type.overline.copy(color = Ink.faint))
             EmptyNote("Add one to find streams for every film and episode. Without any, only links you paste in Search will play.")
             return@Column
         }
+        if (addons.isEmpty()) return@Column
         // Stremio's list: a search over what is installed, and a pill per type they serve.
         var query by rememberSaveable { mutableStateOf("") }
         var type by rememberSaveable { mutableStateOf<String?>(null) }

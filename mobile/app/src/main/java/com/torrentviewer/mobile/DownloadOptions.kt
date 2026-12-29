@@ -407,19 +407,13 @@ fun AddLinkSheet(onDismiss: () -> Unit) {
                 onSubmit = { if (link.isNotBlank()) submitLink() },
             )
             val arrowColor = if (link.isNotBlank()) Ink.accent else Ink.muted
-            Tap(submitLink, Modifier.size(20.dp), androidx.compose.ui.graphics.RectangleShape) {
-                androidx.compose.foundation.Canvas(Modifier.size(20.dp)) {
-                    val stroke = 2.0.dp.toPx()
-                    val pad = stroke / 2f
-                    val x0 = pad
-                    val y0 = size.height - pad
-                    val x1 = size.width - pad
-                    val y1 = pad
-                    val head = size.width * 0.44f
-                    drawLine(arrowColor, androidx.compose.ui.geometry.Offset(x0, y0), androidx.compose.ui.geometry.Offset(x1, y1), strokeWidth = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                    drawLine(arrowColor, androidx.compose.ui.geometry.Offset(x1 - head, y1), androidx.compose.ui.geometry.Offset(x1, y1), strokeWidth = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                    drawLine(arrowColor, androidx.compose.ui.geometry.Offset(x1, y1), androidx.compose.ui.geometry.Offset(x1, y1 + head), strokeWidth = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                }
+            Tap(submitLink, shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)) {
+                Lc(
+                    L.drawable.lucide_ic_external_link,
+                    Modifier.padding(6.dp),
+                    tint = arrowColor,
+                    size = 30.dp,
+                )
             }
         }
     }
