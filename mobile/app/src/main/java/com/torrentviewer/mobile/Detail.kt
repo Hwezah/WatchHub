@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -1632,7 +1633,10 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
     trailerId?.let { id -> TrailerSheet(id, title.title) { trailerId = null } }
     if (seasonInfoOpen) {
         BottomSheet("Season preloading", onDismiss = { seasonInfoOpen = false }, tight = true) {
-            Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("How to activate", style = Type.label.copy(color = Ink.text, fontWeight = FontWeight.SemiBold))
                     Text(

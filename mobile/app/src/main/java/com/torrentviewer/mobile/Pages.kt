@@ -2171,13 +2171,13 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
             info = "When on, WatchHub switches between its light and dark looks to match the phone's own setting, including on a schedule the " +
                 "phone runs. Turn it off to pin the app to light or dark yourself with the switch below. The video player stays dark either way.",
         ) {
-            set(settings.copy(themeMode = if (it) "system" else if (Ink.isDark) "dark" else "light"))
+            set(settings.copy(themeMode = if (it) "system" else if (Ink.isDark) SettingsStore.darkMode() else "light"))
         }
         if (settings.themeMode != "system") ToggleSection("Dark theme", "Near-black pages; off for warm paper.", settings.themeMode == "dark" || settings.themeMode == "amoled",
             info = "Pins the app to its dark look (near-black pages) when on, or its light look (warm paper) when off. This only shows while " +
                 "\"Follow the phone's theme\" is off; with that on, the phone decides instead.",
         ) {
-            set(settings.copy(themeMode = if (it) "dark" else "light"))
+            set(settings.copy(themeMode = if (it) SettingsStore.darkMode() else "light"))
         }
         if (settings.themeMode == "dark" || settings.themeMode == "amoled") ToggleSection("Pitch black (AMOLED)", "True black (#000000) pages for OLED screens.", settings.themeMode == "amoled",
             info = "Uses true pitch-black pages with darker cards for maximum contrast and OLED battery savings.",

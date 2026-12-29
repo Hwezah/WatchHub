@@ -404,7 +404,7 @@ object SettingsStore {
         playbackRate = o.optDouble("playbackRate", 1.0).toFloat().takeIf { it in 0.25f..4f } ?: 1f,
         playerScale = o.optString("playerScale", "Best fit").ifBlank { "Best fit" },
         wholeFile = o.optBoolean("streamWholeFile", false),
-        themeMode = o.optString("themeMode").takeIf { it == "light" || it == "dark" || it == "amoled" } ?: "system",
+        themeMode = o.optString("themeMode").takeIf { it == "light" || it == "dark" || it == "amoled" }?.let { if (it == "dark" && Kv.global("preferAmoled") == "1") "amoled" else it } ?: "system",
         autoSkipIntro = o.optBoolean("autoSkipIntro", false),
         navStyle = o.optString("navStyle").takeIf { it == "pill" || it == "capsule" || it == "split" || it == "split_sources" } ?: "bar",
         navLabels = o.optBoolean("navLabels", true),
@@ -450,6 +450,9 @@ object SettingsStore {
     )
 
     /** Over what is stored, not instead of it: the TV and the phone each keep fields the other never reads. */
+    /** Returns "amoled" when Pitch black (AMOLED) was last chosen, otherwise "dark". */
+    fun darkMode(): String = if (Kv.global("preferAmoled") == "1") "amoled" else "dark"
+
     fun save(next: Settings) {
         _value.value = next
         val o = runCatching { JSONObject(Kv.global("settings") ?: "{}") }.getOrDefault(JSONObject())
@@ -461,6 +464,8 @@ object SettingsStore {
             .put("builtInHome", next.builtInHome).put("hideResume", next.hideResume).put("heroStyle", next.heroStyle).put("hiddenShelves", JSONArray(next.hiddenShelves)).put("shelfOrder", JSONArray(next.shelfOrder)).put("foldedAddons", JSONArray(next.foldedAddons))
             .put("dlQuality", next.dlQuality).put("dlCodec", next.dlCodec).put("dlFormat", next.dlFormat).put("dlSubs", next.dlSubs).put("dlSource", next.dlSource).put("dlDirect", next.dlDirect).put("streamQuality", next.streamQuality).put("tubeQuality", next.tubeQuality).put("plainSurfaces", next.plainSurfaces).put("bgGradient", next.bgGradient).put("joinedSources", next.joinedSources).put("largeEpisodeCards", next.largeEpisodeCards).put("pillButtons", next.pillButtons).put("seasonTextTabs", next.seasonTextTabs).put("monoPipes", next.monoPipes).put("streamWaitSeconds", next.streamWaitSeconds).put("aiProvider", next.aiProvider).put("aiModel", next.aiModel)
             .put("secureDns", next.secureDns).put("hideFewSeeds", next.hideFewSeeds).put("leaveOut", JSONArray(next.leaveOut)).put("simultaneousDownloads", next.simultaneousDownloads).put("batchResolutions", JSONArray(next.batchResolutions.toList())).put("qualityChips", next.qualityChips).put("badgesPlain", next.badgesPlain).put("hideDownloads", next.hideDownloads)
+        if (next.themeMode == "amoled") Kv.setGlobal("preferAmoled", "1")
+        else if (next.themeMode == "dark") Kv.setGlobal("preferAmoled", "0")
         Kv.setGlobal("settings", o.toString())
         Kv.set(GENRES_KEY, JSONArray(next.genres).toString())
     }

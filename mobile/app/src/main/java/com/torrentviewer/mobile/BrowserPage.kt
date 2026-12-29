@@ -330,8 +330,13 @@ fun BrowserScreen(watch: Watch? = null) {
 
     // The incognito mask on the heading's line, at the far end (the owner's choice): a new incognito tab.
     if (tabsOpen) BottomSheet("Tabs", { tabsOpen = false }, trailing = {
-        Tap({ Browser.newTab(incognito = true); tabsOpen = false }, shape = CircleShape) {
-            Lc(L.drawable.lucide_ic_venetian_mask, Modifier.padding(8.dp), tint = Ink.text, size = 24.dp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Tap({ Browser.newTab(incognito = Browser.tab.incognito); tabsOpen = false }, shape = CircleShape) {
+                Lc(L.drawable.lucide_ic_plus, Modifier.padding(6.dp), tint = Ink.text, size = 30.dp)
+            }
+            Tap({ Browser.newTab(incognito = true); tabsOpen = false }, shape = CircleShape) {
+                Lc(L.drawable.lucide_ic_venetian_mask, Modifier.padding(8.dp), tint = Ink.text, size = 24.dp)
+            }
         }
     }) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
@@ -351,20 +356,16 @@ fun BrowserScreen(watch: Watch? = null) {
                     }
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            // In incognito, a new tab is incognito too (the owner's choice); a normal tab is one tap away in the list.
-            val privateTab = Browser.tab.incognito
-            Button(if (privateTab) "New Incognito Tab" else "New Tab", { Browser.newTab(incognito = privateTab); tabsOpen = false }, Modifier.fillMaxWidth(), icon = if (privateTab) L.drawable.lucide_ic_venetian_mask else L.drawable.lucide_ic_plus)
+
         }
     }
 
     if (picking) BottomSheet("Downloads", { picking = false }) {
-        val liveDls by Downloads.live.collectAsState()
-        val finishedDls by Downloads.finished.collectAsState()
+        val allLiveDls by Downloads.live.collectAsState()
+        val liveDls = remember(allLiveDls) { allLiveDls.filter { !it.job.sourcePage.isNullOrBlank() } }
         val foundList = Browser.found.toList()
-        val recentFinished = remember(finishedDls) { finishedDls.sortedByDescending { it.at }.take(20) }
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
-            if (foundList.isEmpty() && liveDls.isEmpty() && recentFinished.isEmpty()) {
+            if (foundList.isEmpty() && liveDls.isEmpty()) {
                 EmptyNote("Nothing downloading or loaded on this page yet.")
             }
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
@@ -455,33 +456,7 @@ fun BrowserScreen(watch: Watch? = null) {
                         }
                     }
                 }
-                if (recentFinished.isNotEmpty()) {
-                    Text("Finished", Modifier.padding(top = if (foundList.isNotEmpty() || liveDls.isNotEmpty()) 12.dp else 2.dp, bottom = 4.dp), style = Type.overline.copy(color = Ink.faint))
-                    recentFinished.forEach { f ->
-                        val iconRes = if (f.imdb != null) L.drawable.lucide_ic_film else downloadIconOf(f.file.name, f.label)
-                        val canPlay = canPlayFinished(f)
-                        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                                Lc(iconRes, tint = Ink.accent, size = if (iconRes == R.drawable.ic_android_apk) 28.dp else 22.dp)
-                            }
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(f.label, style = Type.label.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${com.torrentviewer.core.bytes(f.size)}  ·  ${com.torrentviewer.core.ago(f.at)}", style = Type.meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            Tap({ picking = false; playFinished(f) }, Modifier.size(36.dp), CircleShape) {
-                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Lc(if (canPlay) L.drawable.lucide_ic_play else R.drawable.ic_arrow_up_right, tint = Ink.text, size = if (canPlay) 19.dp else 26.dp)
-                                }
-                            }
-                            Tap({ finishedOptions = f }, Modifier.size(36.dp), CircleShape) {
-                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Lc(L.drawable.lucide_ic_ellipsis_vertical, tint = Ink.muted, size = 19.dp)
-                                }
-                            }
-                        }
-                    }
-                }
+
             }
             if (Browser.tab.blocked > 0) Text("${Browser.tab.blocked} ads and trackers blocked on this page", Modifier.padding(top = 8.dp), style = Type.meta.copy(color = Ink.faint))
         }

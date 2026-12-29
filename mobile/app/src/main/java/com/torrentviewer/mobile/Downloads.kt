@@ -794,12 +794,27 @@ object Downloads {
         scope.launch(Dispatchers.IO) { runCatching { purgeBin() } }
         loadMemory()
         val queue = readQueue().map { job ->
-            if (job.link && job.lastDone == 0L) {
-                val recovered = runCatching {
+            if (job.link) {
+                runCatching {
                     val dir = linkWork(job.uri)
-                    if (dir.isDirectory) dir.walkTopDown().filter { it.isFile && !it.name.endsWith(".meta") && !it.name.endsWith(".json") }.sumOf { it.length() } else 0L
-                }.getOrDefault(0L)
-                if (recovered > 0L) job.copy(lastDone = recovered) else job
+                    val partsFile = File(dir, "parts.json")
+                    if (partsFile.isFile) {
+                        // Multi-connection downloads pre-allocate data.part with setLength(total),
+                        // so parts.json is the ONLY accurate source of real downloaded bytes.
+                        val o = JSONObject(partsFile.readText())
+                        val total = o.optLong("total").coerceAtLeast(0L)
+                        val doneArr = o.optJSONArray("done")
+                        val realDone = if (doneArr != null) {
+                            (0 until doneArr.length()).sumOf { doneArr.optLong(it).coerceAtLeast(0L) }
+                        } else 0L
+                        val clampedDone = if (total > 0L) realDone.coerceIn(0L, total) else realDone
+                        job.copy(lastDone = clampedDone, lastTotal = if (total > 0L) total else job.lastTotal)
+                    } else if (job.lastTotal > 0L && job.lastDone >= job.lastTotal) {
+                        // Repair inflated pre-allocated sizes saved before parts.json parsing was added.
+                        val single = File(dir, "data.part").takeIf { it.isFile }?.length() ?: 0L
+                        job.copy(lastDone = single.coerceIn(0L, job.lastTotal - 1L))
+                    } else job
+                }.getOrDefault(job)
             } else job
         }
         _live.value = queue.map { LiveDownload(it, if (it.paused) DlState.PAUSED else DlState.RESOLVING) }

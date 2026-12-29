@@ -301,7 +301,7 @@ fun ThemeSwitch() {
     Tap(
         {
             val s = SettingsStore.value.value
-            SettingsStore.save(s.copy(themeMode = if (Ink.isDark) "light" else "dark"))
+            SettingsStore.save(s.copy(themeMode = if (Ink.isDark) "light" else SettingsStore.darkMode()))
         },
         shape = CircleShape,
     ) { pressed ->

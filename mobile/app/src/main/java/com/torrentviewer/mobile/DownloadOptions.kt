@@ -374,28 +374,44 @@ fun AddLinkSheet(onDismiss: () -> Unit) {
         return
     }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    val submitLink = {
+        val l = link.trim()
+        when {
+            l.startsWith("magnet:", true) -> {
+                val dn = runCatching {
+                    android.net.Uri.parse(l).getQueryParameter("dn")?.replace('+', ' ')?.trim()
+                }.getOrNull()?.takeIf { it.isNotBlank() }
+                Downloads.add(DownloadJob(uri = l, title = dn ?: "Torrent", titleName = null))
+                android.widget.Toast.makeText(context, "Downloading — see Downloads", android.widget.Toast.LENGTH_SHORT).show()
+                onDismiss()
+            }
+            l.startsWith("http", true) -> next = l
+            else -> android.widget.Toast.makeText(context, "That isn't a link", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
     BottomSheet("Add a link", onDismiss) {
-        androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-            Field(link, { link = it }, "https://… or magnet:…", Modifier.fillMaxWidth(), focus = focus, height = 48.dp, onSubmit = { if (link.isNotBlank()) next = link.trim() })
-            androidx.compose.foundation.layout.Row(Modifier.padding(top = 12.dp).fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
-                Button("Paste", {
-                    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()?.let { link = it }
-                }, Modifier.weight(1f), icon = L.drawable.lucide_ic_clipboard_paste, compact = true)
-                Button("Next", {
-                    val l = link.trim()
-                    when {
-                        l.startsWith("magnet:", true) -> {
-                            val dn = runCatching {
-                                android.net.Uri.parse(l).getQueryParameter("dn")?.replace('+', ' ')?.trim()
-                            }.getOrNull()?.takeIf { it.isNotBlank() }
-                            Downloads.add(DownloadJob(uri = l, title = dn ?: "Torrent", titleName = null))
-                            android.widget.Toast.makeText(context, "Downloading — see Downloads", android.widget.Toast.LENGTH_SHORT).show()
-                            onDismiss()
-                        }
-                        l.startsWith("http", true) -> next = l
-                        else -> android.widget.Toast.makeText(context, "That isn't a link", android.widget.Toast.LENGTH_SHORT).show()
-                    }
-                }, Modifier.weight(1f), icon = L.drawable.lucide_ic_arrow_right, compact = true)
+        androidx.compose.foundation.layout.Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+        ) {
+            Field(
+                link,
+                { link = it },
+                "Long-tap to paste copied link…",
+                Modifier.weight(1f),
+                focus = focus,
+                height = 48.dp,
+                onSubmit = { if (link.isNotBlank()) submitLink() },
+            )
+            Tap(submitLink, Modifier.size(48.dp), androidx.compose.foundation.shape.CircleShape) {
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                    Lc(
+                        L.drawable.lucide_ic_arrow_up_right,
+                        tint = if (link.isNotBlank()) Ink.accent else Ink.muted,
+                        size = 32.dp,
+                    )
+                }
             }
         }
     }

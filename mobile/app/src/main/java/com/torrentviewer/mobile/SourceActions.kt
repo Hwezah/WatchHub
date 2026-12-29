@@ -452,7 +452,7 @@ fun DownloadChoice(
                 L.drawable.lucide_ic_external_link, "External Downloader",
                 "$externalNote · hold for more", onLongClick = { choosing = true },
             ) { onExternal(Downloader.Default) }
-            disclaimer?.let { PathText(it, Modifier.padding(top = 12.dp), style = Type.meta.copy(color = Ink.download, fontWeight = FontWeight.Medium)) }
+            disclaimer?.let { PathText(it, Modifier.fillMaxWidth().padding(top = 12.dp), style = Type.meta.copy(color = Ink.download, fontWeight = FontWeight.Medium), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
         }
     }
 }
@@ -466,8 +466,8 @@ private fun ChoiceTile(icon: Int, title: String, excerpt: String, tint: androidx
         ) {
             Lc(icon, tint = tint, size = 22.dp)
             Column(Modifier.padding(start = 12.dp)) {
-                Text(title, style = Type.body.copy(fontWeight = FontWeight.SemiBold))
-                Text(excerpt, Modifier.padding(top = 3.dp), style = Type.meta.copy(color = Ink.faint, fontSize = 12.sp))
+                Text(title, style = Type.body.copy(fontWeight = FontWeight.SemiBold, lineHeight = 18.sp))
+                Text(excerpt, style = Type.meta.copy(color = Ink.faint, fontSize = 12.sp, lineHeight = 15.sp))
             }
         }
     }
