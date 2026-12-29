@@ -109,13 +109,24 @@ object CsStreams {
         val lock = Any()
         var fromAddons = emptyList<Hit>()
         var fromPlugins = emptyList<Hit>()
-        // One row per link: a plugin and an addon can both find the same file (a list can't hold two rows with one id).
-        fun now() = synchronized(lock) { (fromPlugins + fromAddons).distinctBy { it.id } }
+        var fromNuvio = emptyList<Hit>()
+        // One row per link: a plugin, Nuvio scraper and addon can all find the same file.
+        fun now() = synchronized(lock) { (fromNuvio + fromPlugins + fromAddons).distinctBy { it.id } }
         val plugins = async { find(title, ep, providerMs) { list -> synchronized(lock) { fromPlugins = list }; onHits(now()) } }
+        val nuvio = async {
+            runCatching {
+                com.torrentviewer.mobile.nuvio.NuvioPlugins.find(title, ep) { list ->
+                    synchronized(lock) { fromNuvio = list }
+                    onHits(now())
+                }
+            }.getOrDefault(emptyList())
+        }
         val got = addons { list -> synchronized(lock) { fromAddons = list }; onHits(now()) }
         synchronized(lock) { fromAddons = got }
         val mine = plugins.await()
         synchronized(lock) { fromPlugins = mine }
+        val nGot = nuvio.await()
+        synchronized(lock) { fromNuvio = nGot }
         now()
     }
 

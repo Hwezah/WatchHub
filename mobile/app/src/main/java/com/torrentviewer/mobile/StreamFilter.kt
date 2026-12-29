@@ -60,7 +60,8 @@ const val ALL_SOURCES = "All sources"
  */
 fun streamSourceNames(): List<String> =
     Addons.list.value.filter { a -> a.on && a.resources.any { it.name == "stream" } }.map { it.name } +
-        com.torrentviewer.mobile.cs.CsPlugins.providers().map { it.name }
+        com.torrentviewer.mobile.cs.CsPlugins.providers().map { it.name } +
+        com.torrentviewer.mobile.nuvio.NuvioPlugins.scraperNames()
 
 /**
  * Put the viewer's pick where a search will see it ([StreamOnly]), after checking it against the sources installed
@@ -136,7 +137,8 @@ fun SourceFilterPill(modifier: Modifier = Modifier, onClick: () -> Unit) {
 fun StreamSourceSheet(onDismiss: () -> Unit, onPicked: () -> Unit) {
     val settings by SettingsStore.value.collectAsState()
     val addons by Addons.list.collectAsState()
-    val names = remember(addons, com.torrentviewer.mobile.cs.CsPlugins.providers().size) { streamSourceNames() }
+    val nuvioRepos by com.torrentviewer.mobile.nuvio.NuvioPlugins.repos.collectAsState()
+    val names = remember(addons, com.torrentviewer.mobile.cs.CsPlugins.providers().size, nuvioRepos) { streamSourceNames() }
     val picked = usedSources(names, settings.streamSource)
     val scope = rememberCoroutineScope()
     var showAdd by remember { mutableStateOf(false) }
@@ -168,8 +170,16 @@ fun StreamSourceSheet(onDismiss: () -> Unit, onPicked: () -> Unit) {
             val isStremio = raw.startsWith("stremio://", ignoreCase = true) || raw.contains("manifest.json", ignoreCase = true)
             val result = if (isStremio) {
                 runCatching { "Added ${Addons.add(raw).name}" }
+                    .recoverCatching {
+                        val repo = com.torrentviewer.mobile.nuvio.NuvioPlugins.addRepo(raw)
+                        "Added ${repo.name} (${repo.scrapers.size} Nuvio plugins)"
+                    }
             } else {
                 runCatching { "Added ${com.torrentviewer.mobile.cs.CsPlugins.addRepo(raw).name} (CloudStream repo)" }
+                    .recoverCatching {
+                        val repo = com.torrentviewer.mobile.nuvio.NuvioPlugins.addRepo(raw)
+                        "Added ${repo.name} (${repo.scrapers.size} Nuvio plugins)"
+                    }
                     .recoverCatching { "Added ${Addons.add(raw).name}" }
             }
             result.onSuccess {

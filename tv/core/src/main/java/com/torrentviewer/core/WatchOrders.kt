@@ -161,6 +161,24 @@ object Tmdb {
 
     /** This run's answers: a film's page is often opened twice, going back and forth. */
     private val titles = java.util.concurrent.ConcurrentHashMap<String, TmdbTitle>()
+    private val idCache = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    /** Numeric TMDB id for an IMDb id (cached in memory); null when no TMDB key or not found. */
+    suspend fun idOf(imdb: String, isSeries: Boolean): Int? {
+        if (key.isEmpty()) return null
+        val cacheKey = "$imdb|$isSeries"
+        idCache[cacheKey]?.let { return it }
+        return withContext(Dispatchers.Default) {
+            runCatching {
+                val found = JSONObject(get("/find/$imdb?external_source=imdb_id"))
+                fun first(list: String) = found.optJSONArray(list)?.optJSONObject(0)?.optInt("id")?.takeIf { it > 0 }
+                val id = if (isSeries) first("tv_results") ?: first("movie_results")
+                    else first("movie_results") ?: first("tv_results")
+                if (id != null) idCache[cacheKey] = id
+                id
+            }.getOrNull()
+        }
+    }
 
     /** A title's rating, cast and recommendations; null with no key, when TMDB doesn't know it, or can't be reached. */
     suspend fun title(imdb: String, kind: String): TmdbTitle? {

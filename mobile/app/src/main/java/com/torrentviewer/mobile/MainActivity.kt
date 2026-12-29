@@ -59,6 +59,7 @@ object Services {
         Downloads.init(context)
         // CloudStream plugins: loaded in the background, so they're ready by the time a title opens.
         com.torrentviewer.mobile.cs.CsPlugins.init(context)
+        com.torrentviewer.mobile.nuvio.NuvioPlugins.init(context)
         // Imported Fusion badge packs (app-wide, like the plugins): read off the main thread so a big pack's JSON
         // doesn't stall launch, then matched on source rows in place of the built-in quality chips.
         AppScope.launch(Dispatchers.IO) { runCatching { com.torrentviewer.core.FusionStore.load() } }
