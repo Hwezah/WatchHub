@@ -601,7 +601,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
      */
     fun playLine(hits: List<Hit>): List<Hit> {
         val direct = downloadPrefs().source != "Torrent"
-        return com.torrentviewer.core.MirrorHealth.sortByHealth(com.torrentviewer.core.streamOrder(hits.filter { !it.external && !deadTorrent(it) && !placeholderStream(it) && (!direct || it.direct) }, streamAim())).take(12)
+        return com.torrentviewer.core.MirrorHealth.sortByHealth(com.torrentviewer.core.streamOrder(allowedHits(hits).filter { com.torrentviewer.core.StreamOnly.allows(it.addon) && !it.external && !deadTorrent(it) && !placeholderStream(it) && (!direct || it.direct) }, streamAim())).take(12)
     }
 
     /** The "nothing to play" note, but when the default direct-only line emptied over torrents, points at the sources list. */
@@ -720,6 +720,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
     var seasonInfoOpen by remember(title.imdb) { mutableStateOf(false) }
 
     fun preloadSeason(sNum: Int, fromEp: Int? = null, maxCount: Int? = null, silent: Boolean = false) {
+        applyStreamSource()
         val aim = streamAim()
         val aimCapH = Downloads.maxDataSaverHeight()
             ?: Regex("(?i)(2160|1440|1080|720|480|360|240)p").find(aim)?.groupValues?.getOrNull(1)?.toIntOrNull()
@@ -1040,6 +1041,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
 
                 // Use fresh in-memory SeasonPrefetchCache (15 min TTL) when available for instant playback;
                 // otherwise fetch live streams as usual.
+                applyStreamSource()
                 val cachedHits = SeasonPrefetchCache.get(title.imdb, ep.id)
                 var pickedLine = if (cachedHits.isNotEmpty()) playLine(cachedHits) else emptyList()
                 var directQueue = if (cachedHits.isNotEmpty()) allDirectsFrom(cachedHits) else emptyList()
@@ -1099,10 +1101,8 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                     // Start silent next-2-episode prefetch only AFTER the current episode is launched,
                     // giving the active episode 100% of bandwidth/slots for its first frame.
                     scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                        kotlinx.coroutines.delay(1_500L)
-                        if (myToken == inlinePlayToken) {
-                            preloadSeason(ep.season, fromEp = ep.episode + 1, maxCount = 2, silent = true)
-                        }
+                        kotlinx.coroutines.delay(800L)
+                        preloadSeason(ep.season, fromEp = ep.episode + 1, maxCount = 2, silent = true)
                     }
                     // Background upgrade as remaining addons finish (works inline even after mirror rotation,
                     // and also upgrades the fullscreen Player if the user already expanded).
