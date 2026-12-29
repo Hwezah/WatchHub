@@ -261,41 +261,42 @@ fun StreamSourceSheet(onDismiss: () -> Unit, onPicked: () -> Unit) {
                 }
             }
             if (showAdd) {
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Field(
-                        link,
-                        { link = it.trim() },
-                        "https://…/manifest.json or repo .json",
-                        Modifier.weight(1f),
-                        leading = L.drawable.lucide_ic_link,
-                        onSubmit = ::submitAdd,
-                        focus = focus,
-                        height = 48.dp,
-                        trailing = {
-                            if (link.isNotEmpty() && !adding) Tap({ link = "" }, shape = CircleShape) {
-                                Lc(L.drawable.lucide_ic_x, Modifier.padding(4.dp), tint = Ink.muted, size = 20.dp)
+                Field(
+                    link,
+                    { link = it.trim() },
+                    "https://…/manifest.json or repo .json",
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 8.dp),
+                    leading = L.drawable.lucide_ic_link,
+                    onSubmit = ::submitAdd,
+                    focus = focus,
+                    height = 48.dp,
+                    trailing = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (link.isNotEmpty() && !adding) {
+                                Tap({ link = "" }, shape = CircleShape) {
+                                    Lc(L.drawable.lucide_ic_x, Modifier.padding(4.dp), tint = Ink.muted, size = 18.dp)
+                                }
                             }
-                        },
-                    )
-                    Tap(
-                        { if (!adding) submitAdd() },
-                        Modifier.size(38.dp),
-                        CircleShape,
-                    ) {
-                        Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
-                            if (adding) Spinner(size = 24.dp)
-                            else Lc(
-                                L.drawable.lucide_ic_plus,
-                                tint = if (link.isNotBlank()) Ink.accent else Ink.muted,
-                                size = 30.dp,
-                            )
+                            Tap(
+                                { if (!adding) submitAdd() },
+                                Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(Ink.accent),
+                                RoundedCornerShape(8.dp),
+                            ) {
+                                Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+                                    if (adding) Spinner(size = 18.dp)
+                                    else Lc(
+                                        L.drawable.lucide_ic_plus,
+                                        tint = Ink.bg,
+                                        size = 18.dp,
+                                    )
+                                }
+                            }
                         }
-                    }
-                }
+                    },
+                )
             }
             addNote?.let { msg ->
                 Text(

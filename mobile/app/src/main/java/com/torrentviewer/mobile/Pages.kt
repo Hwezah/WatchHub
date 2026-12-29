@@ -2099,7 +2099,6 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
                 "from your library.",
         ) { set(settings.copy(hideResume = !it)) }
         val addons by Addons.list.collectAsState()
-    val nuvioRepos by com.torrentviewer.mobile.nuvio.NuvioPlugins.repos.collectAsState()
         val withRows = addons.filter { a -> a.on && a.catalogs.any { !it.required && it.showInHome } }
         Section(
             "Addon catalogues on Home",
@@ -2658,6 +2657,7 @@ fun StremioSection(me: Profile, onLater: (() -> Unit)? = null) {
 @Composable
 fun AddonsScreen(watch: Watch, onBack: (() -> Unit)? = null) {
     val addons by Addons.list.collectAsState()
+    val nuvioRepos by com.torrentviewer.mobile.nuvio.NuvioPlugins.repos.collectAsState()
     var link by rememberSaveable { mutableStateOf("") }
     var adding by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
