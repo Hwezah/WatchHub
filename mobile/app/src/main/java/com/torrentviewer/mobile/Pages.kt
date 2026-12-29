@@ -2730,25 +2730,27 @@ fun AddonsScreen(watch: Watch, onBack: (() -> Unit)? = null) {
         var type by rememberSaveable { mutableStateOf<String?>(null) }
         Row(
             Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 18.dp),
-            horizontalArrangement = Arrangement.spacedBy(24.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             listOf("Addons" to false, "Plugins" to true).forEach { (label, isNuvio) ->
                 val active = showNuvio == isNuvio
-                Column(
-                    Modifier
-                        .width(IntrinsicSize.Max)
-                        .clickable { showNuvio = isNuvio },
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                Row(
+                    Modifier.clickable { showNuvio = isNuvio },
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        modifier = Modifier.padding(vertical = 4.dp),
+                    if (active) {
+                        Lc(
+                            L.drawable.lucide_ic_asterisk,
+                            Modifier.offset(x = 3.dp),
+                            tint = Ink.accent,
+                            size = 25.dp,
+                        )
+                    }
+                    Column(
+                        Modifier.width(IntrinsicSize.Max),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        if (active) {
-                            Lc(L.drawable.lucide_ic_asterisk, tint = Ink.accent, size = 18.dp)
-                        }
                         Text(
                             label,
                             style = Type.title.copy(
@@ -2756,13 +2758,13 @@ fun AddonsScreen(watch: Watch, onBack: (() -> Unit)? = null) {
                                 color = if (active) Ink.accent else Ink.faint,
                             ),
                         )
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(1.5.dp)
+                                .background(if (active) Ink.accent else Ink.faint.copy(alpha = 0.35f)),
+                        )
                     }
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(if (active) 2.dp else 1.5.dp)
-                            .background(if (active) Ink.accent else Ink.faint.copy(alpha = 0.35f)),
-                    )
                 }
             }
         }

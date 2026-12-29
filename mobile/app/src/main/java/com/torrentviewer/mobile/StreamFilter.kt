@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -272,28 +273,19 @@ fun StreamSourceSheet(onDismiss: () -> Unit, onPicked: () -> Unit) {
                     focus = focus,
                     height = 48.dp,
                     trailing = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        Spacer(Modifier.width(14.dp))
+                        Tap(
+                            { if (!adding) submitAdd() },
+                            Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(Ink.accent),
+                            RoundedCornerShape(8.dp),
                         ) {
-                            if (link.isNotEmpty() && !adding) {
-                                Tap({ link = "" }, shape = CircleShape) {
-                                    Lc(L.drawable.lucide_ic_x, Modifier.padding(4.dp), tint = Ink.muted, size = 18.dp)
-                                }
-                            }
-                            Tap(
-                                { if (!adding) submitAdd() },
-                                Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(Ink.accent),
-                                RoundedCornerShape(8.dp),
-                            ) {
-                                Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
-                                    if (adding) Spinner(size = 18.dp)
-                                    else Lc(
-                                        L.drawable.lucide_ic_plus,
-                                        tint = Ink.text,
-                                        size = 18.dp,
-                                    )
-                                }
+                            Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+                                if (adding) Spinner(size = 18.dp)
+                                else Lc(
+                                    L.drawable.lucide_ic_plus,
+                                    tint = Ink.text,
+                                    size = 18.dp,
+                                )
                             }
                         }
                     },
@@ -302,8 +294,9 @@ fun StreamSourceSheet(onDismiss: () -> Unit, onPicked: () -> Unit) {
             addNote?.let { msg ->
                 Text(
                     msg,
-                    Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
                     style = Type.meta.copy(color = if (addOk) Ink.download else Ink.muted, fontSize = 12.sp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
             }
         }
