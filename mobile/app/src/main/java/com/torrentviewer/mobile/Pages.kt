@@ -2729,8 +2729,8 @@ fun AddonsScreen(watch: Watch, onBack: (() -> Unit)? = null) {
         var query by rememberSaveable { mutableStateOf("") }
         var type by rememberSaveable { mutableStateOf<String?>(null) }
         Row(
-            Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 18.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+            Modifier.fillMaxWidth().padding(horizontal = 44.dp).padding(top = 6.dp, bottom = 18.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             listOf("Addons" to false, "Plugins" to true).forEach { (label, isNuvio) ->
@@ -2739,14 +2739,12 @@ fun AddonsScreen(watch: Watch, onBack: (() -> Unit)? = null) {
                     Modifier.clickable { showNuvio = isNuvio },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (active) {
-                        Lc(
-                            L.drawable.lucide_ic_asterisk,
-                            Modifier.offset(x = 3.dp),
-                            tint = Ink.accent,
-                            size = 25.dp,
-                        )
-                    }
+                    Lc(
+                        L.drawable.lucide_ic_asterisk,
+                        Modifier.offset(x = 3.dp),
+                        tint = if (active) Ink.accent else Ink.faint,
+                        size = 25.dp,
+                    )
                     Column(
                         Modifier.width(IntrinsicSize.Max),
                         horizontalAlignment = Alignment.CenterHorizontally,
