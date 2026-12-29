@@ -120,9 +120,9 @@ private val SHELVES = listOf(
     Shelf("Crime Series", "tv", "Crime"),
 )
 
-/** How many titles the hero swipes through (the owner's choice: a fuller pool). */
-private const val HEROES = 50
-private const val HERO_CACHE_MS = 14L * 24 * 60 * 60 * 1000
+/** How many trending new movies the hero caches and reshuffles weekly. */
+private const val HEROES = 200
+private const val HERO_CACHE_MS = 7L * 24 * 60 * 60 * 1000
 
 /**
  * How long a title's picture waits for its full entry's art before showing the row's: the full entry's is usually
@@ -269,8 +269,8 @@ fun HomeScreen(state: HomeState, watch: Watch, who: Profile, onOpen: (Title) -> 
         val heading = if (settings.genres.isEmpty()) "Top $word on IMDb" else "Top IMDb $word in your genres"
         Triple(kind, heading, com.torrentviewer.core.mixTop(parts.map { state.loaded[it.key].orEmpty() }, CHART_SIZE))
     }
-    // Persistent 50-item hero cache refreshed every 2 weeks so the hero stays varied and instant on launch.
-    val heroKey = if (kids.on) "home-hero-kids-v1" else "home-hero-v1:${who.id}"
+    // Persistent 200-movie trending hero cache reshuffled every week so the hero stays fresh and instant on launch.
+    val heroKey = if (kids.on) "home-hero-kids-movies-v2" else "home-hero-movies-v2:${who.id}"
     LaunchedEffect(heroKey) {
         val loaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             HeroCache.get(heroKey, HERO_CACHE_MS)
@@ -285,15 +285,23 @@ fun HomeScreen(state: HomeState, watch: Watch, who: Profile, onOpen: (Title) -> 
         }
         state.heroCacheChecked = true
     }
-    // The hero's pool: what's suggested, each chosen genre, the charts, then every other row (the addons' lists, the
-    // built-in ones) — one title from each in turn, so no one list fills it and there's plenty to swipe through.
-    val freshHeroes = com.torrentviewer.core.interleave(
-        listOf(picks.map { it.title }) + chosen.map { state.loaded[it.key].orEmpty() } + charts.map { it.third } +
-            shelves.filter { it !in chosen }.map { state.loaded[it.key].orEmpty() },
-    ).filter { it.imdb !in watched }.take(HEROES)
+    // Trending new movies only: pull movie shelves & movie charts, prioritize recent releases, shuffle up to 200.
+    val thisYear = remember { java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) }
+    val moviePool = com.torrentviewer.core.interleave(
+        listOf(picks.map { it.title }) +
+            charts.filter { it.first == "movie" }.map { it.third } +
+            chosen.filter { !it.kind.equals("tv", true) }.map { state.loaded[it.key].orEmpty() } +
+            shelves.filter { it !in chosen && !it.kind.equals("tv", true) }.map { state.loaded[it.key].orEmpty() },
+    ).filter { it.imdb !in watched && !it.isSeries && it.kind.equals("movie", ignoreCase = true) }
+        .distinctBy { it.imdb }
+    val newMovies = moviePool.filter { t ->
+        val y = t.year?.take(4)?.toIntOrNull()
+        y != null && y >= thisYear - 1
+    }
+    val freshHeroes = (if (newMovies.size >= 25) newMovies else moviePool).take(HEROES)
     LaunchedEffect(freshHeroes.size, state.heroCacheChecked, state.heroCacheExpired, heroKey) {
         if (state.heroCacheChecked && state.heroCacheKey == heroKey && state.heroCacheExpired && freshHeroes.size >= 25) {
-            val snapshot = freshHeroes
+            val snapshot = freshHeroes.shuffled()
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 HeroCache.put(heroKey, snapshot)
             }
@@ -302,7 +310,7 @@ fun HomeScreen(state: HomeState, watch: Watch, who: Profile, onOpen: (Title) -> 
         }
     }
     val heroes = if (state.heroCacheKey == heroKey && state.cachedHeroes.isNotEmpty()) {
-        state.cachedHeroes.filter { it.imdb !in watched }.ifEmpty { freshHeroes }
+        state.cachedHeroes.filter { it.imdb !in watched && !it.isSeries }.ifEmpty { freshHeroes }
     } else freshHeroes
     // The carousel (opt-in, Settings → Appearance): a sliding or stacked deck of titles with franchise journeys seeded
     // among them. Off (""), a single still billboard of the top pick. Franchises only on the built-in Home, never for kids.

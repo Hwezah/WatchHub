@@ -568,7 +568,7 @@ fun BatchSheet(title: Title, seasons: List<Int>, say: (String) -> Unit, onDismis
             val allRes = (settingsRes + filter.qualities).distinct()
                 .sortedByDescending { com.torrentviewer.core.resolutionOf(it) ?: 0 }
             if (allRes.isNotEmpty()) {
-                Text("Resolution", Modifier.padding(top = 8.dp, bottom = 6.dp), style = Type.overline.copy(color = Ink.faint))
+                Text("Resolution", Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp), style = Type.label.copy(color = Ink.faint), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 val chosenRes = filter.qualities.firstOrNull()
                 val values = listOf<String?>(null) + allRes
                 BarChoices(listOf("Any") + allRes.map { q -> "$q · ${foundMap[q] ?: 0}" }, values.indexOf(chosenRes).takeIf { it >= 0 }) { i ->

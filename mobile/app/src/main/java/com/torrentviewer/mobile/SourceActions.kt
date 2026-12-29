@@ -436,7 +436,7 @@ fun DownloadChoice(
                 }
             }
             if (scopes.size > 1) {
-                Text("How much", Modifier.padding(bottom = 2.dp), style = Type.overline.copy(color = Ink.faint))
+                Text("Batch Group", Modifier.fillMaxWidth().padding(bottom = 4.dp), style = Type.label.copy(color = Ink.faint), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 BarChoices(scopes, scopeAt, Modifier.padding(bottom = 12.dp), alwaysSpread = true) { onScope(it) }
             }
             // What comes next first, then this sheet closes. The other way round, a caller that lives inside the

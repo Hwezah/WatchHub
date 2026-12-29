@@ -51,7 +51,9 @@ data class NuvioRepo(
     val name: String,
     val version: String,
     val scrapers: List<NuvioScraper>,
-)
+) {
+    val on: Boolean get() = scrapers.any { it.enabled }
+}
 
 /**
  * Lightweight runtime for Nuvio local plugin repositories (manifest.json + JS provider modules).
@@ -188,6 +190,14 @@ object NuvioPlugins {
         _repos.value = updated
         save()
         repo
+    }
+
+    fun toggleRepo(url: String, enabled: Boolean) {
+        _repos.value = _repos.value.map { repo ->
+            if (repo.url == url) repo.copy(scrapers = repo.scrapers.map { it.copy(enabled = enabled) })
+            else repo
+        }
+        ioScope.launch { save() }
     }
 
     fun removeRepo(url: String) {

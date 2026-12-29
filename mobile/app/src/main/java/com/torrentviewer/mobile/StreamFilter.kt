@@ -290,7 +290,7 @@ fun StreamSourceSheet(onDismiss: () -> Unit, onPicked: () -> Unit) {
                                     if (adding) Spinner(size = 18.dp)
                                     else Lc(
                                         L.drawable.lucide_ic_plus,
-                                        tint = Ink.bg,
+                                        tint = Ink.text,
                                         size = 18.dp,
                                     )
                                 }

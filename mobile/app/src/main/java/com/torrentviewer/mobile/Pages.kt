@@ -31,6 +31,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -688,6 +689,7 @@ fun SearchScreen(watch: Watch, onOpen: (Title) -> Unit) {
                                         .height(44.dp)
                                         .padding(horizontal = 14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
                                 ) {
                                     Lc(L.drawable.lucide_ic_history, tint = Ink.muted, size = 16.dp)
                                     Spacer(Modifier.width(6.dp))
@@ -707,24 +709,42 @@ fun SearchScreen(watch: Watch, onOpen: (Title) -> Unit) {
                     val vGap = 8.dp.roundToPx()
                     val maxW = constraints.maxWidth
                     val itemConstraints = constraints.copy(minWidth = 0, maxWidth = maxW)
-                    val placeables = measurables.map { it.measure(itemConstraints) }
-                    val remaining = placeables.toMutableList()
-                    val rows = mutableListOf<MutableList<androidx.compose.ui.layout.Placeable>>()
+                    val measured = measurables.mapIndexed { i, m -> Triple(m, m.maxIntrinsicWidth(44.dp.roundToPx()).coerceAtMost(180.dp.roundToPx()), i) }
+                    val remaining = measured.toMutableList()
+                    val rowSpecs = mutableListOf<List<Pair<androidx.compose.ui.layout.Measurable, Int>>>()
                     while (remaining.isNotEmpty()) {
-                        val cur = mutableListOf(remaining.removeAt(0))
-                        var curW = cur[0].width
+                        val first = remaining.removeAt(0)
+                        val cur = mutableListOf(first)
+                        var curW = first.second
                         var idx = 0
                         while (idx < remaining.size) {
-                            val pl = remaining[idx]
-                            if (curW + hGap + pl.width <= maxW) {
-                                cur.add(pl)
-                                curW += hGap + pl.width
+                            val cand = remaining[idx]
+                            if (curW + hGap + cand.second <= maxW) {
+                                cur.add(cand)
+                                curW += hGap + cand.second
                                 remaining.removeAt(idx)
                             } else {
                                 idx++
                             }
                         }
-                        rows.add(cur)
+                        if (cur.size == 1) {
+                            // Stretch a lone chip to fill nicely when there's room, keeping crisp full pill look.
+                            rowSpecs.add(listOf(cur[0].first to cur[0].second))
+                        } else {
+                            val gaps = hGap * (cur.size - 1)
+                            val extra = (maxW - gaps - cur.sumOf { it.second }).coerceAtLeast(0)
+                            val share = extra / cur.size
+                            var rem = extra % cur.size
+                            rowSpecs.add(cur.map { (m, w) ->
+                                val add = share + if (rem > 0) { rem--; 1 } else 0
+                                m to (w + add)
+                            })
+                        }
+                    }
+                    val rows = rowSpecs.map { spec ->
+                        spec.map { (m, w) ->
+                            m.measure(itemConstraints.copy(minWidth = w, maxWidth = w))
+                        }
                     }
                     val totalH = rows.sumOf { row -> row.maxOfOrNull { it.height } ?: 0 } +
                         (rows.size - 1).coerceAtLeast(0) * vGap
@@ -732,50 +752,26 @@ fun SearchScreen(watch: Watch, onOpen: (Title) -> Unit) {
                         var y = 0
                         for (row in rows) {
                             val rowH = row.maxOfOrNull { it.height } ?: 0
-                            when (row.size) {
-                                1 -> {
-                                    val pl = row[0]
-                                    val x = ((maxW - pl.width) / 2).coerceAtLeast(0)
+                            if (row.size == 1) {
+                                val pl = row[0]
+                                val x = ((maxW - pl.width) / 2).coerceAtLeast(0)
+                                pl.placeRelativeWithLayer(x, y) {
+                                    shape = fullPillShape
+                                    clip = true
+                                }
+                            } else {
+                                var x = 0
+                                row.forEachIndexed { idx, pl ->
+                                    val pillShape = when (idx) {
+                                        0 -> leftEdgeShape
+                                        row.lastIndex -> rightEdgeShape
+                                        else -> fullPillShape
+                                    }
                                     pl.placeRelativeWithLayer(x, y) {
-                                        shape = fullPillShape
+                                        shape = pillShape
                                         clip = true
                                     }
-                                }
-                                2 -> {
-                                    val left = row[0]
-                                    val right = row[1]
-                                    left.placeRelativeWithLayer(0, y) {
-                                        shape = leftEdgeShape
-                                        clip = true
-                                    }
-                                    right.placeRelativeWithLayer((maxW - right.width).coerceAtLeast(0), y) {
-                                        shape = rightEdgeShape
-                                        clip = true
-                                    }
-                                }
-                                else -> {
-                                    val left = row.first()
-                                    val right = row.last()
-                                    val middles = row.subList(1, row.lastIndex)
-                                    left.placeRelativeWithLayer(0, y) {
-                                        shape = leftEdgeShape
-                                        clip = true
-                                    }
-                                    right.placeRelativeWithLayer((maxW - right.width).coerceAtLeast(0), y) {
-                                        shape = rightEdgeShape
-                                        clip = true
-                                    }
-                                    val innerStart = left.width + hGap
-                                    val innerEnd = maxW - right.width - hGap
-                                    val midTotalW = middles.sumOf { it.width } + hGap * (middles.size - 1)
-                                    var mx = (innerStart + (innerEnd - innerStart - midTotalW) / 2).coerceAtLeast(innerStart)
-                                    for (pl in middles) {
-                                        pl.placeRelativeWithLayer(mx, y) {
-                                            shape = fullPillShape
-                                            clip = true
-                                        }
-                                        mx += pl.width + hGap
-                                    }
+                                    x += pl.width + hGap
                                 }
                             }
                             y += rowH + vGap
@@ -2711,34 +2707,16 @@ fun AddonsScreen(watch: Watch, onBack: (() -> Unit)? = null) {
             "Streams, subtitles and extra catalogues come from addons — public ones, your debrid service's, or your own media server's. WatchHub comes with none.",
             Modifier.padding(bottom = 18.dp), style = Type.meta.copy(color = Ink.faint),
         )
-        Group("Add an addon") {
+        Group("Add an Addon/Plugin") {
             Column(Modifier.padding(bottom = 18.dp)) {
                 Field(link, { link = it.trim() }, "https://…/manifest.json", Modifier.fillMaxWidth(), onSubmit = ::add, leading = L.drawable.lucide_ic_link)
                 Button(if (adding) "Adding…" else "Add addon", ::add, Modifier.padding(top = 10.dp).fillMaxWidth(), icon = L.drawable.lucide_ic_plus, primary = true, tall = true)
                 Text(
                     "Or tap Install on an addon's site and pick WatchHub.",
-                    Modifier.padding(top = 10.dp), style = Type.meta.copy(color = Ink.faint, fontSize = 12.sp),
+                    Modifier.fillMaxWidth().padding(top = 10.dp),
+                    style = Type.meta.copy(color = Ink.faint, fontSize = 12.sp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
-            }
-        }
-        if (nuvioRepos.isNotEmpty()) {
-            Text("Nuvio plugins", Modifier.padding(start = 4.dp, top = 4.dp, bottom = 8.dp), style = Type.overline.copy(color = Ink.faint))
-            nuvioRepos.forEach { repo ->
-                Row(
-                    Modifier.padding(bottom = 10.dp).fillMaxWidth().clip(RoundedCornerShape(9.dp)).frosted(RoundedCornerShape(9.dp)).padding(CARD),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(repo.name, style = Type.title.copy(fontWeight = FontWeight.Bold, color = Ink.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("v${repo.version} · ${repo.scrapers.size} plugins", style = Type.meta.copy(color = Ink.faint))
-                    }
-                    Tap({
-                        com.torrentviewer.mobile.nuvio.NuvioPlugins.removeRepo(repo.url)
-                        watch.notes.tryEmit("Removed ${repo.name}")
-                    }, shape = CircleShape) {
-                        Lc(L.drawable.lucide_ic_trash_2, Modifier.padding(8.dp), tint = Ink.muted, size = 18.dp)
-                    }
-                }
             }
         }
         if (addons.isEmpty() && nuvioRepos.isEmpty()) {
@@ -2746,28 +2724,120 @@ fun AddonsScreen(watch: Watch, onBack: (() -> Unit)? = null) {
             EmptyNote("Add one to find streams for every film and episode. Without any, only links you paste in Search will play.")
             return@Column
         }
-        if (addons.isEmpty()) return@Column
-        // Stremio's list: a search over what is installed, and a pill per type they serve.
+        // Installed Addons vs Plugins text tabs with underlines and accent asterisk on active.
+        var showNuvio by rememberSaveable { mutableStateOf(false) }
         var query by rememberSaveable { mutableStateOf("") }
         var type by rememberSaveable { mutableStateOf<String?>(null) }
-        val types = addons.flatMap { a -> a.resources.flatMap { it.types } + a.catalogs.map { it.type } }.distinct()
+        Row(
+            Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 18.dp),
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            listOf("Addons" to false, "Plugins" to true).forEach { (label, isNuvio) ->
+                val active = showNuvio == isNuvio
+                Column(
+                    Modifier
+                        .width(IntrinsicSize.Max)
+                        .clickable { showNuvio = isNuvio },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.padding(vertical = 4.dp),
+                    ) {
+                        if (active) {
+                            Lc(L.drawable.lucide_ic_asterisk, tint = Ink.accent, size = 18.dp)
+                        }
+                        Text(
+                            label,
+                            style = Type.title.copy(
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (active) Ink.accent else Ink.faint,
+                            ),
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(if (active) 2.dp else 1.5.dp)
+                            .background(if (active) Ink.accent else Ink.faint.copy(alpha = 0.35f)),
+                    )
+                }
+            }
+        }
         Field(
-            query, { query = it }, "Search installed addons", Modifier.fillMaxWidth(), leading = L.drawable.lucide_ic_search,
-            // The same shape as the main Search field (both a fixed 50.dp pill): a clear-✕ so it reads as one input, not a shorter one.
+            query, { query = it },
+            if (showNuvio) "Search installed plugins" else "Search installed addons",
+            Modifier.fillMaxWidth(), leading = L.drawable.lucide_ic_search,
             trailing = { if (query.isNotEmpty()) Tap({ query = "" }, shape = CircleShape) { Lc(L.drawable.lucide_ic_x, Modifier.padding(4.dp), tint = Ink.muted, size = 24.dp) } },
         )
-        Row(Modifier.padding(top = 12.dp, bottom = 14.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Chip("All · ${addons.size}", type == null, onClick = { type = null })
-            types.forEach { t -> Chip(com.torrentviewer.core.typeLabel(t), type == t, onClick = { type = t }) }
-        }
-        val shown = addons.filter { a ->
-            (query.isBlank() || a.name.contains(query.trim(), ignoreCase = true)) &&
-                (type == null || a.resources.any { type in it.types } || a.catalogs.any { it.type == type })
-        }
-        if (shown.isEmpty()) EmptyNote("No installed addon matches.")
-        shown.forEach { a ->
-            val at = addons.indexOf(a)
-            AddonCard(a, first = at == 0, last = at == addons.lastIndex, onRemoved = { watch.notes.tryEmit("Uninstalled ${a.name}") })
+        if (!showNuvio) {
+            val types = addons.flatMap { a -> a.resources.flatMap { it.types } + a.catalogs.map { it.type } }.distinct()
+            Row(Modifier.padding(top = 12.dp, bottom = 14.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("All · ${addons.size}", type == null, onClick = { type = null })
+                types.forEach { t -> Chip(com.torrentviewer.core.typeLabel(t), type == t, onClick = { type = t }) }
+            }
+            val shown = addons.filter { a ->
+                (query.isBlank() || a.name.contains(query.trim(), ignoreCase = true)) &&
+                    (type == null || a.resources.any { type in it.types } || a.catalogs.any { it.type == type })
+            }
+            if (shown.isEmpty()) EmptyNote(if (addons.isEmpty()) "No addons installed yet." else "No installed addon matches.")
+            shown.forEach { a ->
+                val at = addons.indexOf(a)
+                AddonCard(a, first = at == 0, last = at == addons.lastIndex, onRemoved = { watch.notes.tryEmit("Uninstalled ${a.name}") })
+            }
+        } else {
+            Spacer(Modifier.height(14.dp))
+            val matchingRepos = nuvioRepos.filter { r ->
+                query.isBlank() || r.name.contains(query.trim(), ignoreCase = true)
+            }
+            if (matchingRepos.isEmpty()) EmptyNote(if (nuvioRepos.isEmpty()) "No plugins installed yet." else "No installed plugin matches.")
+            matchingRepos.forEach { repo ->
+                val count = repo.scrapers.size
+                val host = runCatching { java.net.URI(repo.url).host.orEmpty() }.getOrDefault(repo.url)
+                Column(
+                    Modifier.padding(bottom = 12.dp).fillMaxWidth().clip(RoundedCornerShape(9.dp)).frosted(RoundedCornerShape(9.dp)).padding(CARD),
+                ) {
+                    Row(verticalAlignment = Alignment.Top) {
+                        Box(Modifier.size(52.dp).clip(RoundedCornerShape(6.dp)).background(Ink.text.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {
+                            Lc(L.drawable.lucide_ic_puzzle, tint = Ink.muted, size = 24.dp)
+                        }
+                        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    repo.name,
+                                    Modifier.weight(1f, fill = false),
+                                    style = Type.title.copy(fontWeight = FontWeight.Bold, color = if (repo.on) Ink.text else Ink.faint),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text("v${repo.version}", Modifier.padding(start = 8.dp), style = Type.meta.copy(color = Ink.faint))
+                            }
+                            Text(
+                                "$count ${if (count == 1) "plugin" else "plugins"}",
+                                Modifier.padding(top = 2.dp),
+                                style = Type.meta.copy(color = Ink.faint),
+                            )
+                        }
+                    }
+                    if (host.isNotBlank()) {
+                        Text(host, Modifier.padding(top = 8.dp), style = Type.meta.copy(color = Ink.faint, fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        LabeledToggle("Installed", true, { on ->
+                            if (!on) {
+                                com.torrentviewer.mobile.nuvio.NuvioPlugins.removeRepo(repo.url)
+                                watch.notes.tryEmit("Removed ${repo.name}")
+                            }
+                        })
+                        Spacer(Modifier.weight(1f))
+                        LabeledToggle("On", repo.on, { on ->
+                            com.torrentviewer.mobile.nuvio.NuvioPlugins.toggleRepo(repo.url, on)
+                        })
+                    }
+                }
+            }
         }
     }
 }
