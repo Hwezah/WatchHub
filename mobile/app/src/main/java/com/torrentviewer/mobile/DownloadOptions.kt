@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.torrentviewer.core.Ink
+import com.torrentviewer.core.Lc
 import com.torrentviewer.core.Type
 import com.torrentviewer.core.bytes
 import kotlinx.coroutines.launch
