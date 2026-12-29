@@ -913,6 +913,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
 
                 val triedUris = mutableSetOf<String>()
                 var notedFallback = false
+                var sawAimMatch = false
                 var fromPrefetchCache = false
                 var activeDeferred: Deferred<List<Hit>>? = null
 
@@ -929,16 +930,30 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                 fun launchInlineCandidate(candidate: Hit, knownPool: List<Hit>, allLine: List<Hit>) {
                     if (myToken != inlinePlayToken) return
                     triedUris.add(candidate.uri)
+                    val aimNow = streamAim()
+                    val aimHeightNow = com.torrentviewer.core.resolutionOf(aimNow)
+                    val candHeightNow = parsedHeight(candidate)
+                    if (aimHeightNow != null && (candHeightNow == aimHeightNow || knownPool.any { parsedHeight(it) == aimHeightNow })) {
+                        sawAimMatch = true
+                    }
                     if (triedUris.size == 1) {
                         val src = candidate.addon.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
                         val warmNow = StreamPrewarmCache.get(candidate.uri)?.alive == true
                         val tag = if (warmNow) " · ready" else if (fromPrefetchCache) " · cached" else ""
                         watch.notes.tryEmit("Playing ${resLabel(candidate)}$src$tag")
-                    }
-                    if (!notedFallback && !busy) {
-                        com.torrentviewer.core.streamNote(candidate, streamAim())?.let {
+                    } else if (!notedFallback && aimHeightNow != null && candHeightNow != null && candHeightNow != aimHeightNow) {
+                        notedFallback = true
+                        val msg = if (sawAimMatch) {
+                            "$aimNow failed — trying ${resLabel(candidate)}"
+                        } else {
+                            "No $aimNow source — playing ${resLabel(candidate)}"
+                        }
+                        watch.notes.tryEmit(msg)
+                    } else if (!notedFallback && !busy) {
+                        com.torrentviewer.core.streamNote(candidate, aimNow)?.let {
                             notedFallback = true
-                            watch.notes.tryEmit(it)
+                            val msg = if (sawAimMatch) "$aimNow failed — trying ${resLabel(candidate)}" else it
+                            watch.notes.tryEmit(msg)
                         }
                     }
                     val isHls = candidate.mime?.contains("mpegurl", ignoreCase = true) == true ||

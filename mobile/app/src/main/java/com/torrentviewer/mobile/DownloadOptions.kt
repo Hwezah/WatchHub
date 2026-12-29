@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -392,9 +393,9 @@ fun AddLinkSheet(onDismiss: () -> Unit) {
     }
     BottomSheet("Add a link", onDismiss) {
         androidx.compose.foundation.layout.Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
         ) {
             Field(
                 link,
@@ -405,13 +406,19 @@ fun AddLinkSheet(onDismiss: () -> Unit) {
                 height = 48.dp,
                 onSubmit = { if (link.isNotBlank()) submitLink() },
             )
-            Tap(submitLink, Modifier.size(36.dp), androidx.compose.foundation.shape.CircleShape) {
-                androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(36.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                    Lc(
-                        L.drawable.lucide_ic_arrow_up_right,
-                        tint = if (link.isNotBlank()) Ink.accent else Ink.muted,
-                        size = 32.dp,
-                    )
+            val arrowColor = if (link.isNotBlank()) Ink.accent else Ink.muted
+            Tap(submitLink, Modifier.size(26.dp), androidx.compose.foundation.shape.CircleShape) {
+                androidx.compose.foundation.Canvas(Modifier.size(26.dp)) {
+                    val stroke = 2.6.dp.toPx()
+                    val pad = stroke / 2f
+                    val x0 = pad
+                    val y0 = size.height - pad
+                    val x1 = size.width - pad
+                    val y1 = pad
+                    val head = size.width * 0.56f
+                    drawLine(arrowColor, androidx.compose.ui.geometry.Offset(x0, y0), androidx.compose.ui.geometry.Offset(x1, y1), strokeWidth = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    drawLine(arrowColor, androidx.compose.ui.geometry.Offset(x1 - head, y1), androidx.compose.ui.geometry.Offset(x1, y1), strokeWidth = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    drawLine(arrowColor, androidx.compose.ui.geometry.Offset(x1, y1), androidx.compose.ui.geometry.Offset(x1, y1 + head), strokeWidth = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
                 }
             }
         }

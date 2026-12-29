@@ -65,11 +65,8 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DataSource
-import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
-import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -194,7 +191,9 @@ internal object StreamPrewarmCache {
                 if (k.isNotBlank() && v.isNotBlank()) reqBuilder.header(k, v)
             }
             if (!isHls) {
-                reqBuilder.header("Range", "bytes=0-${PROG_BYTES - 1}")
+                reqBuilder.header("Range", "bytes=0-0")
+            } else {
+                reqBuilder.head()
             }
             client.newCall(reqBuilder.build()).execute().use { resp ->
                 val resolved = resp.request.url.toString()
@@ -210,28 +209,13 @@ internal object StreamPrewarmCache {
                         isHls = isHls,
                     ).also(::put)
                 }
-                val cap = if (isHls) HLS_BYTES else PROG_BYTES
-                val stream = resp.body?.byteStream()
-                val out = java.io.ByteArrayOutputStream()
-                if (stream != null) {
-                    val buf = ByteArray(16 * 1024)
-                    while (out.size() < cap) {
-                        val toRead = minOf(buf.size, cap - out.size())
-                        val n = stream.read(buf, 0, toRead)
-                        if (n <= 0) break
-                        out.write(buf, 0, n)
-                    }
-                }
-                val bytes = out.toByteArray().takeIf { it.isNotEmpty() }
                 val contentType = resp.header("Content-Type").orEmpty()
                 val reallyHls = isHls || contentType.contains("mpegurl", ignoreCase = true) || resolved.contains(".m3u8", ignoreCase = true)
+                val bytes: ByteArray? = null
                 val totalLen = if (resp.code == 206) {
                     parseTotalLength(resp)
                 } else {
-                    val cl = resp.header("Content-Length")?.toLongOrNull() ?: -1L
-                    if (reallyHls && bytes != null && (cl <= 0L || cl == bytes.size.toLong())) bytes.size.toLong()
-                    else if (cl > 0L) cl
-                    else -1L
+                    resp.header("Content-Length")?.toLongOrNull()?.takeIf { it > 0L } ?: -1L
                 }
                 WarmEntry(
                     at = System.currentTimeMillis(),
@@ -254,110 +238,6 @@ internal object StreamPrewarmCache {
                 isHls = isHls,
             ).also(::put)
         }
-    }
-}
-
-@androidx.annotation.OptIn(UnstableApi::class)
-private class PrewarmDataSource(
-    private val upstream: DataSource,
-    private val warm: StreamPrewarmCache.WarmEntry?,
-) : DataSource {
-    private var activeSpec: DataSpec? = null
-    private var currentUri: Uri? = null
-    private var servingCache = false
-    private var cachePos = 0
-    private var cacheLimit = 0
-    private var upstreamOpened = false
-    private var totalRemaining = C.LENGTH_UNSET.toLong()
-
-    override fun addTransferListener(transferListener: TransferListener) {
-        upstream.addTransferListener(transferListener)
-    }
-
-    override fun open(dataSpec: DataSpec): Long {
-        activeSpec = dataSpec
-        currentUri = dataSpec.uri
-        upstreamOpened = false
-        servingCache = false
-
-        val chunk = warm?.takeIf { it.alive }?.firstChunk
-        val matchesTarget = warm != null && (
-            dataSpec.uri.toString() == warm.resolvedUrl ||
-                dataSpec.uri.toString() == warm.originalUrl
-            )
-        if (matchesTarget && chunk != null && dataSpec.position < chunk.size.toLong() && dataSpec.httpMethod == DataSpec.HTTP_METHOD_GET) {
-            servingCache = true
-            cachePos = dataSpec.position.toInt()
-            val maxEnd = if (dataSpec.length != C.LENGTH_UNSET.toLong()) {
-                minOf(chunk.size.toLong(), dataSpec.position + dataSpec.length).toInt()
-            } else {
-                chunk.size
-            }
-            cacheLimit = maxEnd
-            val total = warm.totalLength
-            totalRemaining = when {
-                dataSpec.length != C.LENGTH_UNSET.toLong() -> dataSpec.length
-                total > 0L && total >= dataSpec.position -> total - dataSpec.position
-                else -> C.LENGTH_UNSET.toLong()
-            }
-            return totalRemaining
-        }
-
-        val len = upstream.open(dataSpec)
-        upstreamOpened = true
-        return len
-    }
-
-    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
-        if (length == 0) return 0
-        if (servingCache) {
-            val chunk = warm?.firstChunk ?: return C.RESULT_END_OF_INPUT
-            val avail = cacheLimit - cachePos
-            if (avail > 0) {
-                val n = minOf(length, avail)
-                System.arraycopy(chunk, cachePos, buffer, offset, n)
-                cachePos += n
-                if (totalRemaining != C.LENGTH_UNSET.toLong()) totalRemaining -= n
-                return n
-            }
-            // Cached prefix exhausted: stop if this was an exact read (e.g., full HLS playlist or bounded range).
-            if (totalRemaining == 0L) return C.RESULT_END_OF_INPUT
-            val spec = activeSpec ?: return C.RESULT_END_OF_INPUT
-            if (warm.totalLength > 0L && cachePos.toLong() >= warm.totalLength) return C.RESULT_END_OF_INPUT
-            servingCache = false
-            val nextLen = if (spec.length != C.LENGTH_UNSET.toLong()) {
-                spec.length - (cachePos.toLong() - spec.position)
-            } else {
-                C.LENGTH_UNSET.toLong()
-            }
-            if (nextLen == 0L) return C.RESULT_END_OF_INPUT
-            val tailSpec = spec.buildUpon()
-                .setPosition(cachePos.toLong())
-                .setLength(nextLen)
-                .build()
-            upstream.open(tailSpec)
-            upstreamOpened = true
-        }
-        return upstream.read(buffer, offset, length)
-    }
-
-    override fun getUri(): Uri? = if (upstreamOpened) upstream.uri else currentUri
-
-    override fun close() {
-        servingCache = false
-        activeSpec = null
-        currentUri = null
-        if (upstreamOpened) {
-            upstreamOpened = false
-            upstream.close()
-        }
-    }
-
-    class Factory(
-        private val upstreamFactory: DataSource.Factory,
-        private val warm: StreamPrewarmCache.WarmEntry?,
-    ) : DataSource.Factory {
-        override fun createDataSource(): DataSource = PrewarmDataSource(upstreamFactory.createDataSource(), warm)
     }
 }
 
@@ -414,14 +294,12 @@ object InlineEpisodeSlot {
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
         val http = DefaultHttpDataSource.Factory()
-            .setConnectTimeoutMs(4_000)
-            .setReadTimeoutMs(30_000)
+            .setConnectTimeoutMs(8_000)
+            .setReadTimeoutMs(20_000)
             .setAllowCrossProtocolRedirects(true)
             .setDefaultRequestProperties(item.headers)
-        val warmEntry = if (item.isLocal) null else StreamPrewarmCache.get(item.uri)
-        val effectiveUri = if (item.isLocal) item.uri else (warmEntry?.takeIf { it.alive && it.resolvedUrl.isNotBlank() }?.resolvedUrl ?: item.uri)
-        val remoteFactory = if (warmEntry != null && warmEntry.alive) PrewarmDataSource.Factory(http, warmEntry) else http
-        val dataSourceFactory = if (item.isLocal) DefaultDataSource.Factory(appCtx) else DefaultDataSource.Factory(appCtx, remoteFactory)
+        val effectiveUri = item.uri
+        val dataSourceFactory = if (item.isLocal) DefaultDataSource.Factory(appCtx) else DefaultDataSource.Factory(appCtx, http)
         val extractors = DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)
         val renderers = DefaultRenderersFactory(appCtx)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
@@ -692,7 +570,7 @@ fun InlineEpisodePlayer(item: InlinePlayItem, modifier: Modifier = Modifier, pos
 
     // If a stream stalls before rendering its very first frame, fall through to the next available source.
     LaunchedEffect(player, item.uri) {
-        kotlinx.coroutines.delay(18_000L)
+        kotlinx.coroutines.delay(12_000L)
         if (InlineEpisodeSlot.activeId == slotKey && !latestShown.value && player.playbackState != Player.STATE_READY) {
             latestOnError.value?.invoke()
         }
