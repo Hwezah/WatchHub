@@ -251,30 +251,40 @@ fun StreamSourceSheet(onDismiss: () -> Unit, onPicked: () -> Unit) {
                 }
             }
             if (showAdd) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 8.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     Field(
                         link,
                         { link = it.trim() },
                         "https://…/manifest.json or repo .json",
-                        Modifier.fillMaxWidth(),
+                        Modifier.weight(1f),
                         leading = L.drawable.lucide_ic_link,
                         onSubmit = ::submitAdd,
                         focus = focus,
                         height = 48.dp,
                         trailing = {
-                            if (adding) Spinner(size = 28.dp)
-                            else if (link.isNotEmpty()) Tap({ link = "" }, shape = CircleShape) {
+                            if (link.isNotEmpty() && !adding) Tap({ link = "" }, shape = CircleShape) {
                                 Lc(L.drawable.lucide_ic_x, Modifier.padding(4.dp), tint = Ink.muted, size = 20.dp)
                             }
                         },
                     )
-                    Button(
-                        if (adding) "Adding…" else "Add addon",
-                        ::submitAdd,
-                        Modifier.padding(top = 8.dp).fillMaxWidth().height(48.dp),
-                        icon = L.drawable.lucide_ic_plus,
-                        primary = true,
-                    )
+                    Tap(
+                        { if (!adding) submitAdd() },
+                        Modifier.size(38.dp),
+                        CircleShape,
+                    ) {
+                        Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+                            if (adding) Spinner(size = 24.dp)
+                            else Lc(
+                                L.drawable.lucide_ic_plus,
+                                tint = if (link.isNotBlank()) Ink.accent else Ink.muted,
+                                size = 30.dp,
+                            )
+                        }
+                    }
                 }
             }
             addNote?.let { msg ->

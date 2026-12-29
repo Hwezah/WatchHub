@@ -197,6 +197,18 @@ internal object StreamPrewarmCache {
             }
             client.newCall(reqBuilder.build()).execute().use { resp ->
                 val resolved = resp.request.url.toString()
+                // Some HLS/CDN hosts reject HEAD with 403/405 even though GET playback works fine.
+                if (isHls && (resp.code == 403 || resp.code == 405)) {
+                    return WarmEntry(
+                        at = System.currentTimeMillis(),
+                        originalUrl = url,
+                        resolvedUrl = resolved,
+                        alive = true,
+                        firstChunk = null,
+                        totalLength = -1L,
+                        isHls = true,
+                    )
+                }
                 val ok = resp.code in 200..299
                 if (!ok) {
                     return WarmEntry(

@@ -784,6 +784,13 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                                     if (found.isNotEmpty()) {
                                         SeasonPrefetchCache.put(title.imdb, epItem.id, found)
                                         SourcesCache.put(title.imdb, epItem.id, found)
+                                        anyAlive.set(true)
+                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                            val ts = System.currentTimeMillis()
+                                            seasonWarmedAt = seasonWarmedAt + (sNum to ts)
+                                            seasonNeedsReload = seasonNeedsReload - sNum
+                                            seasonTick = ts
+                                        }
                                     }
                                 }
                                 // Pre-resolve redirects & cache the first 512 KB / .m3u8 playlist for the winning mirror.

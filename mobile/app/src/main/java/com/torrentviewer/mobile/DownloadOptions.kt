@@ -393,7 +393,7 @@ fun AddLinkSheet(onDismiss: () -> Unit) {
     }
     BottomSheet("Add a link", onDismiss) {
         androidx.compose.foundation.layout.Row(
-            Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
         ) {
@@ -407,15 +407,15 @@ fun AddLinkSheet(onDismiss: () -> Unit) {
                 onSubmit = { if (link.isNotBlank()) submitLink() },
             )
             val arrowColor = if (link.isNotBlank()) Ink.accent else Ink.muted
-            Tap(submitLink, Modifier.size(26.dp), androidx.compose.ui.graphics.RectangleShape) {
-                androidx.compose.foundation.Canvas(Modifier.size(26.dp)) {
-                    val stroke = 2.6.dp.toPx()
+            Tap(submitLink, Modifier.size(20.dp), androidx.compose.ui.graphics.RectangleShape) {
+                androidx.compose.foundation.Canvas(Modifier.size(20.dp)) {
+                    val stroke = 2.0.dp.toPx()
                     val pad = stroke / 2f
                     val x0 = pad
                     val y0 = size.height - pad
                     val x1 = size.width - pad
                     val y1 = pad
-                    val head = size.width * 0.56f
+                    val head = size.width * 0.44f
                     drawLine(arrowColor, androidx.compose.ui.geometry.Offset(x0, y0), androidx.compose.ui.geometry.Offset(x1, y1), strokeWidth = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
                     drawLine(arrowColor, androidx.compose.ui.geometry.Offset(x1 - head, y1), androidx.compose.ui.geometry.Offset(x1, y1), strokeWidth = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
                     drawLine(arrowColor, androidx.compose.ui.geometry.Offset(x1, y1), androidx.compose.ui.geometry.Offset(x1, y1 + head), strokeWidth = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
