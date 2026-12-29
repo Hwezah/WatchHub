@@ -407,7 +407,7 @@ fun AddLinkSheet(onDismiss: () -> Unit) {
                 onSubmit = { if (link.isNotBlank()) submitLink() },
             )
             val arrowColor = if (link.isNotBlank()) Ink.accent else Ink.muted
-            Tap(submitLink, Modifier.size(26.dp), androidx.compose.foundation.shape.CircleShape) {
+            Tap(submitLink, Modifier.size(26.dp), androidx.compose.ui.graphics.RectangleShape) {
                 androidx.compose.foundation.Canvas(Modifier.size(26.dp)) {
                     val stroke = 2.6.dp.toPx()
                     val pad = stroke / 2f

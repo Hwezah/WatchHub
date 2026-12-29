@@ -1027,12 +1027,12 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                                                     val updatedLine = (playLine(all) + morePool).distinctBy { it.uri }
                                                     launchInlineCandidate(afterWait, morePool, updatedLine)
                                                 } else {
+                                                    activeInlineItem = null
                                                     val torrents = fallbackTorrentsFrom(all)
-                                                    if (torrents.isNotEmpty()) {
-                                                        playFrom(torrents, episodeTag(ep.season, ep.episode), ep)
-                                                    } else {
-                                                        watch.notes.tryEmit(noneToStream(all, episodeTag(ep.season, ep.episode)))
-                                                    }
+                                                    watch.notes.tryEmit(
+                                                        if (torrents.isNotEmpty()) "Direct stream failed — tap source icon to play a torrent."
+                                                        else noneToStream(all, episodeTag(ep.season, ep.episode))
+                                                    )
                                                 }
                                             } finally {
                                                 if (inlineLoadingEp == key) inlineLoadingEp = null
@@ -1042,11 +1042,10 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                                         activeInlineItem = null
                                         val rawNow = if (episode?.id == ep.id) hits.orEmpty() else emptyList()
                                         val torrents = fallbackTorrentsFrom((rawNow + allLine).distinctBy { it.uri })
-                                        if (torrents.isNotEmpty()) {
-                                            playFrom(torrents, episodeTag(ep.season, ep.episode), ep)
-                                        } else {
-                                            watch.notes.tryEmit(noneToStream(allLine, episodeTag(ep.season, ep.episode)))
-                                        }
+                                        watch.notes.tryEmit(
+                                            if (torrents.isNotEmpty()) "Direct stream failed — tap source icon to play a torrent."
+                                            else noneToStream(allLine, episodeTag(ep.season, ep.episode))
+                                        )
                                     }
                                 }
                             }
@@ -1115,7 +1114,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                     launchInlineCandidate(first, directQueue, line)
                     // Start silent next-2-episode prefetch only AFTER the current episode is launched,
                     // giving the active episode 100% of bandwidth/slots for its first frame.
-                    scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                    scope.launch {
                         kotlinx.coroutines.delay(800L)
                         preloadSeason(ep.season, fromEp = ep.episode + 1, maxCount = 2, silent = true)
                     }
@@ -1190,11 +1189,11 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                 } else {
                     val rawNow = if (episode?.id == ep.id) hits.orEmpty() else emptyList()
                     val fallback = line.ifEmpty { fallbackTorrentsFrom((rawNow + cachedHits).distinctBy { it.uri }) }
-                    if (fallback.isNotEmpty()) {
-                        playFrom(fallback, episodeTag(ep.season, ep.episode), ep)
-                    } else {
-                        watch.notes.tryEmit(noneToStream(fallback, episodeTag(ep.season, ep.episode)))
-                    }
+                    activeInlineItem = null
+                    watch.notes.tryEmit(
+                        if (fallback.isNotEmpty()) "No direct stream — tap source icon to play a torrent."
+                        else noneToStream(fallback, episodeTag(ep.season, ep.episode))
+                    )
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e

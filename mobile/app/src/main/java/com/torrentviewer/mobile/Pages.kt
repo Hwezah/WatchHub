@@ -1165,7 +1165,7 @@ private fun HistoryRow(item: Item, releases: Int, onPlay: () -> Unit, onMore: ()
 /* ------------------------------------------------------------- settings */
 
 
-/** Three vibrant rounded pipes that start stacked as one and spring apart whenever a Settings page opens. */
+/** Three horizontal dots that start stacked as one and spring apart whenever a Settings page opens. */
 @Composable
 private fun SettingsPipes(key: String, modifier: Modifier = Modifier) {
     val mono = SettingsStore.value.collectAsState().value.monoPipes
@@ -1181,7 +1181,8 @@ private fun SettingsPipes(key: String, modifier: Modifier = Modifier) {
             ),
         )
     }
-    val step = 13.dp * spread.value // 5.dp pipe + 8.dp gap when fully separated
+    val dotSize = 8.dp
+    val step = 13.dp * spread.value // 8.dp dot + 5.dp moderate gap when fully separated
     Box(
         modifier.width(40.dp).height(30.dp),
         contentAlignment = Alignment.Center,
@@ -1189,22 +1190,19 @@ private fun SettingsPipes(key: String, modifier: Modifier = Modifier) {
         Box(
             Modifier
                 .offset(x = -step)
-                .width(3.dp)
-                .height(26.dp)
-                .background(if (mono) Ink.text else Color(0xFFFF4D6D), RoundedCornerShape(1.dp)),
+                .size(dotSize)
+                .background(if (mono) Ink.text else Color(0xFFFF4D6D), CircleShape),
         )
         Box(
             Modifier
-                .width(3.dp)
-                .height(26.dp)
-                .background(if (mono) Ink.text else Color(0xFFFFB703), RoundedCornerShape(1.dp)),
+                .size(dotSize)
+                .background(if (mono) Ink.text else Color(0xFFFFB703), CircleShape),
         )
         Box(
             Modifier
                 .offset(x = step)
-                .width(3.dp)
-                .height(26.dp)
-                .background(if (mono) Ink.text else Color(0xFF00D4AA), RoundedCornerShape(1.dp)),
+                .size(dotSize)
+                .background(if (mono) Ink.text else Color(0xFF00D4AA), CircleShape),
         )
     }
 }
