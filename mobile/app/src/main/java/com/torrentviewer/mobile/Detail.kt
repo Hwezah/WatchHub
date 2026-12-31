@@ -695,14 +695,14 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         hits = ordered
                         // Wait once for the target resolution (<= aimH) before starting playback — avoids
                         // wasting data on 1080p/720p and jarring mid-playback switches. Launch immediately
-                        // on a match, or fall back after 10s / search completion.
+                        // on a match, or fall back quickly after 1.8s / search completion so the first tap always plays.
                         val line = playLine(ordered)
                         val first = line.firstOrNull()
                         if (first != null) {
                             val firstH = com.torrentviewer.core.resolutionOf(first.quality)
                                 ?: Regex("(?i)(2160|1440|1080|720|480|360|240)p").find("${first.name} ${first.release}")?.groupValues?.getOrNull(1)?.toIntOrNull()
                             val isMatch = instantAimH == null || (firstH != null && firstH <= instantAimH)
-                            val timedOut = System.currentTimeMillis() - instantStartedAt >= 10_000L
+                            val timedOut = System.currentTimeMillis() - instantStartedAt >= 1_800L
                             if (startedHit == null) {
                                 if (isMatch || timedOut) {
                                     startedHit = first
@@ -2487,7 +2487,7 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         if (trackHistory) {
                             Tap(
@@ -2495,29 +2495,29 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                                 shape = CircleShape,
                             ) {
                                 Box(
-                                    Modifier.size(32.dp),
+                                    Modifier.size(30.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Box(
-                                        Modifier.size(23.dp).clip(CircleShape).background(Ink.accent.copy(alpha = if (isWatchedNow) 0.30f else 0.22f)),
+                                        Modifier.size(25.dp).clip(CircleShape).background(Ink.accent.copy(alpha = if (isWatchedNow) 0.30f else 0.22f)),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Lc(
                                             L.drawable.lucide_ic_eye,
                                             tint = if (isWatchedNow) Ink.good else Color.White,
-                                            size = 14.dp,
+                                            size = 15.dp,
                                         )
                                     }
                                 }
                             }
                         }
                         Tap(onStory, shape = CircleShape) {
-                            Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
                                 Lc(L.drawable.lucide_ic_info, tint = Ink.muted, size = 24.dp)
                             }
                         }
                         Tap(onSources, shape = CircleShape) {
-                            Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
                                 Lc(L.drawable.lucide_ic_list_video, tint = Ink.muted, size = 24.dp)
                             }
                         }
@@ -2571,13 +2571,13 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                                 shape = CircleShape,
                             ) {
                                 Box(
-                                    Modifier.size(20.dp).clip(CircleShape).background(Ink.accent.copy(alpha = if (isWatchedNow) 0.30f else 0.22f)),
+                                    Modifier.size(21.dp).clip(CircleShape).background(Ink.accent.copy(alpha = if (isWatchedNow) 0.30f else 0.22f)),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Lc(
                                         L.drawable.lucide_ic_eye,
                                         tint = if (isWatchedNow) Ink.good else Color.White,
-                                        size = 12.dp,
+                                        size = 13.dp,
                                     )
                                 }
                             }

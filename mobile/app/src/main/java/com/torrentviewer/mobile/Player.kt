@@ -2304,7 +2304,9 @@ private fun SceneExplainSheet(
     val sheetMod = if (landscape) {
         Modifier
             .fillMaxSize()
-            .background(Ink.surface)
+            .background(SHEET_FACE)
+            .then(if (LocalSheetGradient.current) Modifier.posterGradient() else Modifier)
+            .grain()
             .clickable(enabled = false) {}
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = 24.dp, vertical = 14.dp)
@@ -2313,7 +2315,9 @@ private fun SceneExplainSheet(
             .fillMaxWidth()
             .heightIn(max = (config.screenHeightDp * 0.78f).dp)
             .clip(sheetShape)
-            .background(Ink.surface)
+            .background(SHEET_FACE)
+            .then(if (LocalSheetGradient.current) Modifier.posterGradient() else Modifier)
+            .grain()
             .clickable(enabled = false) {}
             .windowInsetsPadding(WindowInsets.navigationBars)
             .padding(horizontal = 20.dp, vertical = 12.dp)
@@ -2322,7 +2326,7 @@ private fun SceneExplainSheet(
     Box(
         Modifier
             .fillMaxSize()
-            .background(if (landscape) Ink.surface else Color.Black.copy(alpha = 0.55f))
+            .background(if (landscape) Color.Transparent else Color.Black.copy(alpha = 0.55f))
             .clickable(onClick = onDismiss),
         contentAlignment = if (landscape) Alignment.Center else Alignment.BottomCenter,
     ) {
@@ -2335,7 +2339,7 @@ private fun SceneExplainSheet(
                         .width(36.dp)
                         .height(4.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(Color.White.copy(alpha = 0.22f)),
+                        .background(Ink.stroke),
                 )
             }
 
@@ -2414,8 +2418,7 @@ private fun SceneExplainSheet(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color.White.copy(alpha = 0.06f))
-                    .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(10.dp))
+                    .background(Ink.text.copy(alpha = 0.07f))
                     .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

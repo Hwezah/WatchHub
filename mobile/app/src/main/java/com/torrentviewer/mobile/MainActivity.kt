@@ -152,6 +152,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        Browser.resumeAllMedia()
         Downloads.visible = true
         // Sweep any lingering system-downloader notifications from old builds (a left-over entry can fail days later).
         Downloads.forgetSystemDownloads()
@@ -183,6 +184,7 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         Downloads.visible = false
+        Browser.pauseAllMedia()
     }
 
     /** Home while a film plays shrinks it to a window. Android 12+ does this itself from the params' auto-enter. */

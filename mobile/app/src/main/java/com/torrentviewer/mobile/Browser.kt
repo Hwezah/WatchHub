@@ -345,6 +345,28 @@ object Browser {
     /** Pages destroyed or found dead: never handed back to a tab, which then gets a new one. */
     private val dead: MutableSet<WebView> = java.util.Collections.newSetFromMap(java.util.WeakHashMap())
 
+    /** Pause all WebView media and WebView timers when the app leaves the screen. */
+    fun pauseAllMedia() {
+        for (t in tabs) {
+            val w = t.web?.takeIf { it !in dead } ?: continue
+            runCatching {
+                w.evaluateJavascript(
+                    "document.querySelectorAll('video,audio').forEach(function(m){try{m.pause();}catch(e){}});",
+                    null,
+                )
+            }
+            runCatching { w.onPause() }
+        }
+    }
+
+    /** Resume WebView rendering when the app returns (media stays paused until the user presses play). */
+    fun resumeAllMedia() {
+        for (t in tabs) {
+            val w = t.web?.takeIf { it !in dead } ?: continue
+            runCatching { w.onResume() }
+        }
+    }
+
     /** Takes [t]'s page down for good (off the screen, destroyed); the tab keeps its address for a new one. */
     private fun kill(t: BTab) {
         val w = t.web ?: return

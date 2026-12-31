@@ -378,7 +378,8 @@ private fun NativeTrailer(ways: List<TrailerStream>, zoom: Zoom, onGiveUp: () ->
         player.prepare()
         player.playWhenReady = true
     }
-    DisposableEffect(player) {
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(player, lifecycle) {
         val listener = object : androidx.media3.common.Player.Listener {
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 android.util.Log.w("trailer", "way ${which + 1} of ${ways.size}: ${error.errorCodeName}")
@@ -394,7 +395,14 @@ private fun NativeTrailer(ways: List<TrailerStream>, zoom: Zoom, onGiveUp: () ->
             }
         }
         player.addListener(listener)
+        val lifeObs = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE || event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                player.playWhenReady = false
+            }
+        }
+        lifecycle.addObserver(lifeObs)
         onDispose {
+            lifecycle.removeObserver(lifeObs)
             player.removeListener(listener)
             player.release()
         }
