@@ -251,8 +251,8 @@ fun StreamSourceSheet(onDismiss: () -> Unit, onPicked: () -> Unit) {
                     Modifier.padding(horizontal = 20.dp, vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.width(26.dp), contentAlignment = Alignment.CenterStart) {
-                        Lc(L.drawable.lucide_ic_plus, tint = Ink.muted, size = 18.dp)
+                    Box(Modifier.width(28.dp), contentAlignment = Alignment.CenterStart) {
+                        Lc(L.drawable.lucide_ic_plus, tint = Ink.muted, size = 22.dp)
                     }
                     Text(
                         "Add addon manifest / repo",

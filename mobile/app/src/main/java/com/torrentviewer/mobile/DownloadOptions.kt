@@ -402,12 +402,16 @@ fun AddLinkSheet(onDismiss: () -> Unit) {
             height = 48.dp,
             onSubmit = { if (link.isNotBlank()) submitLink() },
             trailing = {
-                Tap(submitLink, shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)) {
+                Tap(
+                    submitLink,
+                    Modifier.offset(x = 4.dp),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+                ) {
                     Lc(
                         L.drawable.lucide_ic_external_link,
                         Modifier.padding(4.dp),
                         tint = arrowColor,
-                        size = 22.dp,
+                        size = 26.dp,
                     )
                 }
             },
