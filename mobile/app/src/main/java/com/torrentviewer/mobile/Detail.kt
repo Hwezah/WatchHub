@@ -2514,6 +2514,7 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                                     ) {
                                         Lc(
                                             R.drawable.ic_eye_filled,
+                                            Modifier.offset(y = (-0.2).dp),
                                             tint = eyeTint,
                                             size = 15.dp,
                                         )
@@ -2596,6 +2597,7 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                                 ) {
                                     Lc(
                                         R.drawable.ic_eye_filled,
+                                        Modifier.offset(y = (-0.2).dp),
                                         tint = eyeTint,
                                         size = 13.dp,
                                     )
