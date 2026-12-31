@@ -577,20 +577,17 @@ object AiSearch {
             append("Title: ").append(title)
             if (!year.isNullOrBlank()) append(" (").append(year.take(4)).append(")")
             if (!episodeCode.isNullOrBlank()) {
-                append("
-Episode: ").append(episodeCode)
+                append("\nEpisode: ").append(episodeCode)
                 if (!episodeName.isNullOrBlank()) append(" — ").append(episodeName)
             }
-            append("
-Paused at: ").append(timestamp)
+            append("\nPaused at: ").append(timestamp)
             if (!duration.isNullOrBlank()) append(" / ").append(duration)
             if (!episodeOverview.isNullOrBlank()) {
-                append("
-Episode summary (context only): ").append(episodeOverview.trim().take(500))
+                append("\nEpisode summary (context only): ").append(episodeOverview.trim().take(500))
             }
         }
         val ask = if (!question.isNullOrBlank()) {
-            "The viewer paused at this moment and asks: "${question.trim()}""
+            "The viewer paused at this moment and asks: \"${question.trim()}\""
         } else {
             "Explain clearly what is happening in this scene right now: who is meeting or speaking, why, and any important context leading into this moment."
         }
@@ -599,19 +596,10 @@ Episode summary (context only): ").append(episodeOverview.trim().take(500))
         } else {
             "No video frame is attached; rely on the title, episode, and timestamp above."
         }
-        val prompt = "$meta
-
-$visualNote
-
-$ask
-
-" +
-            "Rules:
-" +
-            "- Keep it concise, clear, and conversational (around 3–6 sentences or a few short bullet points).
-" +
-            "- DO NOT spoil later episodes or the ending beyond this paused timestamp.
-" +
+        val prompt = "$meta\n\n$visualNote\n\n$ask\n\n" +
+            "Rules:\n" +
+            "- Keep it concise, clear, and conversational (around 3–6 sentences or a few short bullet points).\n" +
+            "- DO NOT spoil later episodes or the ending beyond this paused timestamp.\n" +
             "- If you are unsure about an exact detail at this exact second, say so honestly instead of inventing it."
         return complete(p, key, prompt, imageBase64Jpeg = imageBase64Jpeg, plainText = true).first.trim()
     }
