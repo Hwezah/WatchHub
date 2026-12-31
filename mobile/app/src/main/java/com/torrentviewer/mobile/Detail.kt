@@ -2769,7 +2769,7 @@ fun Source(
                     }
                 }
             }
-            Column(cardMod.padding(end = 4.dp, top = 5.dp + extraTop, bottom = 5.dp + extraBottom)) {
+            Column(cardMod.padding(end = 4.dp, top = 5.dp + extraTop, bottom = 2.dp + extraBottom)) {
                 Box(Modifier.fillMaxWidth().padding(start = 14.dp, end = 10.dp)) { titleContent() }
                 Row(Modifier.fillMaxWidth().padding(start = 14.dp).offset(y = (-2).dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
