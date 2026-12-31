@@ -184,4 +184,31 @@ object WatchCoverage {
         setManualWatched(imdb, ep, next)
         return next
     }
+
+    /**
+     * For TV shows: marks [target] and every prior episode across earlier seasons and the current season as watched.
+     * If [target] is already manually marked watched, removes [target] and all prior manual marks together.
+     * Specials (season 0) are untouched unless [target] itself is a special.
+     * Returns (nowWatched, affectedCount).
+     */
+    fun toggleManualWatchedThrough(imdb: String, target: Ep, allEpisodes: Collection<Ep>): Pair<Boolean, Int> {
+        if (imdb.isBlank()) return false to 0
+        val key = "manual_watched:$imdb"
+        val current = Kv.get(key)?.split(',')?.filter { it.isNotBlank() }?.toMutableSet() ?: mutableSetOf()
+        val targetToken = "${target.season}:${target.episode}"
+        val nextWatched = targetToken !in current
+        val affected = allEpisodes.filter { ep ->
+            if (target.season > 0) {
+                ep.season in 1..target.season && (ep.season < target.season || ep.episode <= target.episode)
+            } else {
+                ep.season == 0 && ep.episode <= target.episode
+            }
+        }.toMutableSet().apply { add(target) }
+        for (ep in affected) {
+            val tok = "${ep.season}:${ep.episode}"
+            if (nextWatched) current.add(tok) else current.remove(tok)
+        }
+        Kv.set(key, current.joinToString(","))
+        return nextWatched to affected.size
+    }
 }

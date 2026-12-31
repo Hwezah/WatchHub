@@ -355,9 +355,6 @@ private fun Player(watch: Watch, sleepState: MutableState<Int>, sleepEndsState: 
     var controls by remember { mutableStateOf(false) }
     var lastTouch by remember { mutableLongStateOf(0L) }
     var panel by remember { mutableStateOf<Panel?>(null) }
-    var sceneBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
-    var sceneBase64 by remember { mutableStateOf<String?>(null) }
-    var sceneFrameReady by remember { mutableStateOf(false) }
     var sceneAtSec by remember { mutableStateOf(0.0) }
     var info by remember { mutableStateOf(false) }
     var stats by remember { mutableStateOf<Stats?>(null) }
@@ -1127,19 +1124,11 @@ private fun Player(watch: Watch, sleepState: MutableState<Int>, sleepEndsState: 
                             watch.prev?.let { prev -> BarButton(L.drawable.lucide_ic_skip_back, "Previous") { watch.playSibling(prev) } }
                             BarButton(L.drawable.lucide_ic_gauge, "Speed (${rateLabel(rate)})", on = rate != 1f) { panel = Panel.SPEED }
                             BarButton(L.drawable.lucide_ic_captions, "Audio & subtitles", on = subtitle != null) { panel = Panel.TRACKS }
-                            BarButton(L.drawable.lucide_ic_info, "What's happening", on = panel == Panel.SCENE) {
+                            BarButton(L.drawable.lucide_ic_sparkles, "Ask AI about this scene", on = panel == Panel.SCENE) {
                                 view.value?.setPaused(true)
                                 paused = true
                                 sceneAtSec = at
-                                sceneBitmap = null
-                                sceneBase64 = null
-                                sceneFrameReady = false
                                 panel = Panel.SCENE
-                                captureVideoFrame(view.value) { bmp, b64 ->
-                                    sceneBitmap = bmp
-                                    sceneBase64 = b64
-                                    sceneFrameReady = true
-                                }
                             }
                             if (canPip) BarButton(L.drawable.lucide_ic_picture_in_picture_2, "Mini player") {
                                 pipParams()?.let { p -> runCatching { activity?.enterPictureInPictureMode(p) } }
@@ -1450,14 +1439,11 @@ private fun Player(watch: Watch, sleepState: MutableState<Int>, sleepEndsState: 
             Panel.SCENE -> SceneExplainSheet(
                 titleName = title?.title ?: file?.name ?: "Video",
                 year = title?.year,
-                episodeCode = episode?.let { "S%02dE%02d".format(it.season, it.episode) },
+                episodeCode = episode?.let { "Season %02d Episode %02d".format(it.season, it.episode) },
                 episodeName = episode?.name,
                 episodeOverview = episode?.overview,
                 atSec = sceneAtSec,
                 durationSec = duration,
-                frame = sceneBitmap,
-                frameBase64 = sceneBase64,
-                frameReady = sceneFrameReady,
                 onDismiss = { panel = null },
             )
             null -> Unit
@@ -2258,59 +2244,6 @@ private fun StatsPanel(s: Stats?, progress: Progress?, file: TorrentFile?, durat
 }
 
 
-private fun findSurfaceView(v: android.view.View?): android.view.SurfaceView? {
-    if (v == null) return null
-    if (v is android.view.SurfaceView) return v
-    if (v is android.view.ViewGroup) {
-        for (i in 0 until v.childCount) {
-            findSurfaceView(v.getChildAt(i))?.let { return it }
-        }
-    }
-    return null
-}
-
-private fun captureVideoFrame(
-    host: android.view.View?,
-    onDone: (android.graphics.Bitmap?, String?) -> Unit,
-) {
-    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) {
-        onDone(null, null)
-        return
-    }
-    val sv = findSurfaceView(host)
-    if (sv == null || sv.width <= 0 || sv.height <= 0) {
-        onDone(null, null)
-        return
-    }
-    val targetW = sv.width.coerceAtMost(768)
-    val targetH = ((sv.height.toFloat() / sv.width.toFloat()) * targetW).toInt().coerceAtLeast(1)
-    val bmp = runCatching {
-        android.graphics.Bitmap.createBitmap(targetW, targetH, android.graphics.Bitmap.Config.ARGB_8888)
-    }.getOrNull() ?: run {
-        onDone(null, null)
-        return
-    }
-    try {
-        val handler = android.os.Handler(android.os.Looper.getMainLooper())
-        android.view.PixelCopy.request(sv, bmp, { result ->
-            if (result == android.view.PixelCopy.SUCCESS) {
-                val b64 = runCatching {
-                    val out = java.io.ByteArrayOutputStream()
-                    bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 70, out)
-                    android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
-                }.getOrNull()
-                onDone(bmp, b64)
-            } else {
-                bmp.recycle()
-                onDone(null, null)
-            }
-        }, handler)
-    } catch (_: Throwable) {
-        runCatching { bmp.recycle() }
-        onDone(null, null)
-    }
-}
-
 @Composable
 private fun SceneExplainSheet(
     titleName: String,
@@ -2320,12 +2253,11 @@ private fun SceneExplainSheet(
     episodeOverview: String?,
     atSec: Double,
     durationSec: Double,
-    frame: android.graphics.Bitmap?,
-    frameBase64: String?,
-    frameReady: Boolean,
     onDismiss: () -> Unit,
 ) {
     BackHandler(onBack = onDismiss)
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    val landscape = config.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     var busy by remember { mutableStateOf(true) }
     var answer by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -2335,8 +2267,15 @@ private fun SceneExplainSheet(
     val timeText = remember(atSec) { com.torrentviewer.core.clock(atSec) }
     val durText = remember(durationSec) { if (durationSec > 0) com.torrentviewer.core.clock(durationSec) else null }
 
-    LaunchedEffect(frameReady, runId) {
-        if (!frameReady) return@LaunchedEffect
+    val heading = remember(titleName, episodeCode, episodeName) {
+        when {
+            !episodeCode.isNullOrBlank() && !episodeName.isNullOrBlank() -> "$episodeCode · $episodeName"
+            !episodeCode.isNullOrBlank() -> "$titleName · $episodeCode"
+            else -> titleName
+        }
+    }
+
+    LaunchedEffect(runId) {
         busy = true
         error = null
         try {
@@ -2350,7 +2289,6 @@ private fun SceneExplainSheet(
                     timestamp = timeText,
                     duration = durText,
                     question = asked,
-                    imageBase64Jpeg = frameBase64,
                 )
             }
             answer = text
@@ -2361,98 +2299,96 @@ private fun SceneExplainSheet(
         }
     }
 
+    val sheetShape = if (landscape) RoundedCornerShape(0.dp) else RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+    val sheetMod = if (landscape) {
+        Modifier
+            .fillMaxSize()
+            .background(Ink.surface)
+            .clickable(enabled = false) {}
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(horizontal = 24.dp, vertical = 14.dp)
+    } else {
+        Modifier
+            .fillMaxWidth()
+            .heightIn(max = (config.screenHeightDp * 0.78f).dp)
+            .clip(sheetShape)
+            .background(Ink.surface)
+            .clickable(enabled = false) {}
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(horizontal = 20.dp, vertical = 12.dp)
+    }
+
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.62f))
-            .clickable(onClick = onDismiss)
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        contentAlignment = Alignment.BottomCenter,
+            .background(if (landscape) Ink.surface else Color.Black.copy(alpha = 0.55f))
+            .clickable(onClick = onDismiss),
+        contentAlignment = if (landscape) Alignment.Center else Alignment.BottomCenter,
     ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .widthIn(max = 580.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(Ink.surface)
-                .clickable(enabled = false) {}
-                .padding(16.dp),
-        ) {
-            // Header: captured frame preview + title / episode / timestamp
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (frame != null) {
-                    androidx.compose.foundation.Image(
-                        bitmap = frame.asImageBitmap(),
-                        contentDescription = "Paused frame",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .width(96.dp)
-                            .aspectRatio(16f / 9f)
-                            .clip(RoundedCornerShape(8.dp)),
-                    )
-                    Spacer(Modifier.width(12.dp))
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "What's happening",
-                        style = Type.label.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink.text),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        buildString {
-                            append(titleName)
-                            if (!episodeCode.isNullOrBlank()) append("  ·  ").append(episodeCode)
-                            append("  ·  ").append(timeText)
-                        },
-                        style = Type.meta.copy(fontSize = 12.sp, color = Ink.faint),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        if (!frameBase64.isNullOrBlank()) "Scene snapshot + title & time" else "Title, episode & timestamp",
-                        style = Type.meta.copy(fontSize = 11.sp, color = Ink.accent),
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
+        Column(sheetMod) {
+            if (!landscape) {
+                Box(
+                    Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(bottom = 14.dp)
+                        .width(36.dp)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.White.copy(alpha = 0.22f)),
+                )
             }
 
-            Spacer(Modifier.height(12.dp))
+            Text(
+                heading,
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                style = Type.label.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink.text),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                buildString {
+                    if (!episodeCode.isNullOrBlank()) append(titleName).append("  ·  ")
+                    append(timeText)
+                },
+                modifier = Modifier.fillMaxWidth().padding(top = 3.dp, bottom = 14.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                style = Type.meta.copy(fontSize = 12.sp, color = Ink.faint),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
 
-            // Scrollable AI explanation
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 96.dp, max = 260.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color.White.copy(alpha = 0.05f))
-                    .padding(12.dp),
-            ) {
+            // Body — plain clean prose straight on the sheet surface (no inner box)
+            val bodyMod = if (landscape) Modifier.weight(1f).fillMaxWidth() else Modifier.weight(1f, fill = false).fillMaxWidth()
+            Box(bodyMod, contentAlignment = if (busy || error != null) Alignment.Center else Alignment.TopStart) {
                 when {
-                    busy || !frameReady -> {
+                    busy -> {
                         Column(
-                            Modifier.fillMaxWidth().padding(vertical = 18.dp),
+                            Modifier.fillMaxWidth().padding(vertical = 28.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             DancingDots(color = Ink.accent)
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(10.dp))
                             Text(
-                                if (!frameReady) "Capturing scene…" else "Analysing scene…",
+                                "Analysing scene…",
                                 style = Type.meta.copy(fontSize = 13.sp, color = Ink.faint),
                             )
                         }
                     }
                     error != null -> {
-                        Column(Modifier.fillMaxWidth()) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
                             Text(
                                 error ?: "Couldn't analyse this scene.",
-                                style = Type.meta.copy(fontSize = 14.sp, color = Ink.text),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                style = Type.meta.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Ink.text),
                             )
-                            Spacer(Modifier.height(10.dp))
+                            Spacer(Modifier.height(12.dp))
                             Tap(onClick = { runId++ }, shape = RoundedCornerShape(8.dp)) {
                                 Box(
-                                    Modifier.clip(RoundedCornerShape(8.dp)).background(Ink.accent.copy(alpha = 0.22f)).padding(horizontal = 14.dp, vertical = 8.dp),
+                                    Modifier.clip(RoundedCornerShape(8.dp)).background(Ink.accent.copy(alpha = 0.22f)).padding(horizontal = 16.dp, vertical = 8.dp),
                                 ) {
                                     Text("Try again", style = Type.label.copy(fontSize = 13.sp, color = Ink.accent))
                                 }
@@ -2464,28 +2400,29 @@ private fun SceneExplainSheet(
                         Text(
                             answer.orEmpty(),
                             modifier = Modifier.fillMaxWidth().verticalScroll(scroll),
-                            style = Type.meta.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Ink.text),
+                            style = Type.meta.copy(fontSize = 15.sp, lineHeight = 23.sp, color = Ink.text.copy(alpha = 0.92f)),
                         )
                     }
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(14.dp))
 
-            // Optional follow-up question input
+            // Subtle Stream-sources-style input box with accent sparkles button on the right
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color.White.copy(alpha = 0.07f))
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color.White.copy(alpha = 0.06f))
+                    .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(10.dp))
                     .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.weight(1f)) {
                     if (question.isEmpty()) {
                         Text(
-                            "Ask a specific question about this scene…",
-                            style = Type.meta.copy(fontSize = 13.sp, color = Ink.faint),
+                            "Ask AI about this scene…",
+                            style = Type.meta.copy(fontSize = 14.sp, color = Ink.faint),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -2494,11 +2431,12 @@ private fun SceneExplainSheet(
                         value = question,
                         onValueChange = { question = it },
                         singleLine = true,
-                        textStyle = Type.meta.copy(fontSize = 13.sp, color = Ink.text),
+                        textStyle = Type.meta.copy(fontSize = 14.sp, color = Ink.text),
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(Ink.accent),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
+                Spacer(Modifier.width(8.dp))
                 Tap(
                     onClick = {
                         val q = question.trim()
@@ -2508,33 +2446,21 @@ private fun SceneExplainSheet(
                             runId++
                         }
                     },
-                    shape = CircleShape,
+                    shape = RoundedCornerShape(8.dp),
                 ) {
                     Box(
-                        Modifier.size(34.dp).clip(CircleShape).background(if (question.isNotBlank() && !busy) Ink.accent else Color.White.copy(alpha = 0.12f)),
+                        Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (!busy) Ink.accent else Ink.accent.copy(alpha = 0.4f)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Lc(L.drawable.lucide_ic_search, tint = if (question.isNotBlank() && !busy) Ink.onAccent else Ink.faint, size = 18.dp)
+                        Lc(
+                            L.drawable.lucide_ic_sparkles,
+                            tint = Ink.onAccent,
+                            size = 18.dp,
+                        )
                     }
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            // Big full-width Close button
-            Tap(onClick = onDismiss, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Ink.accent),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        "Close",
-                        style = Type.label.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ink.onAccent),
-                    )
                 }
             }
         }

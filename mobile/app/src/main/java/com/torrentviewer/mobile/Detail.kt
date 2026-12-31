@@ -297,12 +297,31 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
     val toggleEpisodeWatched: (Episode) -> Unit = { ep ->
         val epKey = Ep(ep.season, ep.episode)
         val applyToggle = {
-            val next = com.torrentviewer.core.WatchCoverage.toggleManualWatched(title.imdb, epKey)
-            manualWatchedSet = com.torrentviewer.core.WatchCoverage.manualWatchedEpisodes(title.imdb)
-            watch.notes.tryEmit(
-                if (next) "Marked S%02dE%02d watched".format(ep.season, ep.episode)
-                else "Marked S%02dE%02d unwatched".format(ep.season, ep.episode)
-            )
+            if (title.isSeries && title.episodes.isNotEmpty()) {
+                val (next, count) = com.torrentviewer.core.WatchCoverage.toggleManualWatchedThrough(
+                    title.imdb,
+                    epKey,
+                    title.episodes.map { Ep(it.season, it.episode) },
+                )
+                manualWatchedSet = com.torrentviewer.core.WatchCoverage.manualWatchedEpisodes(title.imdb)
+                val prior = (count - 1).coerceAtLeast(0)
+                val code = "S%02dE%02d".format(ep.season, ep.episode)
+                watch.notes.tryEmit(
+                    when {
+                        next && prior > 0 -> "Marked $code and $prior prior watched"
+                        next -> "Marked $code watched"
+                        prior > 0 -> "Unmarked $code and $prior prior"
+                        else -> "Marked $code unwatched"
+                    }
+                )
+            } else {
+                val next = com.torrentviewer.core.WatchCoverage.toggleManualWatched(title.imdb, epKey)
+                manualWatchedSet = com.torrentviewer.core.WatchCoverage.manualWatchedEpisodes(title.imdb)
+                watch.notes.tryEmit(
+                    if (next) "Marked S%02dE%02d watched".format(ep.season, ep.episode)
+                    else "Marked S%02dE%02d unwatched".format(ep.season, ep.episode)
+                )
+            }
         }
         if (settingsNow.lockWatchTracking) {
             if (FilesLock.code() == null) {
@@ -2466,26 +2485,43 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                         }
                         Text(titleLine, style = Type.label.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    if (trackHistory) {
-                        Tap(
-                            onClick = { onToggleWatched?.invoke() },
-                            modifier = Modifier.padding(end = 2.dp),
-                            shape = CircleShape,
-                        ) {
-                            Box(
-                                Modifier.size(28.dp).clip(CircleShape).background(Ink.accent.copy(alpha = if (isWatchedNow) 0.30f else 0.22f)),
-                                contentAlignment = Alignment.Center,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (trackHistory) {
+                            Tap(
+                                onClick = { onToggleWatched?.invoke() },
+                                shape = CircleShape,
                             ) {
-                                Lc(
-                                    L.drawable.lucide_ic_eye,
-                                    tint = if (isWatchedNow) Ink.good else Color.White,
-                                    size = 17.dp,
-                                )
+                                Box(
+                                    Modifier.size(32.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Box(
+                                        Modifier.size(23.dp).clip(CircleShape).background(Ink.accent.copy(alpha = if (isWatchedNow) 0.30f else 0.22f)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Lc(
+                                            L.drawable.lucide_ic_eye,
+                                            tint = if (isWatchedNow) Ink.good else Color.White,
+                                            size = 14.dp,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Tap(onStory, shape = CircleShape) {
+                            Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+                                Lc(L.drawable.lucide_ic_info, tint = Ink.muted, size = 24.dp)
+                            }
+                        }
+                        Tap(onSources, shape = CircleShape) {
+                            Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+                                Lc(L.drawable.lucide_ic_list_video, tint = Ink.muted, size = 24.dp)
                             }
                         }
                     }
-                    Tap(onStory, shape = CircleShape) { Lc(L.drawable.lucide_ic_info, Modifier.padding(horizontal = 6.dp, vertical = 4.dp), tint = Ink.muted, size = 24.dp) }
-                    Tap(onSources, shape = CircleShape) { Lc(L.drawable.lucide_ic_list_video, Modifier.padding(horizontal = 6.dp, vertical = 4.dp), tint = Ink.muted, size = 24.dp) }
                 }
                 ep.overview?.let { Text(it, Modifier.padding(top = 0.dp), style = Type.meta.copy(color = Ink.faint, fontSize = 13.sp, lineHeight = 18.sp), maxLines = 2, overflow = TextOverflow.Ellipsis) }
         }
@@ -2535,13 +2571,13 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                                 shape = CircleShape,
                             ) {
                                 Box(
-                                    Modifier.size(26.dp).clip(CircleShape).background(Ink.accent.copy(alpha = if (isWatchedNow) 0.30f else 0.22f)),
+                                    Modifier.size(20.dp).clip(CircleShape).background(Ink.accent.copy(alpha = if (isWatchedNow) 0.30f else 0.22f)),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Lc(
                                         L.drawable.lucide_ic_eye,
                                         tint = if (isWatchedNow) Ink.good else Color.White,
-                                        size = 15.dp,
+                                        size = 12.dp,
                                     )
                                 }
                             }

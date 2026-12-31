@@ -573,34 +573,29 @@ object AiSearch {
     ): String {
         val p = provider() ?: throw IllegalStateException("Choose an AI in Settings → AI Search")
         val key = Secrets.get(keyName(p)) ?: throw IllegalStateException("Add your ${p.label} key in Settings → AI Search")
-        val meta = buildString {
-            append("Title: ").append(title)
+        val showPart = buildString {
+            append(title)
             if (!year.isNullOrBlank()) append(" (").append(year.take(4)).append(")")
             if (!episodeCode.isNullOrBlank()) {
-                append("\nEpisode: ").append(episodeCode)
-                if (!episodeName.isNullOrBlank()) append(" — ").append(episodeName)
-            }
-            append("\nPaused at: ").append(timestamp)
-            if (!duration.isNullOrBlank()) append(" / ").append(duration)
-            if (!episodeOverview.isNullOrBlank()) {
-                append("\nEpisode summary (context only): ").append(episodeOverview.trim().take(500))
+                append(" ").append(episodeCode)
+                if (!episodeName.isNullOrBlank()) append(" (").append(episodeName).append(")")
             }
         }
-        val ask = if (!question.isNullOrBlank()) {
-            "The viewer paused at this moment and asks: \"${question.trim()}\""
+        val baseQuestion = if (!question.isNullOrBlank()) {
+            "In $showPart at mark $timestamp: ${question.trim()}"
         } else {
-            "Explain clearly what is happening in this scene right now: who is meeting or speaking, why, and any important context leading into this moment."
+            "What's going on in $showPart at mark $timestamp?"
         }
-        val visualNote = if (!imageBase64Jpeg.isNullOrBlank() && p != AiProvider.DEEPSEEK) {
-            "A paused frame from the video is attached — use it to identify the characters, setting, and action visible on screen."
+        val context = if (!episodeOverview.isNullOrBlank()) {
+            "\n\nEpisode summary (for context only): ${episodeOverview.trim().take(500)}"
         } else {
-            "No video frame is attached; rely on the title, episode, and timestamp above."
+            ""
         }
-        val prompt = "$meta\n\n$visualNote\n\n$ask\n\n" +
-            "Rules:\n" +
-            "- Keep it concise, clear, and conversational (around 3–6 sentences or a few short bullet points).\n" +
-            "- DO NOT spoil later episodes or the ending beyond this paused timestamp.\n" +
-            "- If you are unsure about an exact detail at this exact second, say so honestly instead of inventing it."
-        return complete(p, key, prompt, imageBase64Jpeg = imageBase64Jpeg, plainText = true).first.trim()
+        val durNote = if (!duration.isNullOrBlank()) " (total runtime $duration)" else ""
+        val prompt = "$baseQuestion$durNote$context\n\n" +
+            "Answer clearly in 3–6 concise sentences explaining who is involved, what is happening, and why it matters. " +
+            "Do not spoil later episodes or the ending beyond mark $timestamp. " +
+            "If you aren't sure about an exact beat at that minute, say so briefly instead of guessing."
+        return complete(p, key, prompt, imageBase64Jpeg = null, plainText = true).first.trim()
     }
 }
