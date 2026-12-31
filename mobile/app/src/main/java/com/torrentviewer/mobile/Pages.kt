@@ -1305,6 +1305,7 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
                     ),
                     listOf(
                         Entry(L.drawable.lucide_ic_lock, "Lock", "A code before Library and Files", "pin password code private downloads") { page = "Lock" },
+                        Entry(L.drawable.lucide_ic_eye, "Watch history", "Tracking, watched badges and PIN lock", "watched eye progress history lock") { page = "Watch history" },
                         Entry(L.drawable.lucide_ic_file_text, "Last crash report", if (crashed) "Something failed — open to read and share it" else "Nothing has gone wrong", "crash error bug log") { page = "Last crash report" },
                         Entry(L.drawable.lucide_ic_scale, "Legal notice", "WatchHub is a media player only", "disclaimer copyright dmca") { page = "Legal notice" },
                         Entry(L.drawable.lucide_ic_shield, "Privacy policy", "What stays here and what is sent", "data") { page = "Privacy policy" },
@@ -1345,6 +1346,27 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
             }
         }
         if (page == "Lock") Panel { LockSettings { watch.notes.tryEmit(it) } }
+        if (page == "Watch history") Panel {
+            ToggleSection(
+                "Track watch history",
+                "Show progress bars and watched eye icons on episodes.",
+                settings.trackWatchHistory,
+                info = "When turned on, episodes show an eye icon top-left that turns green once watched (automatically past 75% or tapped manually).",
+            ) {
+                set(settings.copy(trackWatchHistory = it))
+            }
+            ToggleSection(
+                "Lock watch tracking",
+                "Ask for your Lock PIN before manually marking an episode watched or unwatched.",
+                settings.lockWatchTracking,
+                info = "Uses your existing PIN from Settings → Lock so accidental taps don't change your watched progress.",
+            ) {
+                set(settings.copy(lockWatchTracking = it))
+                if (it && FilesLock.code() == null) {
+                    watch.notes.tryEmit("Set a PIN in Settings → Lock to activate")
+                }
+            }
+        }
         if (page == "Legal notice") Panel { LegalText(com.torrentviewer.core.Legal.NOTICE) }
         if (page == "Privacy policy") Panel { LegalText(com.torrentviewer.core.Legal.PRIVACY) }
         if (page == "Terms and conditions") Panel { LegalText(com.torrentviewer.core.Legal.TERMS) }

@@ -149,4 +149,39 @@ object WatchCoverage {
         val e = parts[1].toIntOrNull() ?: return null
         return Ep(s, e)
     }
+
+    /** Episodes manually marked as watched via the eye icon on episode cards. */
+    fun manualWatchedEpisodes(imdb: String): Set<Ep> {
+        if (imdb.isBlank()) return emptySet()
+        return Kv.get("manual_watched:$imdb")
+            ?.split(',')
+            ?.mapNotNull { part ->
+                val p = part.split(':')
+                if (p.size == 2) {
+                    val s = p[0].toIntOrNull()
+                    val e = p[1].toIntOrNull()
+                    if (s != null && e != null) Ep(s, e) else null
+                } else null
+            }
+            ?.toSet()
+            ?: emptySet()
+    }
+
+    fun isManuallyWatched(imdb: String, ep: Ep): Boolean = ep in manualWatchedEpisodes(imdb)
+
+    fun setManualWatched(imdb: String, ep: Ep, watched: Boolean) {
+        if (imdb.isBlank()) return
+        val key = "manual_watched:$imdb"
+        val current = Kv.get(key)?.split(',')?.filter { it.isNotBlank() }?.toMutableSet() ?: mutableSetOf()
+        val token = "${ep.season}:${ep.episode}"
+        if (watched) current.add(token) else current.remove(token)
+        Kv.set(key, current.joinToString(","))
+    }
+
+    /** Toggles manual watched state for [ep] and returns the new state. */
+    fun toggleManualWatched(imdb: String, ep: Ep): Boolean {
+        val next = !isManuallyWatched(imdb, ep)
+        setManualWatched(imdb, ep, next)
+        return next
+    }
 }

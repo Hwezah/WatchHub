@@ -293,6 +293,29 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
     var ticket by remember { mutableIntStateOf(0) }
     // Torrents under MIN_SEEDS (10) seeds are left out (Settings → Streaming), unless asked for on this page.
     val settingsNow by com.torrentviewer.core.SettingsStore.value.collectAsState()
+    var manualWatchedSet by remember(title.imdb) { mutableStateOf(com.torrentviewer.core.WatchCoverage.manualWatchedEpisodes(title.imdb)) }
+    val toggleEpisodeWatched: (Episode) -> Unit = { ep ->
+        val epKey = Ep(ep.season, ep.episode)
+        val applyToggle = {
+            val next = com.torrentviewer.core.WatchCoverage.toggleManualWatched(title.imdb, epKey)
+            manualWatchedSet = com.torrentviewer.core.WatchCoverage.manualWatchedEpisodes(title.imdb)
+            watch.notes.tryEmit(
+                if (next) "Marked S%02dE%02d watched".format(ep.season, ep.episode)
+                else "Marked S%02dE%02d unwatched".format(ep.season, ep.episode)
+            )
+        }
+        if (settingsNow.lockWatchTracking) {
+            if (FilesLock.code() == null) {
+                watch.notes.tryEmit("Set a PIN in Settings → Lock first")
+            } else if (FilesLock.needed()) {
+                FilesLock.askAction { applyToggle() }
+            } else {
+                applyToggle()
+            }
+        } else {
+            applyToggle()
+        }
+    }
     val cachedIds by TorBox.cached.collectAsState()
     var showFew by remember(title.imdb) { mutableStateOf(false) }
     // Settings → Streaming's left-out resolutions, codecs and formats: gone from the list, its pills and every download pick.
@@ -1448,6 +1471,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         selected = episode?.id == ep.id,
                         seen = progress[Ep(ep.season, ep.episode)] ?: 0.0,
                         saved = Ep(ep.season, ep.episode) in savedEps,
+                        manualWatched = Ep(ep.season, ep.episode) in manualWatchedSet,
                         modifier = Modifier.widthIn(max = 720.dp),
                         inlineItem = if (settingsNow.largeEpisodeCards && activeInlineItem?.ep?.season == ep.season && activeInlineItem?.ep?.episode == ep.episode) activeInlineItem else null,
                         inlineLoading = settingsNow.largeEpisodeCards && inlineLoadingEp == Ep(ep.season, ep.episode),
@@ -1458,6 +1482,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         },
                         onDownload = { downloadEpisode(ep) },
                         onStory = { storyEp = ep; storyOpen = true },
+                        onToggleWatched = { toggleEpisodeWatched(ep) },
                     )
                 }
             } else if (title.isSeries && seasons.isNotEmpty()) {
@@ -1467,9 +1492,24 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         // The heading, with the season's download at the far end of the same line.
                         // A little room under the heading before the season pills (the owner's ask).
                         Row(Modifier.fillMaxWidth().padding(start = EDGE, end = EDGE - 4.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            // The same accent asterisk as Sources' heading, close to its word.
-                            // A notch bigger asterisk, and the words a notch under full white (the owner's choice).
-                            Lc(L.drawable.lucide_ic_asterisk, Modifier.offset(x = (-6).dp), tint = Ink.accent, size = 25.dp)
+                            // One-tap toggle between Large episode cards (menu) and Compact list cards (list), sized to match Get Batch!.
+                            Tap(
+                                onClick = {
+                                    com.torrentviewer.core.SettingsStore.save(
+                                        settingsNow.copy(largeEpisodeCards = !settingsNow.largeEpisodeCards)
+                                    )
+                                },
+                                modifier = Modifier.offset(x = (-6).dp),
+                                shape = RoundedCornerShape(6.dp),
+                            ) {
+                                Box(Modifier.padding(horizontal = 4.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+                                    Lc(
+                                        if (settingsNow.largeEpisodeCards) L.drawable.lucide_ic_menu else L.drawable.lucide_ic_list,
+                                        tint = Ink.accent,
+                                        size = 20.dp,
+                                    )
+                                }
+                            }
                             Column(Modifier.weight(1f).offset(x = (-6).dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text("Episodes", style = Type.title.copy(fontWeight = FontWeight.Bold, color = Ink.text.copy(alpha = 0.85f)))
@@ -1577,6 +1617,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         selected = episode?.id == ep.id,
                         seen = progress[Ep(ep.season, ep.episode)] ?: 0.0,
                         saved = Ep(ep.season, ep.episode) in savedEps,
+                        manualWatched = Ep(ep.season, ep.episode) in manualWatchedSet,
                         modifier = Modifier.widthIn(max = 720.dp),
                         inlineItem = if (settingsNow.largeEpisodeCards && activeInlineItem?.ep?.season == ep.season && activeInlineItem?.ep?.episode == ep.episode) activeInlineItem else null,
                         inlineLoading = settingsNow.largeEpisodeCards && inlineLoadingEp == Ep(ep.season, ep.episode),
@@ -1587,6 +1628,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                         },
                         onDownload = { downloadEpisode(ep) },
                         onStory = { storyEp = ep; storyOpen = true },
+                        onToggleWatched = { toggleEpisodeWatched(ep) },
                     )
                 }
             } else {
@@ -2368,8 +2410,11 @@ private fun Pill(text: String, tint: Color) {
  * it plays the episode (the owner's choice); the ⓘ and sources buttons keep their own taps.
  */
 @Composable
-private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?, busy: Boolean, selected: Boolean, seen: Double, saved: Boolean = false, modifier: Modifier, inlineItem: InlinePlayItem? = null, inlineLoading: Boolean = false, onPlay: () -> Unit, onSources: () -> Unit, onDownload: () -> Unit, onStory: () -> Unit) {
-    val large = com.torrentviewer.core.SettingsStore.value.collectAsState().value.largeEpisodeCards
+private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?, busy: Boolean, selected: Boolean, seen: Double, saved: Boolean = false, manualWatched: Boolean = false, modifier: Modifier, inlineItem: InlinePlayItem? = null, inlineLoading: Boolean = false, onPlay: () -> Unit, onSources: () -> Unit, onDownload: () -> Unit, onStory: () -> Unit, onToggleWatched: (() -> Unit)? = null) {
+    val rowSettings = com.torrentviewer.core.SettingsStore.value.collectAsState().value
+    val large = rowSettings.largeEpisodeCards
+    val trackHistory = rowSettings.trackWatchHistory
+    val isWatchedNow = (seen >= com.torrentviewer.core.WATCHED_AT) || manualWatched
     val meta = remember(ep.released, ep.runtime, ep.rating) {
         listOfNotNull(
             ep.released?.take(10),
@@ -2396,20 +2441,32 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                                 }
                             }
                         }
-                        if (seen > 0.02 && seen < com.torrentviewer.core.WATCHED_AT) Box(
+                        if (trackHistory && seen > 0.02 && !isWatchedNow) Box(
                             Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).fillMaxWidth(0.98f).height(4.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.3f)),
                         ) {
                             Box(Modifier.fillMaxWidth(seen.toFloat()).fillMaxHeight().clip(RoundedCornerShape(50)).background(Ink.accent))
                         }
-                        if (seen >= com.torrentviewer.core.WATCHED_AT) Box(
-                            Modifier.align(Alignment.TopStart).padding(8.dp).size(28.dp)
-                                .clip(CircleShape).background(Color.Black.copy(alpha = 0.65f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Lc(L.drawable.lucide_ic_eye, tint = Ink.good, size = 16.dp)
-                        } else if (isNew) Text(
+                        if (trackHistory) {
+                            Tap(
+                                onClick = { onToggleWatched?.invoke() },
+                                modifier = Modifier.align(Alignment.TopStart).padding(8.dp).size(28.dp),
+                                shape = CircleShape,
+                            ) {
+                                Box(
+                                    Modifier.fillMaxSize().clip(CircleShape).background(Color.Black.copy(alpha = if (isWatchedNow) 0.68f else 0.52f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Lc(
+                                        L.drawable.lucide_ic_eye,
+                                        tint = if (isWatchedNow) Ink.good else Color.White,
+                                        size = 16.dp,
+                                    )
+                                }
+                            }
+                        }
+                        if (isNew && !isWatchedNow) Text(
                             "NEW",
-                            Modifier.align(Alignment.TopStart).padding(8.dp).clip(RoundedCornerShape(4.dp)).background(Ink.accent).padding(horizontal = 6.dp, vertical = 2.dp),
+                            Modifier.align(if (trackHistory) Alignment.TopEnd else Alignment.TopStart).padding(8.dp).clip(RoundedCornerShape(4.dp)).background(Ink.accent).padding(horizontal = 6.dp, vertical = 2.dp),
                             style = Type.meta.copy(fontSize = 10.sp, color = Ink.onAccent, fontWeight = FontWeight.Bold),
                         )
                     }
@@ -2444,7 +2501,7 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                             Box(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).padding(8.dp)) { Lc(L.drawable.lucide_ic_play, tint = Color.White, size = 16.dp) }
                         }
                         // How far it got, as on Continue watching; watched through says so beside the name instead.
-                        if (seen > 0.02 && seen < com.torrentviewer.core.WATCHED_AT) Box(
+                        if (trackHistory && seen > 0.02 && !isWatchedNow) Box(
                             Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp).fillMaxWidth(0.98f).height(3.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.3f)),
                         ) {
                             Box(Modifier.fillMaxWidth(seen.toFloat()).fillMaxHeight().clip(RoundedCornerShape(50)).background(Ink.accent))
@@ -2452,13 +2509,7 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                         // "NEW" for an episode that aired within the last couple of weeks (where the catalog gives a date),
                         // drawn last so it sits over the art and the dimming, in the accent the viewer chose.
                         val isNew = remember(ep.id, ep.released) { com.torrentviewer.core.airedRecently(ep.released, System.currentTimeMillis()) }
-                        if (seen >= com.torrentviewer.core.WATCHED_AT) Box(
-                            Modifier.align(Alignment.TopStart).padding(5.dp).size(22.dp)
-                                .clip(CircleShape).background(Color.Black.copy(alpha = 0.65f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Lc(L.drawable.lucide_ic_eye, tint = Ink.good, size = 13.dp)
-                        } else if (isNew) Text(
+                        if (isNew && !isWatchedNow) Text(
                             "NEW",
                             Modifier.align(Alignment.TopStart).padding(5.dp).clip(RoundedCornerShape(3.dp)).background(Ink.accent).padding(horizontal = 5.dp, vertical = 1.dp),
                             style = Type.meta.copy(fontSize = 9.sp, color = Ink.onAccent, fontWeight = FontWeight.Bold),
@@ -2475,7 +2526,22 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                     // A notch smaller and lighter than before (the owner's ask, portrait): 14sp at the label's Medium weight.
                     // Its leading is trimmed to 16sp so the date line sits a notch closer under it, and it keeps to one line —
                     // a long name ends in dots rather than wrapping down onto the date (the owner's ask).
-                    Text("$number. ${ep.name}", style = Type.label.copy(fontSize = 14.sp, lineHeight = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("$number. ${ep.name}", Modifier.weight(1f), style = Type.label.copy(fontSize = 14.sp, lineHeight = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (trackHistory) {
+                            Tap(
+                                onClick = { onToggleWatched?.invoke() },
+                                shape = CircleShape,
+                            ) {
+                                Lc(
+                                    L.drawable.lucide_ic_eye,
+                                    Modifier.padding(start = 6.dp, end = 5.dp, top = 2.dp, bottom = 2.dp),
+                                    tint = if (isWatchedNow) Ink.good else Color.White,
+                                    size = 18.dp,
+                                )
+                            }
+                        }
+                    }
                     // Date · time · rating, right under the name.
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
@@ -2488,7 +2554,7 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                                 com.torrentviewer.core.episodeTimeLabel(ep.runtime),
                                 com.torrentviewer.core.episodeScoreLabel(ep.rating),
                             ).joinToString("  |  ")
-                            if (seen >= com.torrentviewer.core.WATCHED_AT) {
+                            if (trackHistory && isWatchedNow) {
                                 Lc(L.drawable.lucide_ic_check, tint = Ink.good, size = 13.dp)
                                 Text(" Watched" + if (meta.isNotEmpty()) "  ·  " else "", style = Type.meta.copy(color = Ink.good, fontSize = 12.sp, fontWeight = FontWeight.SemiBold), maxLines = 1)
                             }

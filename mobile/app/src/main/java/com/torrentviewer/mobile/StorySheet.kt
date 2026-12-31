@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.R as L
 import com.torrentviewer.core.Breakdown
@@ -87,7 +88,14 @@ fun StorySheet(title: Title, episode: Episode?, onDismiss: () -> Unit) {
                             }
                         }
                     }
-                    item { Text(got.source, Modifier.padding(top = 6.dp), style = Type.meta.copy(color = Ink.faint)) }
+                    item {
+                        Text(
+                            got.source,
+                            Modifier.fillMaxWidth().padding(top = 6.dp),
+                            style = Type.meta.copy(color = Ink.faint),
+                            textAlign = if (isPortraitPhone()) TextAlign.Center else TextAlign.Start,
+                        )
+                    }
                 }
             }
         }

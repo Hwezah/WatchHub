@@ -62,6 +62,8 @@ object FilesLock {
 
     /** The tab the code is being asked for, its row open over the tab bar; null when none. */
     var asking by mutableStateOf<Tab?>(null)
+    /** True when the PIN sheet is guarding an in-page action (such as marking an episode watched). */
+    var askingAction by mutableStateOf(false)
 
     /**
      * A link another app Shared to WatchHub is opening the Browser to grab it: that page shows without the code (the
@@ -81,13 +83,23 @@ object FilesLock {
     /** The pin pad put away without opening anything: its page went off screen. */
     fun dismiss() {
         asking = null
+        askingAction = false
         then = null
     }
 
     /** Asks for the code before [tab], and [after] once it's right. */
     fun ask(tab: Tab, after: (() -> Unit)? = null) {
         then = after
+        askingAction = false
         asking = tab
+        asks++
+    }
+
+    /** Asks for the code before running an in-page action (e.g. toggling watched status). */
+    fun askAction(after: () -> Unit) {
+        then = after
+        asking = null
+        askingAction = true
         asks++
     }
 
@@ -155,6 +167,7 @@ object FilesLock {
     fun passed(tab: Tab?, onOpen: (Tab) -> Unit) {
         val after = then
         asking = null
+        askingAction = false
         then = null
         if (after != null) after() else tab?.let { arriving = it; onOpen(it) }
     }

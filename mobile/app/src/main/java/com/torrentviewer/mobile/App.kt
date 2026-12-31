@@ -827,8 +827,8 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
         PageGrab.page?.let { url -> if (!Kids.on) SaveSheet(url, PageGrab.name.take(70), null, onDone = { PageGrab.clear() }) else PageGrab.clear() }
         // The code pad is always its own sheet now (the owner's choice: no pin row in the bottom nav). The locked page's
         // green "Tap to unlock" brings it up; dismissing it just returns to that page, so a real lock is never stranded.
-        if (FilesLock.asking != null) {
-            BottomSheet("Code", onDismiss = { FilesLock.asking = null }) { CodeRow(onOpen = choose) }
+        if (FilesLock.asking != null || FilesLock.askingAction) {
+            BottomSheet("Code", onDismiss = { FilesLock.dismiss() }) { CodeRow(onOpen = choose) }
         }
 
         // A slim strip along the very top, its face reaching up behind the status bar (it pads itself below it).
