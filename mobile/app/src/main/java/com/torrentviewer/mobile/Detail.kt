@@ -1938,7 +1938,7 @@ Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
                             onDownload = { keepSeason(hit, s) },
                             shape = shape,
                             showDivider = joined && idx < packList.lastIndex,
-                            extraTop = if (joined) 10.dp else 0.dp,
+                            extraTop = if (joined) 5.dp else 0.dp,
                             extraBottom = if (joined) 5.dp else 0.dp,
                         ) { keepSeason(hit, s) }
                     }
@@ -2335,7 +2335,7 @@ private fun LazyListScope.sources(
             active = activeUri != null && hit.uri == activeUri,
             shape = shape,
             showDivider = joined && idx < folded.lastIndex,
-            extraTop = if (joined) 10.dp else 0.dp,
+            extraTop = if (joined) 5.dp else 0.dp,
             extraBottom = if (joined) 5.dp else 0.dp,
         ) { onPlay(hit) }
     }
@@ -2769,9 +2769,9 @@ fun Source(
                     }
                 }
             }
-            Column(cardMod.padding(end = 4.dp, top = 10.dp + extraTop, bottom = 5.dp + extraBottom)) {
+            Column(cardMod.padding(end = 4.dp, top = 5.dp + extraTop, bottom = 5.dp + extraBottom)) {
                 Box(Modifier.fillMaxWidth().padding(start = 14.dp, end = 10.dp)) { titleContent() }
-                Row(Modifier.fillMaxWidth().padding(start = 14.dp, top = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(start = 14.dp).offset(y = (-2).dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                         if (fusion != null && fusion.isNotEmpty()) {
                             FusionBadgeRow(fusion, Modifier.weight(1f, fill = false).padding(end = 6.dp))

@@ -224,8 +224,8 @@ fun DownloadsScreen(
                         shape = if (inFolder) DL_CARD else cardShape,
                         bottomGap = if (inFolder) 8.dp else cardGap,
                         showDivider = !inFolder && cardDiv,
-                        extraTop = if (!inFolder && joined) 6.dp else 0.dp,
-                        extraBottom = if (!inFolder && joined) 6.dp else 0.dp,
+                        extraTop = if (!inFolder && joined) 4.dp else 0.dp,
+                        extraBottom = if (!inFolder && joined) 4.dp else 0.dp,
                         joinedBlock = !inFolder && joined,
                     )
                 }
@@ -243,8 +243,8 @@ fun DownloadsScreen(
                     shape = cardShape,
                     bottomGap = cardGap,
                     showDivider = cardDiv,
-                    extraTop = if (joined) 6.dp else 0.dp,
-                    extraBottom = if (joined) 6.dp else 0.dp,
+                    extraTop = if (joined) 4.dp else 0.dp,
+                    extraBottom = if (joined) 4.dp else 0.dp,
                 )
             }
         }
@@ -299,9 +299,9 @@ fun DownloadsScreen(
                     leftIcon = R.drawable.ic_trash_x, leftTint = Ink.danger,
                     backing = cardShape, inset = cardGap,
                 ) {
-                    FinishedRow(f, f.label, poster = true, { play(f) }, { deleting = f }, onStory = storyOf(f) { story = it }, onOptions = { finishedOptions = f }, shape = cardShape, bottomGap = cardGap, showDivider = cardDiv, extraTop = if (joined) 10.dp else 0.dp, extraBottom = if (joined) 10.dp else 0.dp)
+                    FinishedRow(f, f.label, poster = true, { play(f) }, { deleting = f }, onStory = storyOf(f) { story = it }, onOptions = { finishedOptions = f }, shape = cardShape, bottomGap = cardGap, showDivider = cardDiv, extraTop = if (joined) 4.dp else 0.dp, extraBottom = if (joined) 4.dp else 0.dp)
                 }
-            } else ShowGroup(group.sortedBy { it.label }, play, onStory = { story = it }, onOptions = { finishedOptions = it }, shape = cardShape, bottomGap = cardGap, showDivider = cardDiv, extraTop = if (joined) 6.dp else 0.dp, extraBottom = if (joined) 6.dp else 0.dp) { deleting = it }
+            } else ShowGroup(group.sortedBy { it.label }, play, onStory = { story = it }, onOptions = { finishedOptions = it }, shape = cardShape, bottomGap = cardGap, showDivider = cardDiv, extraTop = if (joined) 4.dp else 0.dp, extraBottom = if (joined) 6.dp else 0.dp) { deleting = it }
         }
     }
 
@@ -642,7 +642,7 @@ private fun FinishedRow(f: Finished, name: String, poster: Boolean, onPlay: () -
     val card = poster
     Tap(onPlay, Modifier.fillMaxWidth().padding(bottom = bottomGap), if (card) shape else RoundedCornerShape(5.dp), onLongClick = onDelete) {
         Row(
-            (if (card) Modifier.frosted(shape, CARD_FACE).padding(start = 16.dp, end = 6.dp, top = 10.dp + extraTop, bottom = 10.dp + extraBottom) else Modifier),
+            (if (card) Modifier.frosted(shape, CARD_FACE).padding(start = 16.dp, end = 6.dp, top = 8.dp + extraTop, bottom = 8.dp + extraBottom) else Modifier),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val badgeIcon = if (f.imdb != null) L.drawable.lucide_ic_film else downloadIconOf(f.file.name, f.label)
