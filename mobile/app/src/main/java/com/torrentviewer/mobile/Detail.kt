@@ -2498,12 +2498,17 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                                     Modifier.size(30.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
+                                    val eyeBgAlpha = if (Ink.isDark) {
+                                        if (isWatchedNow) 0.42f else 0.34f
+                                    } else {
+                                        if (isWatchedNow) 0.68f else 0.58f
+                                    }
                                     Box(
-                                        Modifier.size(25.dp).clip(CircleShape).background(Ink.accent.copy(alpha = if (isWatchedNow) 0.30f else 0.22f)),
+                                        Modifier.size(25.dp).clip(CircleShape).background(Ink.accent.copy(alpha = eyeBgAlpha)),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Lc(
-                                            L.drawable.lucide_ic_eye,
+                                            R.drawable.ic_eye_filled,
                                             tint = if (isWatchedNow) Ink.good else Color.White,
                                             size = 15.dp,
                                         )
@@ -2570,12 +2575,17 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                                 modifier = Modifier.padding(start = 6.dp, end = 2.dp),
                                 shape = CircleShape,
                             ) {
+                                val eyeBgAlpha = if (Ink.isDark) {
+                                    if (isWatchedNow) 0.42f else 0.34f
+                                } else {
+                                    if (isWatchedNow) 0.68f else 0.58f
+                                }
                                 Box(
-                                    Modifier.size(21.dp).clip(CircleShape).background(Ink.accent.copy(alpha = if (isWatchedNow) 0.30f else 0.22f)),
+                                    Modifier.size(21.dp).clip(CircleShape).background(Ink.accent.copy(alpha = eyeBgAlpha)),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Lc(
-                                        L.drawable.lucide_ic_eye,
+                                        R.drawable.ic_eye_filled,
                                         tint = if (isWatchedNow) Ink.good else Color.White,
                                         size = 13.dp,
                                     )
