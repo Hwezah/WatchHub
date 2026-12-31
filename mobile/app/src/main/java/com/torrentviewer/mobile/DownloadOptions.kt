@@ -392,29 +392,25 @@ fun AddLinkSheet(onDismiss: () -> Unit) {
         }
     }
     BottomSheet("Add a link", onDismiss) {
-        androidx.compose.foundation.layout.Row(
-            Modifier.fillMaxWidth().padding(start = 12.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
-            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
-        ) {
-            Field(
-                link,
-                { link = it },
-                "Long-tap to paste copied link…",
-                Modifier.weight(1f),
-                focus = focus,
-                height = 48.dp,
-                onSubmit = { if (link.isNotBlank()) submitLink() },
-            )
-            val arrowColor = if (link.isNotBlank()) Ink.accent else Ink.muted
-            Tap(submitLink, shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)) {
-                Lc(
-                    L.drawable.lucide_ic_external_link,
-                    Modifier.padding(6.dp),
-                    tint = arrowColor,
-                    size = 30.dp,
-                )
-            }
-        }
+        val arrowColor = if (link.isNotBlank()) Ink.accent else Ink.muted
+        Field(
+            link,
+            { link = it },
+            "Long-tap to paste copied link…",
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            focus = focus,
+            height = 48.dp,
+            onSubmit = { if (link.isNotBlank()) submitLink() },
+            trailing = {
+                Tap(submitLink, shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)) {
+                    Lc(
+                        L.drawable.lucide_ic_external_link,
+                        Modifier.padding(4.dp),
+                        tint = arrowColor,
+                        size = 22.dp,
+                    )
+                }
+            },
+        )
     }
 }

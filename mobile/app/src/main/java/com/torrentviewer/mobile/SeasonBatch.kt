@@ -724,7 +724,7 @@ fun BatchSheet(title: Title, seasons: List<Int>, say: (String) -> Unit, onDismis
                 // unconfirmed, or why it isn't the preferred 720p MKV.
                 val note = if (hit == null) null else when {
                     // Why this one is ticked off though it found something: it's already on the phone.
-                    com.torrentviewer.core.Ep(ep.season, ep.episode) in already && ep.id in skipped -> "already saved — tap to get it again"
+                    com.torrentviewer.core.Ep(ep.season, ep.episode) in already && ep.id in skipped -> "already saved"
                     ep.id !in finished -> "still looking"
                     // A much lighter 720p MKV exists, but only for the app's own downloader (it needs its site's headers, or is a torrent).
                     external && filter == BatchFilter() && onTarget(listOf(hit), prefs, ::seasonPick) &&

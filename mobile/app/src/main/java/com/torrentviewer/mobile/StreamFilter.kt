@@ -276,15 +276,15 @@ fun StreamSourceSheet(onDismiss: () -> Unit, onPicked: () -> Unit) {
                         Spacer(Modifier.width(14.dp))
                         Tap(
                             { if (!adding) submitAdd() },
-                            Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(Ink.accent),
-                            RoundedCornerShape(8.dp),
+                            Modifier.size(34.dp),
+                            CircleShape,
                         ) {
-                            Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
-                                if (adding) Spinner(size = 18.dp)
+                            Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+                                if (adding) Spinner(size = 20.dp)
                                 else Lc(
                                     L.drawable.lucide_ic_plus,
-                                    tint = Ink.text,
-                                    size = 18.dp,
+                                    tint = Ink.accent,
+                                    size = 26.dp,
                                 )
                             }
                         }
