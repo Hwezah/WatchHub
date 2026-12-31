@@ -113,6 +113,110 @@ fun aiRequest(provider: AiProvider, model: String, key: String, prompt: String, 
 }
 
 /**
+ * Plain-text (optionally multimodal) request for explaining a paused movie or episode scene.
+ * Gemini, Claude, ChatGPT (OpenAI), and OpenRouter accept inline JPEG frames; DeepSeek falls back to text only.
+ */
+fun aiVisionRequest(
+    provider: AiProvider,
+    model: String,
+    key: String,
+    prompt: String,
+    imageBase64Jpeg: String?,
+    thinking: AiThinking = AiThinking.MINIMAL,
+): AiRequest {
+    val m = model.trim().ifEmpty { provider.defaultModel }
+    val img = imageBase64Jpeg?.takeIf { it.isNotBlank() }
+    return when (provider) {
+        AiProvider.CLAUDE -> {
+            val content = JSONArray()
+            if (img != null) {
+                content.put(
+                    JSONObject()
+                        .put("type", "image")
+                        .put(
+                            "source",
+                            JSONObject()
+                                .put("type", "base64")
+                                .put("media_type", "image/jpeg")
+                                .put("data", img),
+                        ),
+                )
+            }
+            content.put(JSONObject().put("type", "text").put("text", prompt))
+            AiRequest(
+                "https://api.anthropic.com/v1/messages",
+                mapOf(
+                    "x-api-key" to key,
+                    "anthropic-version" to "2026-10-21",
+                    "anthropic-beta" to "server-side-fallback-2026-07-01",
+                ),
+                JSONObject()
+                    .put("model", m)
+                    .put("max_tokens", 1200)
+                    .put("output_config", JSONObject().put("effort", "low"))
+                    .put("fallbacks", "default")
+                    .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
+                    .toString(),
+            )
+        }
+        AiProvider.GEMINI -> {
+            val parts = JSONArray()
+            if (img != null) {
+                parts.put(
+                    JSONObject().put(
+                        "inline_data",
+                        JSONObject()
+                            .put("mime_type", "image/jpeg")
+                            .put("data", img),
+                    ),
+                )
+            }
+            parts.put(JSONObject().put("text", prompt))
+            AiRequest(
+                "https://generativelanguage.googleapis.com/v1beta/models/${enc(m)}:generateContent",
+                mapOf("x-goog-api-key" to key),
+                JSONObject()
+                    .put("contents", JSONArray().put(JSONObject().put("parts", parts)))
+                    .put("generationConfig", JSONObject().apply {
+                        when (thinking) {
+                            AiThinking.MINIMAL -> put("thinkingConfig", JSONObject().put("thinkingLevel", "minimal"))
+                            AiThinking.ZERO -> put("thinkingConfig", JSONObject().put("thinkingBudget", 0))
+                            AiThinking.DEFAULT -> Unit
+                        }
+                    })
+                    .toString(),
+            )
+        }
+        AiProvider.OPENAI, AiProvider.DEEPSEEK, AiProvider.OPENROUTER -> {
+            val url = when (provider) {
+                AiProvider.OPENAI -> "https://api.openai.com/v1/chat/completions"
+                AiProvider.DEEPSEEK -> "https://api.deepseek.com/chat/completions"
+                else -> "https://openrouter.ai/api/v1/chat/completions"
+            }
+            val msgContent: Any = if (img != null && provider != AiProvider.DEEPSEEK) {
+                JSONArray()
+                    .put(JSONObject().put("type", "text").put("text", prompt))
+                    .put(
+                        JSONObject()
+                            .put("type", "image_url")
+                            .put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$img")),
+                    )
+            } else {
+                prompt
+            }
+            AiRequest(
+                url,
+                mapOf("Authorization" to "Bearer $key"),
+                JSONObject()
+                    .put("model", m)
+                    .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", msgContent)))
+                    .toString(),
+            )
+        }
+    }
+}
+
+/**
  * The request listing the models [key] may use, for when the one asked for is unknown (retired or renamed): Gemini's
  * and the OpenAI-format services'. Null for Claude, whose default is the current model.
  */
@@ -302,8 +406,9 @@ object AiSearch {
      * to show when the provider fails.
      */
     /** One request and its answer's text; a connection cut before the answer is asked once more, then said in plain words. */
-    private suspend fun askOnce(p: AiProvider, m: String, key: String, prompt: String, thinking: AiThinking): String {
-        val req = aiRequest(p, m, key, prompt, thinking)
+    private suspend fun askOnce(p: AiProvider, m: String, key: String, prompt: String, thinking: AiThinking, imageBase64Jpeg: String? = null): String {
+        val req = if (imageBase64Jpeg == null) aiRequest(p, m, key, prompt, thinking)
+            else aiVisionRequest(p, m, key, prompt, imageBase64Jpeg, thinking)
         // A connection cut before the answer (the app left the screen, the network switched) is asked once more;
         // a second cut is said in plain words. The service's own errors (HttpException) go straight up.
         repeat(2) { attempt ->
@@ -326,18 +431,38 @@ object AiSearch {
      * earlier for this service, else the default; an unknown default makes it ask the service which models the key
      * may use and switch to the newest. Throws with a message to show.
      */
-    private suspend fun complete(p: AiProvider, key: String, prompt: String): Pair<String, String> {
+    private suspend fun complete(p: AiProvider, key: String, prompt: String, imageBase64Jpeg: String? = null, plainText: Boolean = false): Pair<String, String> {
         val typed = SettingsStore.value.value.aiModel
         val model = typed.ifBlank { Kv.global(foundKey(p)).orEmpty() }
+        suspend fun send(m: String, way: AiThinking): String {
+            val req = if (plainText || imageBase64Jpeg != null) {
+                aiVisionRequest(p, m, key, prompt, imageBase64Jpeg, way)
+            } else {
+                aiRequest(p, m, key, prompt, way)
+            }
+            repeat(2) { attempt ->
+                try {
+                    return aiReplyText(p, Net.postJson(req.url, req.body, timeoutMs = 45_000, quiet = true, headers = req.headers))
+                } catch (e: HttpException) {
+                    throw e
+                } catch (e: java.io.IOException) {
+                    if (attempt == 1) throw IllegalStateException(
+                        "The connection to ${p.label} dropped before it answered — try again, and keep WatchHub open while it thinks",
+                    )
+                    kotlinx.coroutines.delay(1500)
+                }
+            }
+            error("unreachable")
+        }
         suspend fun ask(m: String): String {
-            if (p != AiProvider.GEMINI) return askOnce(p, m, key, prompt, AiThinking.DEFAULT)
+            if (p != AiProvider.GEMINI) return send(m, AiThinking.DEFAULT)
             // From the way this model last accepted, so a refused spelling costs a round trip once, not every search.
             val name = m.ifBlank { p.defaultModel }
             val known = Kv.global("ai-thinking:$name")?.let { saved -> AiThinking.entries.firstOrNull { it.name == saved } }
             val ways = AiThinking.entries.dropWhile { known != null && it != known }
             for ((i, way) in ways.withIndex()) {
                 try {
-                    return askOnce(p, m, key, prompt, way).also { if (way != known) Kv.setGlobal("ai-thinking:$name", way.name) }
+                    return send(m, way).also { if (way != known) Kv.setGlobal("ai-thinking:$name", way.name) }
                 } catch (e: HttpException) {
                     if (e.code != 400 || i == ways.lastIndex) throw e
                 }
@@ -429,5 +554,65 @@ object AiSearch {
             }
         }
         return now()
+    }
+
+    /**
+     * Explains what is happening in the currently paused scene using the viewer's configured AI provider.
+     * Uses the captured JPEG frame (when available) plus title, episode, timestamp, and optional follow-up question.
+     */
+    suspend fun explainScene(
+        title: String,
+        year: String?,
+        episodeCode: String?,
+        episodeName: String?,
+        episodeOverview: String?,
+        timestamp: String,
+        duration: String?,
+        question: String? = null,
+        imageBase64Jpeg: String? = null,
+    ): String {
+        val p = provider() ?: throw IllegalStateException("Choose an AI in Settings → AI Search")
+        val key = Secrets.get(keyName(p)) ?: throw IllegalStateException("Add your ${p.label} key in Settings → AI Search")
+        val meta = buildString {
+            append("Title: ").append(title)
+            if (!year.isNullOrBlank()) append(" (").append(year.take(4)).append(")")
+            if (!episodeCode.isNullOrBlank()) {
+                append("
+Episode: ").append(episodeCode)
+                if (!episodeName.isNullOrBlank()) append(" — ").append(episodeName)
+            }
+            append("
+Paused at: ").append(timestamp)
+            if (!duration.isNullOrBlank()) append(" / ").append(duration)
+            if (!episodeOverview.isNullOrBlank()) {
+                append("
+Episode summary (context only): ").append(episodeOverview.trim().take(500))
+            }
+        }
+        val ask = if (!question.isNullOrBlank()) {
+            "The viewer paused at this moment and asks: "${question.trim()}""
+        } else {
+            "Explain clearly what is happening in this scene right now: who is meeting or speaking, why, and any important context leading into this moment."
+        }
+        val visualNote = if (!imageBase64Jpeg.isNullOrBlank() && p != AiProvider.DEEPSEEK) {
+            "A paused frame from the video is attached — use it to identify the characters, setting, and action visible on screen."
+        } else {
+            "No video frame is attached; rely on the title, episode, and timestamp above."
+        }
+        val prompt = "$meta
+
+$visualNote
+
+$ask
+
+" +
+            "Rules:
+" +
+            "- Keep it concise, clear, and conversational (around 3–6 sentences or a few short bullet points).
+" +
+            "- DO NOT spoil later episodes or the ending beyond this paused timestamp.
+" +
+            "- If you are unsure about an exact detail at this exact second, say so honestly instead of inventing it."
+        return complete(p, key, prompt, imageBase64Jpeg = imageBase64Jpeg, plainText = true).first.trim()
     }
 }

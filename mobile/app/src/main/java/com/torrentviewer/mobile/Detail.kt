@@ -2446,27 +2446,9 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                         ) {
                             Box(Modifier.fillMaxWidth(seen.toFloat()).fillMaxHeight().clip(RoundedCornerShape(50)).background(Ink.accent))
                         }
-                        if (trackHistory) {
-                            Tap(
-                                onClick = { onToggleWatched?.invoke() },
-                                modifier = Modifier.align(Alignment.TopStart).padding(8.dp).size(28.dp),
-                                shape = CircleShape,
-                            ) {
-                                Box(
-                                    Modifier.fillMaxSize().clip(CircleShape).background(Color.Black.copy(alpha = if (isWatchedNow) 0.68f else 0.52f)),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Lc(
-                                        L.drawable.lucide_ic_eye,
-                                        tint = if (isWatchedNow) Ink.good else Color.White,
-                                        size = 16.dp,
-                                    )
-                                }
-                            }
-                        }
                         if (isNew && !isWatchedNow) Text(
                             "NEW",
-                            Modifier.align(if (trackHistory) Alignment.TopEnd else Alignment.TopStart).padding(8.dp).clip(RoundedCornerShape(4.dp)).background(Ink.accent).padding(horizontal = 6.dp, vertical = 2.dp),
+                            Modifier.align(Alignment.TopStart).padding(8.dp).clip(RoundedCornerShape(4.dp)).background(Ink.accent).padding(horizontal = 6.dp, vertical = 2.dp),
                             style = Type.meta.copy(fontSize = 10.sp, color = Ink.onAccent, fontWeight = FontWeight.Bold),
                         )
                     }
@@ -2484,10 +2466,28 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                         }
                         Text(titleLine, style = Type.label.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Tap(onStory, shape = CircleShape) { Lc(L.drawable.lucide_ic_info, Modifier.padding(8.dp), tint = Ink.muted, size = 24.dp) }
-                    Tap(onSources, shape = CircleShape) { Lc(L.drawable.lucide_ic_list_video, Modifier.padding(8.dp), tint = Ink.muted, size = 24.dp) }
+                    if (trackHistory) {
+                        Tap(
+                            onClick = { onToggleWatched?.invoke() },
+                            modifier = Modifier.padding(end = 2.dp),
+                            shape = CircleShape,
+                        ) {
+                            Box(
+                                Modifier.size(28.dp).clip(CircleShape).background(Ink.accent.copy(alpha = if (isWatchedNow) 0.30f else 0.22f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Lc(
+                                    L.drawable.lucide_ic_eye,
+                                    tint = if (isWatchedNow) Ink.good else Color.White,
+                                    size = 17.dp,
+                                )
+                            }
+                        }
+                    }
+                    Tap(onStory, shape = CircleShape) { Lc(L.drawable.lucide_ic_info, Modifier.padding(horizontal = 6.dp, vertical = 4.dp), tint = Ink.muted, size = 24.dp) }
+                    Tap(onSources, shape = CircleShape) { Lc(L.drawable.lucide_ic_list_video, Modifier.padding(horizontal = 6.dp, vertical = 4.dp), tint = Ink.muted, size = 24.dp) }
                 }
-                ep.overview?.let { Text(it, Modifier.padding(top = 2.dp), style = Type.meta.copy(color = Ink.faint, fontSize = 13.sp, lineHeight = 18.sp), maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                ep.overview?.let { Text(it, Modifier.padding(top = 0.dp), style = Type.meta.copy(color = Ink.faint, fontSize = 13.sp, lineHeight = 18.sp), maxLines = 2, overflow = TextOverflow.Ellipsis) }
         }
         return
     }
@@ -2531,14 +2531,19 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                         if (trackHistory) {
                             Tap(
                                 onClick = { onToggleWatched?.invoke() },
+                                modifier = Modifier.padding(start = 6.dp, end = 2.dp),
                                 shape = CircleShape,
                             ) {
-                                Lc(
-                                    L.drawable.lucide_ic_eye,
-                                    Modifier.padding(start = 6.dp, end = 5.dp, top = 2.dp, bottom = 2.dp),
-                                    tint = if (isWatchedNow) Ink.good else Color.White,
-                                    size = 18.dp,
-                                )
+                                Box(
+                                    Modifier.size(26.dp).clip(CircleShape).background(Ink.accent.copy(alpha = if (isWatchedNow) 0.30f else 0.22f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Lc(
+                                        L.drawable.lucide_ic_eye,
+                                        tint = if (isWatchedNow) Ink.good else Color.White,
+                                        size = 15.dp,
+                                    )
+                                }
                             }
                         }
                     }
@@ -2572,7 +2577,7 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                 }
                 // No ⬇ of its own (the owner's choice): the sources' list has one on every release, and the season its Download.
             }
-            ep.overview?.let { Text(it, Modifier.padding(top = 6.dp), style = Type.meta.copy(color = Ink.faint, fontSize = 12.sp), maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            ep.overview?.let { Text(it, Modifier.padding(top = 3.dp), style = Type.meta.copy(color = Ink.faint, fontSize = 12.sp), maxLines = 2, overflow = TextOverflow.Ellipsis) }
         }
     }
 }
