@@ -2518,7 +2518,7 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                         }
                         Tap(onSources, shape = CircleShape) {
                             Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
-                                Lc(L.drawable.lucide_ic_list_video, tint = Ink.muted, size = 24.dp)
+                                Lc(L.drawable.lucide_ic_list_video, Modifier.offset(x = (-2).dp), tint = Ink.muted, size = 24.dp)
                             }
                         }
                     }

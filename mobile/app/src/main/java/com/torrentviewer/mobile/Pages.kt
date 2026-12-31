@@ -1366,6 +1366,91 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
                     watch.notes.tryEmit("Set a PIN in Settings → Lock to activate")
                 }
             }
+            var syncUrlDraft by remember(settings.syncServerUrl) { mutableStateOf(settings.syncServerUrl) }
+            var syncCodeDraft by remember(settings.syncCode) { mutableStateOf(settings.syncCode) }
+            var syncing by remember { mutableStateOf(false) }
+            val syncScope = rememberCoroutineScope()
+            val syncConfigured = com.torrentviewer.core.WatchSync.isConfigured(settings)
+            val syncLastLabel = remember(settings.syncLastAt) {
+                if (settings.syncLastAt <= 0L) "Not synced yet"
+                else {
+                    val fmt = java.text.SimpleDateFormat("MMM d, HH:mm", java.util.Locale.getDefault())
+                    "Last synced: ${fmt.format(java.util.Date(settings.syncLastAt))}"
+                }
+            }
+            Section(
+                "Cloud sync",
+                "Sync watched badges, progress, and resume points across reinstalls or devices using your own Cloudflare Worker. Leave blank to keep everything local.",
+                info = "WatchHub never ships a shared server or database. Paste your own Worker URL and pick a sync code (6–32 characters). When either field is empty, zero network requests are made.",
+            ) {
+                Text("Sync server URL", style = Type.meta.copy(color = Ink.muted, fontSize = 11.sp), modifier = Modifier.padding(bottom = 6.dp))
+                Field(syncUrlDraft, { syncUrlDraft = it.trim() }, "https://your-worker.workers.dev", Modifier.fillMaxWidth(), height = 44.dp)
+                Spacer(Modifier.height(12.dp))
+                Text("Sync code", style = Type.meta.copy(color = Ink.muted, fontSize = 11.sp), modifier = Modifier.padding(bottom = 6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Field(syncCodeDraft, { syncCodeDraft = it.trim().uppercase() }, "WH-XXXX-XXXX", Modifier.weight(1f), height = 44.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Button("Generate", {
+                        syncCodeDraft = com.torrentviewer.core.WatchSync.generateCode()
+                    }, icon = L.drawable.lucide_ic_sparkles)
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Button(
+                        if (syncing) "Syncing…" else "Save & Sync",
+                        {
+                            if (syncing) return@Button
+                            val cleanUrl = com.torrentviewer.core.WatchSync.normalizeUrl(syncUrlDraft)
+                            val cleanCode = com.torrentviewer.core.WatchSync.normalizeCode(syncCodeDraft)
+                            if (cleanUrl.isEmpty() || cleanCode.isEmpty()) {
+                                watch.notes.tryEmit("Enter both a server URL and sync code")
+                                return@Button
+                            }
+                            if (!(cleanUrl.startsWith("https://") || cleanUrl.startsWith("http://"))) {
+                                watch.notes.tryEmit("Server URL must start with https://")
+                                return@Button
+                            }
+                            if (cleanCode.length !in 6..32) {
+                                watch.notes.tryEmit("Sync code must be 6–32 characters")
+                                return@Button
+                            }
+                            syncUrlDraft = cleanUrl
+                            syncCodeDraft = cleanCode
+                            set(settings.copy(syncServerUrl = cleanUrl, syncCode = cleanCode))
+                            syncing = true
+                            syncScope.launch {
+                                when (val res = com.torrentviewer.core.WatchSync.syncNow()) {
+                                    is com.torrentviewer.core.WatchSync.Result.Ok -> watch.notes.tryEmit(res.message)
+                                    is com.torrentviewer.core.WatchSync.Result.Error -> watch.notes.tryEmit(res.message)
+                                    com.torrentviewer.core.WatchSync.Result.Disabled -> Unit
+                                }
+                                syncing = false
+                            }
+                        },
+                        icon = L.drawable.lucide_ic_refresh_cw,
+                    )
+                    if (syncConfigured) {
+                        Button(
+                            "Clear",
+                            {
+                                syncUrlDraft = ""
+                                syncCodeDraft = ""
+                                set(settings.copy(syncServerUrl = "", syncCode = "", syncLastAt = 0L))
+                                watch.notes.tryEmit("Cloud sync turned off")
+                            },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    if (syncConfigured) syncLastLabel else "Local only — no sync server configured",
+                    style = Type.meta.copy(color = Ink.faint, fontSize = 11.sp),
+                )
+            }
         }
         if (page == "Legal notice") Panel { LegalText(com.torrentviewer.core.Legal.NOTICE) }
         if (page == "Privacy policy") Panel { LegalText(com.torrentviewer.core.Legal.PRIVACY) }
@@ -1374,6 +1459,33 @@ fun SettingsScreen(watch: Watch, who: Profile, onSwitchProfile: () -> Unit, onAd
         if (page == "Integrations") Panel {
             Text("What you finish here is marked watched on your accounts, and what they have watched shows here. You sign in on each service's own page, so your password never comes to WatchHub.", Modifier.padding(bottom = 18.dp), style = Type.meta.copy(color = Ink.faint))
             com.torrentviewer.core.WATCH_TRACKERS.forEach { TrackerSection(it) }
+            var traktId by remember { mutableStateOf(com.torrentviewer.core.Trakt.clientId) }
+            var traktSecret by remember { mutableStateOf(com.torrentviewer.core.Trakt.clientSecret) }
+            Section(
+                "Trakt API keys",
+                "Optional: paste your own free Trakt Client ID & Secret (from trakt.tv/oauth/applications) to enable Trakt sync. Stored encrypted on this phone.",
+                info = "Create a free application on trakt.tv with redirect URI urn:ietf:wg:oauth:2.0:oob, then paste the Client ID and Client Secret here.",
+            ) {
+                Field(traktId, { traktId = it.trim() }, "Trakt Client ID", Modifier.fillMaxWidth(), height = 44.dp)
+                Spacer(Modifier.height(8.dp))
+                Field(traktSecret, { traktSecret = it.trim() }, "Trakt Client Secret", Modifier.fillMaxWidth(), secret = true, height = 44.dp)
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button("Save Trakt keys", {
+                        com.torrentviewer.core.Trakt.saveCredentials(traktId, traktSecret)
+                        watch.notes.tryEmit(if (com.torrentviewer.core.Trakt.available) "Trakt enabled — tap Connect above" else "Enter both Client ID and Secret")
+                    }, icon = L.drawable.lucide_ic_lock_keyhole)
+                    if (com.torrentviewer.core.Trakt.available) {
+                        Button("Clear", {
+                            com.torrentviewer.core.Trakt.disconnect()
+                            com.torrentviewer.core.Trakt.saveCredentials("", "")
+                            traktId = ""
+                            traktSecret = ""
+                            watch.notes.tryEmit("Trakt keys cleared")
+                        })
+                    }
+                }
+            }
         }
 
         if (page == "Account") Panel {

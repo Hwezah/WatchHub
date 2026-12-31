@@ -91,6 +91,28 @@ fun parseMdblist(json: String): Pair<StremioLibrary, String?> {
     return StremioLibrary(films = films, episodes = episodes) to o.optJSONObject("pagination")?.str("next_cursor")
 }
 
+/** Trakt's /sync/watched/movies and /sync/watched/shows arrays. */
+fun parseTraktMovies(json: String): StremioLibrary {
+    val arr = runCatching { JSONArray(json) }.getOrNull() ?: return StremioLibrary()
+    val films = arr.objects().mapNotNull { it.optJSONObject("movie")?.optJSONObject("ids")?.str("imdb") }.toSet()
+    return StremioLibrary(films = films)
+}
+
+fun parseTraktShows(json: String): StremioLibrary {
+    val arr = runCatching { JSONArray(json) }.getOrNull() ?: return StremioLibrary()
+    val episodes = mutableMapOf<String, MutableSet<Ep>>()
+    arr.objects().forEach { item ->
+        val imdb = item.optJSONObject("show")?.optJSONObject("ids")?.str("imdb") ?: return@forEach
+        item.optJSONArray("seasons")?.objects().orEmpty().forEach { s ->
+            val sn = s.optInt("number")
+            s.optJSONArray("episodes")?.objects().orEmpty().forEach { e ->
+                episodes.getOrPut(imdb) { mutableSetOf() } += Ep(sn, e.optInt("number"))
+            }
+        }
+    }
+    return StremioLibrary(episodes = episodes)
+}
+
 fun watchedJson(l: StremioLibrary): String = JSONObject()
     .put("films", JSONArray(l.films))
     .put("episodes", JSONObject(l.episodes.mapValues { (_, eps) -> JSONArray(eps.map { "${it.season}:${it.episode}" }) }))
@@ -124,11 +146,14 @@ class Tracker(
     private val scope: String,
     /** Simkl wants the app named on every call, and takes the anime flag. */
     private val isSimkl: Boolean = false,
+    /** Trakt uses JSON OAuth bodies, `trakt-api-*` headers, and `verification_url`. */
+    private val isTrakt: Boolean = false,
     private val read: suspend (get: suspend (String) -> String) -> StremioLibrary,
 ) {
-    /** From the app's build; empty leaves this service out. */
+    /** From the app's build or user-entered in Settings → Integrations; empty leaves this service out. */
     var clientId = ""
-    val available get() = clientId.isNotEmpty()
+    var clientSecret = ""
+    val available get() = clientId.isNotEmpty() && (!isTrakt || clientSecret.isNotEmpty())
 
     private val _connected = MutableStateFlow(false)
     val connected: StateFlow<Boolean> = _connected
@@ -151,12 +176,30 @@ class Tracker(
 
     private fun url(path: String) = api + path + if (isSimkl) "${if ('?' in path) '&' else '?'}client_id=${enc(clientId)}&app-name=watchly&app-version=2" else ""
 
-    private fun auth(t: TrackerTokens) = mapOf("Authorization" to "Bearer ${t.access}")
+    private fun auth(t: TrackerTokens) = buildMap {
+        put("Authorization", "Bearer ${t.access}")
+        if (isTrakt) {
+            put("trakt-api-version", "2")
+            put("trakt-api-key", clientId)
+        }
+    }
+
+    private fun traktHeaders() = mapOf("trakt-api-version" to "2", "trakt-api-key" to clientId)
+
+    /** Save user-supplied API credentials encrypted on device (when not bundled in the build). */
+    fun saveCredentials(id: String, secret: String = "") {
+        clientId = id.trim()
+        clientSecret = secret.trim()
+        Secrets.put("$key:client_id", clientId.ifEmpty { null })
+        if (isTrakt) Secrets.put("$key:client_secret", clientSecret.ifEmpty { null })
+    }
 
     /** On every profile switch, like [Stremio.load]. After Kv has the profile. */
     fun load(id: String, isGuest: Boolean) {
         profile = id
         guest = isGuest
+        if (clientId.isEmpty()) Secrets.get("$key:client_id")?.takeIf { it.isNotBlank() }?.let { clientId = it }
+        if (isTrakt && clientSecret.isEmpty()) Secrets.get("$key:client_secret")?.takeIf { it.isNotBlank() }?.let { clientSecret = it }
         tokens = if (isGuest) null else Secrets.get(slot(id))?.let { s ->
             runCatching { JSONObject(s).let { TrackerTokens(it.getString("access"), it.str("refresh"), it.getLong("expires")) } }.getOrNull()
         }
@@ -183,7 +226,13 @@ class Tracker(
 
     fun forget(id: String) = Secrets.put(slot(id), null)
 
-    suspend fun start(): DeviceCode = parseDeviceCode(Net.postForm(url(devicePath), mapOf("client_id" to clientId, "scope" to scope)))
+    suspend fun start(): DeviceCode {
+        if (!isTrakt) return parseDeviceCode(Net.postForm(url(devicePath), mapOf("client_id" to clientId, "scope" to scope)))
+        val raw = Net.postJson(url(devicePath), JSONObject().put("client_id", clientId).toString(), headers = traktHeaders())
+        val o = JSONObject(raw)
+        val uri = o.getString("verification_url")
+        return DeviceCode(o.getString("device_code"), o.getString("user_code"), uri, uri, o.optInt("expires_in", 600), o.optInt("interval", 5))
+    }
 
     /** Polls until approved (true), or refused or out of time (false). The caller can cancel. */
     suspend fun await(code: DeviceCode): Boolean {
@@ -192,11 +241,26 @@ class Tracker(
         while (System.currentTimeMillis() < deadline) {
             delay(wait * 1000L)
             val answer = try {
-                Net.postForm(url(tokenPath), mapOf("grant_type" to "urn:ietf:params:oauth:grant-type:device_code", "client_id" to clientId, "device_code" to code.deviceCode))
+                if (isTrakt) {
+                    Net.postJson(
+                        url(tokenPath),
+                        JSONObject().put("code", code.deviceCode).put("client_id", clientId).put("client_secret", clientSecret).toString(),
+                        headers = traktHeaders(),
+                    )
+                } else {
+                    Net.postForm(url(tokenPath), mapOf("grant_type" to "urn:ietf:params:oauth:grant-type:device_code", "client_id" to clientId, "device_code" to code.deviceCode))
+                }
             } catch (e: HttpException) {
-                when (oauthError(e.body)) {
-                    "slow_down" -> wait += 5
-                    "access_denied", "expired_token", "invalid_client", "invalid_grant" -> return false
+                if (isTrakt) {
+                    when (e.code) {
+                        429 -> wait += 5
+                        404, 409, 410, 418 -> return false
+                    }
+                } else {
+                    when (oauthError(e.body)) {
+                        "slow_down" -> wait += 5
+                        "access_denied", "expired_token", "invalid_client", "invalid_grant" -> return false
+                    }
                 }
                 continue
             } catch (_: IOException) {
@@ -214,7 +278,19 @@ class Tracker(
     fun disconnect() {
         val gone = tokens ?: return
         save(null)
-        AppScope.launch { runCatching { Net.postForm(url(revokePath), mapOf("token" to gone.access, "client_id" to clientId)) } }
+        AppScope.launch {
+            runCatching {
+                if (isTrakt) {
+                    Net.postJson(
+                        url(revokePath),
+                        JSONObject().put("token", gone.access).put("client_id", clientId).put("client_secret", clientSecret).toString(),
+                        headers = traktHeaders(),
+                    )
+                } else {
+                    Net.postForm(url(revokePath), mapOf("token" to gone.access, "client_id" to clientId))
+                }
+            }
+        }
     }
 
     /** Tokens expire: a refused refresh means the viewer took the app away there, so it signs out here too. */
@@ -222,7 +298,22 @@ class Tracker(
         val old = tokens ?: return null
         val refresh = old.refresh ?: return null.also { save(null) }
         val next = try {
-            parseTokens(Net.postForm(url(tokenPath), mapOf("grant_type" to "refresh_token", "client_id" to clientId, "refresh_token" to refresh)))
+            val raw = if (isTrakt) {
+                Net.postJson(
+                    url("/oauth/token"),
+                    JSONObject()
+                        .put("refresh_token", refresh)
+                        .put("client_id", clientId)
+                        .put("client_secret", clientSecret)
+                        .put("redirect_uri", "urn:ietf:wg:oauth:2.0:oob")
+                        .put("grant_type", "refresh_token")
+                        .toString(),
+                    headers = traktHeaders(),
+                )
+            } else {
+                Net.postForm(url(tokenPath), mapOf("grant_type" to "refresh_token", "client_id" to clientId, "refresh_token" to refresh))
+            }
+            parseTokens(raw)
         } catch (e: HttpException) {
             if (e.code == 400 || e.code == 401) save(null)
             null
@@ -325,7 +416,13 @@ val Mdblist = Tracker(
     all
 }
 
-val WATCH_TRACKERS = listOf(Simkl, Mdblist)
+val Trakt = Tracker(
+    "Trakt", "trakt.tv", "https://api.trakt.tv", "/oauth/device/code", "/oauth/device/token", "/oauth/revoke", "/sync/history", "/sync/last_activities", "", isTrakt = true,
+) { get ->
+    parseTraktMovies(get("/sync/watched/movies")) + parseTraktShows(get("/sync/watched/shows"))
+}
+
+val WATCH_TRACKERS = listOf(Simkl, Mdblist, Trakt)
 
 /** Calibration knob: how soon coming back to the app asks the accounts again. */
 private const val REFRESH_MS = 60_000L
@@ -344,4 +441,4 @@ fun refreshWatched() {
 }
 
 /** Stremio's library with what the tracking accounts say has been watched. */
-val WatchedEverywhere: Flow<StremioLibrary> = combine(Stremio.library, Simkl.library, Mdblist.library) { a, b, c -> a + b + c }
+val WatchedEverywhere: Flow<StremioLibrary> = combine(Stremio.library, Simkl.library, Mdblist.library, Trakt.library) { a, b, c, d -> a + b + c + d }

@@ -60,6 +60,7 @@ object WatchCoverage {
         }
         lastSeconds = seconds
         save(key, buckets)
+        WatchSync.schedulePush(debounceMs = 15_000L)
         return fraction(buckets)
     }
 
@@ -176,6 +177,7 @@ object WatchCoverage {
         val token = "${ep.season}:${ep.episode}"
         if (watched) current.add(token) else current.remove(token)
         Kv.set(key, current.joinToString(","))
+        WatchSync.schedulePush(debounceMs = 2_500L)
     }
 
     /** Toggles manual watched state for [ep] and returns the new state. */
@@ -209,6 +211,7 @@ object WatchCoverage {
             if (nextWatched) current.add(tok) else current.remove(tok)
         }
         Kv.set(key, current.joinToString(","))
+        WatchSync.schedulePush(debounceMs = 2_500L)
         return nextWatched to affected.size
     }
 }

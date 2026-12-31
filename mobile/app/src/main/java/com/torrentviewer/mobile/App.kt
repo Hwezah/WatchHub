@@ -393,6 +393,7 @@ private fun Shell(watch: Watch, incoming: MutableState<Uri?>) {
     }
 
     // Engine failures would otherwise be invisible: the player just goes away.
+    LaunchedEffect(Unit) { com.torrentviewer.core.WatchSync.pullOnLaunch() }
     LaunchedEffect(Unit) { watch.engine.errors.collect { watch.fail(it) } }
     // An addon's YouTube or outside link: whichever app takes it.
     LaunchedEffect(Unit) {
