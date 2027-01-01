@@ -327,7 +327,7 @@ object Meta {
      */
     fun pages(kind: String, genre: String?): Boolean = when {
         "shelf:$kind:${genre.orEmpty()}" in ended -> false
-        genre?.startsWith(ADDON_SHELF) == true -> Addons.shelf(genre)?.second?.pages == true
+        genre?.startsWith(ADDON_SHELF) == true -> Addons.shelf(genre) != null
         else -> genre?.startsWith(TOP_SHELF) != true && genre != ANIME_GENRE
     }
 

@@ -291,6 +291,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
     var quality by remember(title.imdb) { mutableStateOf<String?>(null) }
     /** Which request the visible sources belong to; answers arrive out of order. */
     var ticket by remember { mutableIntStateOf(0) }
+    var sourcesJob by remember(initial.imdb) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     // Torrents under MIN_SEEDS (10) seeds are left out (Settings → Streaming), unless asked for on this page.
     val settingsNow by com.torrentviewer.core.SettingsStore.value.collectAsState()
     var manualWatchedSet by remember(title.imdb) { mutableStateOf(com.torrentviewer.core.WatchCoverage.manualWatchedEpisodes(title.imdb)) }
@@ -406,10 +407,19 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
     val topBarPx = WindowInsets.statusBars.getTop(density) + with(density) { 52.dp.roundToPx() }
     var heroPx by remember(initial.imdb) { mutableIntStateOf(0) }
 
+    /** Stops any in-flight source search immediately, keeping whatever links were already found. */
+    fun stopLoadingSources() {
+        ++ticket
+        busy = false
+        sourcesJob?.cancel()
+        sourcesJob = null
+    }
+
     fun findSources(ep: Episode?): Deferred<List<Hit>> {
         // The filter pill's pick, checked against the sources installed right now. Here rather than once at launch:
         // the plugins finish loading after the first frame, so a pick checked then would look gone and be dropped.
         applyStreamSource()
+        sourcesJob?.cancel()
         val mine = ++ticket
         busy = true
         hits = null
@@ -428,6 +438,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
             }
         }
         return scope.quickest(run, onHits = { partial -> if (mine == ticket) hits = partial }, graceMs = 1500L).also { d ->
+            sourcesJob = d
             scope.launch { val all = d.await(); if (mine == ticket && hits.isNullOrEmpty()) hits = all }
         }
     }
@@ -620,7 +631,10 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
     val savedFilm = remember(savedFiles, title.imdb, title.isSeries) { if (title.isSeries) null else Downloads.copyOf(title.imdb, null) }
 
     /** [f] played from where the title was left (whichever copy played it), or from the start. */
-    fun playSaved(f: Finished, fromStart: Boolean = false) = watch.playFile(f.path, f.label, title, f.poster ?: title.poster, fromStart)
+    fun playSaved(f: Finished, fromStart: Boolean = false) {
+        stopLoadingSources()
+        watch.playFile(f.path, f.label, title, f.poster ?: title.poster, fromStart)
+    }
 
     /** The saved copy of what [item] (Continue Watching's last play of this title) was: its episode, for a series. */
     fun savedCopyOf(item: com.torrentviewer.core.Item): Finished? {
@@ -675,6 +689,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
             return
         }
         applyStreamSource()
+        sourcesJob?.cancel()
         val mine = ++ticket
         busy = true
         hits = null
@@ -684,7 +699,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
         var startedHit: Hit? = null
         val instantStartedAt = System.currentTimeMillis()
         val instantAimH = com.torrentviewer.core.resolutionOf(streamAim())
-        scope.launch {
+        sourcesJob = scope.launch {
             val all = try {
                 com.torrentviewer.mobile.cs.CsStreams.withPlugins(
                     title,
@@ -907,6 +922,15 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
             return
         }
         val key = Ep(ep.season, ep.episode)
+        if (inlineLoadingEp == key) {
+            ++inlinePlayToken
+            inlineJob?.cancel()
+            inlineJob = null
+            inlineLoadingEp = null
+            stopLoadingSources()
+            return
+        }
+        stopLoadingSources()
         val myToken = ++inlinePlayToken
         inlineJob?.cancel()
         InlineEpisodeSlot.stopAll()
@@ -1651,7 +1675,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
                     )
                 }
             } else {
-                sources(title, episode, kept, shown, busy, quality, { quality = it }, Modifier.widthIn(max = 720.dp), hiddenFew = hiddenFew, onShowFew = { showFew = true }, hiddenLeft = hiddenLeft, onShowLeft = { showLeft = true }, language = searchLang()?.name, onDownload = { downloadFor = it to null }, onMore = { actions = it to null }, onReload = { reloadSources(episode) }, onLoad = { findSources(episode) }, activeUri = watch.item?.uri, joined = settingsNow.joinedSources, settling = !episodesChecked && title.isSeries) { hit -> if (com.torrentviewer.core.downloadOnly(hit)) downloadFor = hit to null else watch.stream(hit, title, among = kept.orEmpty()) }
+                sources(title, episode, kept, shown, busy, quality, { quality = it }, Modifier.widthIn(max = 720.dp), hiddenFew = hiddenFew, onShowFew = { showFew = true }, hiddenLeft = hiddenLeft, onShowLeft = { showLeft = true }, language = searchLang()?.name, onDownload = { downloadFor = it to null }, onMore = { actions = it to null }, onReload = { reloadSources(episode) }, onLoad = { findSources(episode) }, onStop = { stopLoadingSources() }, activeUri = watch.item?.uri, joined = settingsNow.joinedSources, settling = !episodesChecked && title.isSeries) { hit -> stopLoadingSources(); if (com.torrentviewer.core.downloadOnly(hit)) downloadFor = hit to null else watch.stream(hit, title, among = kept.orEmpty()) }
             }
         }
         }
@@ -1692,13 +1716,14 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
             onDismiss = { sheet = false },
             // The reload lives up here now, at the row's far right; an accent bar marks the row's far left.
             rail = Ink.accent,
-            trailing = { ReloadPill(busy, { reloadSources(ep) }) },
+            trailing = { ReloadPill(busy, { if (busy) stopLoadingSources() else reloadSources(ep) }) },
         ) {
             val epList = rememberLazyListState()
             androidx.compose.runtime.CompositionLocalProvider(LocalRowsScrolling provides epList.isScrollInProgress) {
             LazyColumn(state = epList) {
-                sources(title, ep, keptShown, shown, busy, quality, { quality = it }, Modifier, heading = false, hiddenFew = hiddenFew, onShowFew = { showFew = true }, hiddenLeft = hiddenLeft, onShowLeft = { showLeft = true }, resNote = resNote, language = searchLang()?.name, onDownload = { hit -> downloadFor = hit to ep }, onMore = { actions = it to ep }, onReload = { reloadSources(ep) }, activeUri = watch.item?.uri, joined = settingsNow.joinedSources) { hit ->
+                sources(title, ep, keptShown, shown, busy, quality, { quality = it }, Modifier, heading = false, hiddenFew = hiddenFew, onShowFew = { showFew = true }, hiddenLeft = hiddenLeft, onShowLeft = { showLeft = true }, resNote = resNote, language = searchLang()?.name, onDownload = { hit -> downloadFor = hit to ep }, onMore = { actions = it to ep }, onReload = { reloadSources(ep) }, onStop = { stopLoadingSources() }, activeUri = watch.item?.uri, joined = settingsNow.joinedSources) { hit ->
                     sheet = false
+                    stopLoadingSources()
                     if (com.torrentviewer.core.downloadOnly(hit)) downloadFor = hit to ep
                     else watch.stream(hit, title, ep?.let { episodeTag(it.season, it.episode) }, ep, among = kept.orEmpty())
                 }
@@ -1713,7 +1738,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
             ep?.let { "Download ${episodeTag(it.season, it.episode)}: pick a release" } ?: "Download: pick a release",
             onDismiss = { downloadSheet = false },
             rail = Ink.accent,
-            trailing = { ReloadPill(busy, { reloadSources(ep) }) },
+            trailing = { ReloadPill(busy, { if (busy) stopLoadingSources() else reloadSources(ep) }) },
         ) {
             val dlList = rememberLazyListState()
             androidx.compose.runtime.CompositionLocalProvider(LocalRowsScrolling provides dlList.isScrollInProgress) {
@@ -1896,6 +1921,7 @@ fun DetailScreen(initial: Title, watch: Watch, onOrder: (com.torrentviewer.core.
             mediaType = title.kind,
             onPlay = { h ->
                 sheet = false
+                stopLoadingSources()
                 watch.stream(h, title, ep?.let { episodeTag(it.season, it.episode) }, ep, among = kept.orEmpty())
             },
             onReload = { reloadSources(ep) },
@@ -2166,6 +2192,8 @@ private fun LazyListScope.sources(
     onReload: (() -> Unit)? = null,
     /** Triggers the first sources load for a series when nothing is loaded yet. */
     onLoad: (() -> Unit)? = null,
+    /** Stops an in-flight sources load when the viewer taps Loading!. */
+    onStop: (() -> Unit)? = null,
     /** Torrents left out for too few seeds, and how to show them. */
     hiddenFew: Int = 0,
     onShowFew: (() -> Unit)? = null,
@@ -2199,7 +2227,7 @@ private fun LazyListScope.sources(
                 Text("Sources", Modifier.weight(1f).offset(x = (-5.3).dp), style = Type.title.copy(fontWeight = FontWeight.Bold))
                 if (onLoad != null || onReload != null) {
                     val action: (() -> Unit)? = when {
-                        busy -> null
+                        busy -> onStop
                         hits == null -> onLoad
                         else -> onReload
                     }
@@ -2451,7 +2479,11 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                         Artwork(ep.thumbnail ?: fallback, ep.name, Modifier.fillMaxSize(), fallback = fallback)
                         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
                             if (inlineLoading) {
-                                DancingDots(color = Color.White)
+                                Tap(onPlay, shape = CircleShape) {
+                                    Box(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)).padding(14.dp), contentAlignment = Alignment.Center) {
+                                        DancingDots(color = Color.White)
+                                    }
+                                }
                             } else {
                                 Tap(onPlay, shape = CircleShape) {
                                     Box(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).padding(14.dp)) {

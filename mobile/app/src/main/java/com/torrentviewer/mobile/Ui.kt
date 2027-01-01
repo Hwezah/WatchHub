@@ -933,18 +933,40 @@ private val POSTER_SHAPE = RoundedCornerShape(6.dp)
  * a hairline so a pale poster keeps its edge on the light page, a [badge] in the corner,
  * and how far it was watched along the foot.
  */
+private val POSTER_YEAR_RE = Regex("\\b(19|20)\\d{2}\\b")
+
 @Composable
 fun TitleCard(
     art: String?, name: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     info: String? = null, badge: String? = null, progress: Float? = null, onLongClick: (() -> Unit)? = null, rating: String? = null,
     downloaded: Boolean = false,
     watched: Boolean = false,
+    year: String? = null,
 ) {
+    val posterYear = remember(year, info) {
+        year?.trim()?.take(4)?.takeIf { POSTER_YEAR_RE.matches(it) }
+            ?: info?.let { POSTER_YEAR_RE.find(it)?.value }
+    }
+    val subLine = remember(info, posterYear) {
+        val raw = info.orEmpty().trim()
+        if (posterYear == null || raw.isEmpty()) raw
+        else raw.replace(posterYear, "").replace(Regex("\\s*·\\s*·\\s*"), " · ").trim(' ', '·', '-', '–', ',')
+    }
     Column(modifier) {
         Tap(onClick, Modifier.fillMaxWidth().aspectRatio(2f / 3f), POSTER_SHAPE, onLongClick) {
             // No outline round the art (the owner's choice): the poster's own edge is the card's.
             Artwork(art, name, Modifier.fillMaxSize())
             rating?.takeIf { it.isNotBlank() }?.let { ImdbMark(it, Modifier.align(Alignment.BottomStart).padding(6.dp)) }
+            posterYear?.let { yr ->
+                Text(
+                    yr,
+                    Modifier.align(Alignment.BottomEnd)
+                        .padding(horizontal = 6.dp, vertical = 7.dp)
+                        .wrapContentSize(Alignment.BottomEnd),
+                    style = Type.meta.copy(fontSize = 11.sp, color = Color.White.copy(alpha = 0.82f), fontWeight = FontWeight.Medium),
+                    maxLines = 1,
+                )
+            }
             // The drive mark when the title is already saved offline: centred along the card's foot and big enough to
             // read at a glance (the owner's ask — tucked small in the top corner it was easy to miss). It sits over its
             // own dark disc so it carries on any poster, clear of the [badge] (top-left), the rating (bottom-left) and
@@ -981,8 +1003,9 @@ fun TitleCard(
             progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart)) }
         }
         Text(name, Modifier.padding(top = 7.dp), style = Type.label.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        // Always a line, so cards with no facts keep the row's height.
-        Text(info.orEmpty(), Modifier.padding(top = 1.dp), style = Type.meta.copy(color = Ink.faint, fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (subLine.isNotEmpty()) {
+            Text(subLine, Modifier.padding(top = 1.dp), style = Type.meta.copy(color = Ink.faint, fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
@@ -1000,7 +1023,7 @@ fun PosterCard(title: Title, onClick: () -> Unit, modifier: Modifier = Modifier,
         if (title.kind != "movie" || title.imdb.isBlank()) false
         else (title.imdb in lib.films) || (lib.pausedAt(title.imdb, null)?.let { com.torrentviewer.core.isWatched(it) } == true)
     }
-    TitleCard(title.poster ?: title.wide, title.title, onClick, modifier, info = sub, badge = if (isNew) "NEW" else null, onLongClick = onLongClick, rating = title.rating, downloaded = downloaded, watched = watched)
+    TitleCard(title.poster ?: title.wide, title.title, onClick, modifier, info = sub, badge = if (isNew) "NEW" else null, onLongClick = onLongClick, rating = title.rating, downloaded = downloaded, watched = watched, year = title.year)
 }
 
 /** Cards still on their way: the same shape, gently pulsing. */
