@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -276,7 +277,7 @@ fun StreamSourceSheet(onDismiss: () -> Unit, onPicked: () -> Unit) {
                         Spacer(Modifier.width(14.dp))
                         Tap(
                             { if (!adding) submitAdd() },
-                            Modifier.size(34.dp),
+                            Modifier.size(34.dp).offset(x = 6.dp),
                             CircleShape,
                         ) {
                             Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
@@ -284,7 +285,7 @@ fun StreamSourceSheet(onDismiss: () -> Unit, onPicked: () -> Unit) {
                                 else Lc(
                                     L.drawable.lucide_ic_plus,
                                     tint = Ink.accent,
-                                    size = 26.dp,
+                                    size = 32.dp,
                                 )
                             }
                         }

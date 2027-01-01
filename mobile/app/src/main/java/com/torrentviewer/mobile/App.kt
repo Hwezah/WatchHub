@@ -1214,9 +1214,9 @@ private fun PillBarCompact(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier, h
                             Box(
                                 Modifier.clip(RoundedCornerShape(50)).background(if (on) pillActiveFill else Color.Transparent)
                                     .then(if (on && NavActive.style == "Frosted Grey" && !glassOn) Modifier.grain() else Modifier)
-                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
                                 contentAlignment = Alignment.Center,
-                            ) { Lc(t.icon, tint = if (on) NavActive.tint else Ink.muted, size = when (t) { Tab.YOUTUBE -> 28.dp; Tab.HOME -> 27.dp; else -> 25.dp }) }
+                            ) { Lc(t.icon, tint = if (on) NavActive.tint else Ink.muted, size = when (t) { Tab.YOUTUBE -> 31.dp; Tab.HOME -> 30.dp; else -> 28.dp }) }
                         }
                     }
                 }
