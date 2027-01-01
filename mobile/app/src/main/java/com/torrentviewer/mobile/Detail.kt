@@ -2578,7 +2578,7 @@ private fun EpisodeRow(ep: Episode, number: Int = ep.episode, fallback: String?,
                         if (trackHistory) {
                             Tap(
                                 onClick = { onToggleWatched?.invoke() },
-                                modifier = Modifier.padding(start = 6.dp, end = 6.8.dp),
+                                modifier = Modifier.padding(start = 6.dp, end = 5.3.dp),
                                 shape = CircleShape,
                             ) {
                                 val eyeBg = if (Ink.isDark) {

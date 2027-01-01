@@ -1163,11 +1163,24 @@ fun Solo(modifier: Modifier = Modifier, button: @Composable (Modifier) -> Unit) 
     }
 }
 
-/** The reload mark: one circular arrow; while [busy] (links still coming in), the app's green spinner in its place. */
+/** The reload mark: three centered horizontal dots; while [busy] (links still coming in), the app's green spinner in its place. */
 @Composable
 fun ReloadArrow(busy: Boolean, tint: Color, size: Dp, modifier: Modifier = Modifier) {
     if (busy) Spinner(modifier, size = size.coerceAtLeast(28.dp))
-    else Lc(com.composables.icons.lucide.R.drawable.lucide_ic_rotate_cw, modifier, tint = tint, size = size)
+    else {
+        val dotSize = (size * 0.25f).coerceAtLeast(3.5.dp)
+        val dotGap = (size * 0.14f).coerceAtLeast(2.dp)
+        Box(modifier.height(size), contentAlignment = Alignment.Center) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(dotGap),
+            ) {
+                repeat(3) {
+                    Box(Modifier.size(dotSize).clip(CircleShape).background(Color.White))
+                }
+            }
+        }
+    }
 }
 
 /**
